@@ -368,7 +368,11 @@ class MailRoutes {
     final composed = _compose(resolved.templates, 'document', body,
         kunde: document.customerSnapshotName ?? customer?.name ?? '', nummer: document.number ?? '', firma: await _companyName(companyId));
     final versions = await business.listPdfVersions(companyId, 'document', id);
-    final archived = versions.isEmpty
+    // Ein korrigiertes Angebot braucht eine neue PDF-Fassung. Alte Fassungen
+    // bleiben im Archiv; unveränderte Dokumente behalten den Byte-Abgleich.
+    final outdatedQuote = document.kind == 'quote' && versions.isNotEmpty &&
+        versions.last.createdAt.isBefore(document.updatedAt);
+    final archived = versions.isEmpty || outdatedQuote
         ? await business.archivePdf(
             companyId: companyId, sourceType: 'document', sourceId: id,
             bytes: pdf, now: DateTime.now().toUtc())

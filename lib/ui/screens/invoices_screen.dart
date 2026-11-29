@@ -352,7 +352,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return FutureBuilder<_InvoicesData>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+        // Beim Nachladen den bestehenden Editor erhalten: ein Kundenwechsel
+        // darf noch ungespeicherte Positions-/Notizänderungen nicht verwerfen.
+        if (snapshot.connectionState != ConnectionState.done && !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         final data = snapshot.data!;

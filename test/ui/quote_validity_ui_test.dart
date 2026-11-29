@@ -29,9 +29,15 @@ void main() {
       await companies.update(company.copyWith(quotesEnabled: true));
       companyId = company.id;
       final customer = await CustomerRepository(db).create(companyId: company.id, name: 'REMONDIS');
+      final target = await CustomerRepository(db).create(companyId: company.id, name: 'Richtiger Kunde', address: 'Neue Adresse');
+      final oldContacts = await CustomerContactRepository(db).replaceForCustomer(companyId: company.id, customerId: customer.id,
+        contacts: [(id: null, name: 'Alter Kontakt', role: null, email: null, phone: null)]);
+      await CustomerContactRepository(db).replaceForCustomer(companyId: company.id, customerId: target.id,
+        contacts: [(id: null, name: 'Neuer Kontakt', role: null, email: null, phone: null)]);
       final draft = await repo.createDraft(
         companyId: company.id,
         customerId: customer.id,
+        contactId: oldContacts.single.id,
         kind: DocumentKind.quote,
         issueDate: DateTime(2026, 11, 16),
         serviceDate: DateTime(2026, 11, 16),
@@ -65,6 +71,27 @@ void main() {
     final now = DateTime.now();
     final until = DateTime(now.year, now.month, now.day + 21);
     expect(find.textContaining('Bindend bis ${formatValidityDate(until)}'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Notizen'), 'Noch ungespeichert');
+    // Kundenkorrektur separat bestätigen; Abbrechen lässt das Angebot unberührt.
+    await tester.tap(find.byTooltip('Kunde ändern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Richtiger Kunde'));
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(() => repo.findById(companyId: companyId, id: quoteId)))!.customerSnapshotName, 'REMONDIS');
+    await tester.tap(find.byTooltip('Kunde ändern'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Kunde suchen'), 'Richtig');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Richtiger Kunde'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kundenwechsel speichern'));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(() => repo.findById(companyId: companyId, id: quoteId)))!.customerSnapshotName, 'Richtiger Kunde');
+    expect(find.textContaining('— Richtiger Kunde'), findsOneWidget);
+    expect(tester.state<FormFieldState<String?>>(find.byKey(const Key('document-contact'))).value, isNull);
+    expect(tester.widget<TextField>(find.widgetWithText(TextField, 'Notizen')).controller!.text, 'Noch ungespeichert');
 
     // Änderung am finalisierten Angebot: „Nein“ behält die Frist.
     await tester.tap(find.byTooltip('Änderungen speichern'));

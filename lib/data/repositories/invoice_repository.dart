@@ -413,6 +413,35 @@ class InvoiceRepository {
     });
   }
 
+  /// Empfänger eines finalisierten, noch nicht umgewandelten Angebots korrigieren.
+  /// Nummer, Frist, Positionen und archivierte PDF-Fassungen bleiben erhalten.
+  Future<Invoice> changeQuoteCustomer({required String companyId, required String id, required String customerId}) =>
+      _db.transaction(() async {
+        final quote = await findById(companyId: companyId, id: id);
+        if (quote == null ||
+            quote.kind != DocumentKind.quote ||
+            quote.status != InvoiceStatus.finalized ||
+            !await isEditable(quote)) {
+          throw StateError('Der Kunde kann nur bei einem finalisierten Angebot ohne Umwandlung geändert werden.');
+        }
+        final customer = await (_db.select(
+          _db.customers,
+        )..where((c) => c.companyId.equals(companyId) & c.id.equals(customerId))).getSingleOrNull();
+        if (customer == null) throw StateError('Kunde nicht gefunden.');
+        if (customerId == quote.customerId) return quote;
+        await (_db.update(_db.invoices)..where((i) => i.id.equals(id))).write(
+          InvoicesCompanion(
+            customerId: Value(customer.id),
+            customerSnapshotName: Value(customer.name),
+            customerSnapshotAddress: Value(customer.address),
+            customerSnapshotVatId: Value(customer.vatId),
+            contactId: const Value(null),
+            updatedAt: Value(DateTime.now()),
+          ),
+        );
+        return (await findById(companyId: companyId, id: id))!;
+      });
+
   /// Ein bereits gebuchtes Dokument wurde bearbeitet: die Differenz der
   /// Artikelmengen (alt − neu) nachbuchen, je Artikel eine Bewegung mit
   /// Hinweis — gleiche Regel wie der Server.

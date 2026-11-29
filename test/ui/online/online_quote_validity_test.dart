@@ -25,10 +25,12 @@ void main() {
         permissions: ['customers.read', 'customers.write', 'invoices.read', 'invoices.write', 'invoices.finalize'],
       );
       await server.put('/company/modules', {'modules': ['quotes']}, token);
-      final customer = await server.post('/customers', {'name': 'REMONDIS'}, token);
+      final customer = await server.post('/customers', {'name': 'REMONDIS', 'contacts': [{'name': 'Alter Kontakt'}]}, token);
+      await server.post('/customers', {'name': 'Richtiger Kunde', 'address': 'Neue Adresse', 'contacts': [{'name': 'Neuer Kontakt'}]}, token);
       final quote = await server.post('/documents', {
         'kind': 'quote',
         'customerId': customer['id'],
+        'contactId': ((customer['contacts'] as List).single as Map)['id'],
         'items': [
           {'kind': 'text', 'description': 'Außenbeleuchtung', 'quantity': '1', 'unitPriceCents': 10000, 'vatRatePercent': 19},
         ],
@@ -64,6 +66,24 @@ void main() {
     final now = DateTime.now().toUtc();
     final until = DateTime(now.year, now.month, now.day + 21);
     expect(find.textContaining('Bindend bis ${formatValidityDate(until)}'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kunde ändern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(((await tester.runAsync(() => server.get('/documents/$quoteId', token)))!['customerSnapshot'] as Map)['name'], 'REMONDIS');
+    await tester.tap(find.byTooltip('Kunde ändern'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Kunde suchen'), 'Richtig');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Richtiger Kunde'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kundenwechsel speichern'));
+    await tester.pumpAndSettle();
+    final changed = await tester.runAsync(() => server.get('/documents/$quoteId', token));
+    expect((changed!['customerSnapshot'] as Map)['name'], 'Richtiger Kunde');
+    expect(find.text('Kunde des Angebots geändert.'), findsOneWidget);
+    expect(tester.state<FormFieldState<String?>>(find.byKey(const ValueKey('online-document-contact-1'))).value, isNull);
 
     // Änderung: „Nein“ behält die Frist.
     await tester.enterText(find.widgetWithText(TextField, 'Notizen'), 'Arbeitsbühne stellt der Auftraggeber');

@@ -690,6 +690,65 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
   }
 
   @override
+  Future<Document?> changeQuoteCustomer({
+    required String companyId,
+    required String id,
+    required int expectedVersion,
+    required String customerId,
+    required DateTime now,
+  }) async {
+    final found = await _db.runTx((s) async {
+      final params = {'company': companyId, 'id': id};
+      final rows = await s.execute(
+        Sql.named(
+          'SELECT kind, status, version, customer_id FROM documents '
+          'WHERE company_id = @company AND id = @id FOR UPDATE',
+        ),
+        parameters: params,
+      );
+      if (rows.isEmpty) return false;
+      final row = rows.first;
+      if (row[0] != 'quote' || row[1] != 'finalized' || row[2] != expectedVersion) {
+        throw const BusinessConflict('Angebot nicht änderbar oder zwischenzeitlich geändert — bitte neu laden.');
+      }
+      // Erst nach Erwerb der Zeilensperre lesen: eine gleichzeitig laufende
+      // Umwandlung kann während des Wartens bereits einen Folgebeleg anlegen.
+      final converted = await s.execute(
+        Sql.named('SELECT id FROM documents WHERE company_id = @company AND converted_from_id = @id LIMIT 1'),
+        parameters: params,
+      );
+      if (converted.isNotEmpty) throw const BusinessConflict('Das Angebot wurde bereits umgewandelt.');
+      final customers = await s.execute(
+        Sql.named(
+          'SELECT name, address, vat_id FROM customers WHERE company_id = @company AND id = @customer FOR SHARE',
+        ),
+        parameters: {'company': companyId, 'customer': customerId},
+      );
+      if (customers.isEmpty) throw const BusinessConflict('Kunde nicht gefunden.');
+      if (row[3] == customerId) return true;
+      final customer = customers.first;
+      await s.execute(
+        Sql.named(
+          'UPDATE documents SET customer_id = @customer, customer_snapshot_name = @name, '
+          'customer_snapshot_address = @address, customer_snapshot_vat_id = @vatId, '
+          'contact_id = NULL, updated_at = @now, version = version + 1 '
+          'WHERE company_id = @company AND id = @id',
+        ),
+        parameters: {
+          ...params,
+          'customer': customerId,
+          'name': customer[0],
+          'address': customer[1],
+          'vatId': customer[2],
+          'now': now,
+        },
+      );
+      return true;
+    });
+    return found ? findDocument(companyId, id) : null;
+  }
+
+  @override
   Future<Document> cancelInvoice({
     required String companyId,
     required String id,

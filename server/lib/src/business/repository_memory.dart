@@ -376,6 +376,38 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   }
 
   @override
+  Future<Document?> changeQuoteCustomer({
+    required String companyId,
+    required String id,
+    required int expectedVersion,
+    required String customerId,
+    required DateTime now,
+  }) async {
+    // Keine await-Lücke zwischen Prüfung und Änderung.
+    final index = _documents.indexWhere((d) => d.companyId == companyId && d.id == id);
+    if (index == -1) return null;
+    final quote = _documents[index];
+    _checkEditable(quote, expectedVersion);
+    if (quote.kind != 'quote' || quote.isDraft) {
+      throw const BusinessConflict(
+        'Der Kunde kann nur bei einem finalisierten Angebot ohne Umwandlung geändert werden.',
+      );
+    }
+    final customer = _customers.where((c) => c.companyId == companyId && c.id == customerId).firstOrNull;
+    if (customer == null) throw const BusinessConflict('Kunde nicht gefunden.');
+    if (quote.customerId == customerId) return quote;
+    final updated = quote.copyWith(
+      customerId: customerId,
+      customerSnapshot: customer,
+      contactId: () => null,
+      updatedAt: now,
+      version: quote.version + 1,
+    );
+    _documents[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<Document> cancelInvoice({
     required String companyId,
     required String id,

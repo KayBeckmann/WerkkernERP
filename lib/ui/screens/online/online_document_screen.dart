@@ -11,6 +11,7 @@ import '../../../domain/services/online_session.dart';
 import '../../../pdf/dunning_letter_pdf_builder.dart';
 import '../../../pdf/online_document_pdf.dart';
 import '../../widgets/invoice_cancellation_dialog.dart';
+import '../../widgets/quote_customer_dialog.dart';
 import '../../widgets/barcode_scanner.dart';
 import '../../widgets/einvoice_actions.dart';
 import '../../widgets/scan_position_dialog.dart';
@@ -713,6 +714,40 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     }
   }
 
+  Future<void> _changeQuoteCustomer() async {
+    if (_busy || _dirty || !_editable || !_serverActionsAllowed) return;
+    setState(() => _busy = true);
+    try {
+      final customers = await _client.customers();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final id = await showDialog<String>(
+        context: context,
+        builder: (_) => QuoteCustomerDialog(
+          customers: [
+            for (final c in customers)
+              if (c.id != _document!.customerId) (id: c.id, name: c.name, address: c.address),
+          ],
+        ),
+      );
+      if (id == null || !mounted) return;
+      await _run(() async {
+        final updated = await _client.changeQuoteCustomer(
+          widget.documentId,
+          version: _document!.version,
+          customerId: id,
+        );
+        final customer = await _loadCustomer(id);
+        if (mounted) setState(() => _customer = customer);
+        return updated;
+      }, 'Kunde des Angebots geändert.');
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _invoiceAction(String action) async {
     if (_busy) return;
     if (action == 'cancel' && !await confirmInvoiceCancellation(context, _document!.number ?? '')) return;
@@ -1191,6 +1226,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     final canFinalize = document.isDraft && session.can('invoices.finalize');
     String? sentCopyWarning;
     return [
+      if (finalized && document.kind == 'quote' && _editable && session.can('customers.read'))
+        IconButton(icon: const Icon(Icons.person_outline), tooltip: 'Kunde ändern',
+          onPressed: followUps ? _changeQuoteCustomer : null),
       if (_store != null && !session.offlineOnly && !_offlineView)
         IconButton(
           tooltip: _pinned ? 'Nicht mehr offline verfügbar' : 'Offline verfügbar machen',
@@ -1519,20 +1557,23 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
               style: theme.textTheme.bodyMedium,
             )
           else
-            DropdownButtonFormField<String?>(
-              key: ValueKey('online-document-contact-${_customer!.contacts.length}'),
-              isExpanded: true,
-              initialValue: _customer!.contact(_contactId)?.id,
-              decoration: const InputDecoration(labelText: 'Kontaktperson (optional)'),
-              items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('Keine Kontaktperson')),
-                for (final contact in _customer!.contacts)
-                  DropdownMenuItem<String?>(value: contact.id, child: Text(contact.label, overflow: TextOverflow.ellipsis)),
-              ],
-              onChanged: (value) => setState(() {
-                _contactId = value;
-                _dirty = true;
-              }),
+            KeyedSubtree(
+              key: ValueKey('contact-customer-${_customer!.id}'),
+              child: DropdownButtonFormField<String?>(
+                key: ValueKey('online-document-contact-${_customer!.contacts.length}'),
+                isExpanded: true,
+                initialValue: _customer!.contact(_contactId)?.id,
+                decoration: const InputDecoration(labelText: 'Kontaktperson (optional)'),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Keine Kontaktperson')),
+                  for (final contact in _customer!.contacts)
+                    DropdownMenuItem<String?>(value: contact.id, child: Text(contact.label, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (value) => setState(() {
+                  _contactId = value;
+                  _dirty = true;
+                }),
+              ),
             ),
         ],
         if (_projectsEnabled) ...[

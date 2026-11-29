@@ -426,6 +426,7 @@ class Document {
   /// Kopie mit geänderten Feldern — verhindert, dass beim Aktualisieren
   /// einzelner Felder andere stillschweigend verloren gehen.
   Document copyWith({
+    Customer? customerSnapshot,
     String? customerId,
     String? status,
     String? number,
@@ -467,9 +468,9 @@ class Document {
         serviceDate: serviceDate ?? this.serviceDate,
         paymentTerms: paymentTerms != null ? paymentTerms() : this.paymentTerms,
         notes: notes != null ? notes() : this.notes,
-        customerSnapshotName: customerSnapshotName ?? this.customerSnapshotName,
-        customerSnapshotAddress: customerSnapshotAddress ?? this.customerSnapshotAddress,
-        customerSnapshotVatId: customerSnapshotVatId ?? this.customerSnapshotVatId,
+        customerSnapshotName: customerSnapshot != null ? customerSnapshot.name : customerSnapshotName ?? this.customerSnapshotName,
+        customerSnapshotAddress: customerSnapshot != null ? customerSnapshot.address : customerSnapshotAddress ?? this.customerSnapshotAddress,
+        customerSnapshotVatId: customerSnapshot != null ? customerSnapshot.vatId : customerSnapshotVatId ?? this.customerSnapshotVatId,
         companySnapshotName: company?.name ?? companySnapshotName,
         companySnapshotAddress: company != null ? company.address : companySnapshotAddress,
         companySnapshotTaxNumber: company != null ? company.taxNumber : companySnapshotTaxNumber,

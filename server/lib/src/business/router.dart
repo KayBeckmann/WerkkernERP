@@ -84,6 +84,7 @@ class BusinessRoutes {
     router.post('/documents/<id>/credit-note', _createCreditNote);
     router.post('/documents/<id>/cancel', _cancelInvoice);
     router.post('/documents/<id>/copy', _copyInvoice);
+    router.put('/documents/<id>/quote-customer', _changeQuoteCustomer);
     router.post('/documents/<id>/material-advance', _createMaterialAdvance);
     router.post('/documents/<id>/payment', _setPayment);
     router.put('/documents/<id>/due-date', _setDueDate);
@@ -908,6 +909,36 @@ class BusinessRoutes {
     await business.createDocument(document, parsed.items!);
     await auth.audit(check.auth!, 'document.create', document.kind, id);
     return _documentResponse(companyId, document, status: 201);
+  }
+
+  Future<Response> _changeQuoteCustomer(Request request, String id) async {
+    final check = await _requireDocumentPermission(request, 'invoices.write', 'quote');
+    if (check.error != null) return check.error!;
+    final companyId = check.auth!.session.companyId;
+    final body = await _body(request);
+    final version = body['version'];
+    final customerId = body['customerId'];
+    if (version is! int || customerId is! String || customerId.isEmpty) {
+      return jsonError('version (Ganzzahl) und customerId sind Pflicht.');
+    }
+    if (await business.findDocument(companyId, id) == null ||
+        await business.findCustomer(companyId, customerId) == null) {
+      return jsonError('Angebot oder Kunde nicht gefunden.', status: 404);
+    }
+    try {
+      final updated = await business.changeQuoteCustomer(
+        companyId: companyId,
+        id: id,
+        expectedVersion: version,
+        customerId: customerId,
+        now: DateTime.now().toUtc(),
+      );
+      if (updated == null) return jsonError('Angebot nicht gefunden.', status: 404);
+      await auth.audit(check.auth!, 'document.customer.change', 'quote', id);
+      return await _documentResponse(companyId, updated);
+    } on BusinessConflict catch (e) {
+      return jsonError(e.message, status: 409);
+    }
   }
 
   Future<Response> _updateDocument(Request request, String id) async {

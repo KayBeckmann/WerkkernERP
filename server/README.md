@@ -204,6 +204,19 @@ wie nicht existierende. Neue Module liegen je als eigenes Modell/Store
   Umsatzregeln) kommen aus `packages/werkkern_core` — identisch zur
   Offline-App.
 
+## Kundenkorrektur bei Angeboten
+
+`PUT /documents/:id/quote-customer` mit `{version, customerId}` ändert den
+Empfänger eines finalisierten Angebots ohne Folgebelege. Benötigt `invoices.write`
+und das Modul `quotes`. Die Quelle wird wie bei einer Umwandlung gesperrt;
+Versionskonflikte, andere Belegarten, Entwürfe und bereits umgewandelte Angebote
+liefern `409`, fremde oder fehlende Kunden/Belege `404`.
+
+Kunden-ID und Empfänger-Schnappschuss werden gemeinsam aktualisiert, die alte
+Kontaktperson entfernt und die Version erhöht. Nummer, Positionen, Bindefrist,
+Konditionen und bestehende PDF-Fassungen bleiben erhalten. Nach einer Änderung
+am Angebot archiviert der nächste Mailversand eine neue PDF-Fassung.
+
 ## Rechnungskorrektur
 
 - `POST /documents/:id/cancel` mit `{version}`: Vollstorno einer finalisierten

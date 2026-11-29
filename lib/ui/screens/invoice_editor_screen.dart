@@ -23,6 +23,7 @@ import 'package:werkkern_core/werkkern_core.dart'
         formatHours;
 
 import '../widgets/invoice_cancellation_dialog.dart';
+import '../widgets/quote_customer_dialog.dart';
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
 import '../../data/repositories/article_group_repository.dart';
@@ -216,6 +217,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   /// Aktueller Stand des Kunden (Rechnungs-E-Mail kann sich seit dem
   /// Öffnen der Liste geändert haben).
   Customer? _liveCustomer;
+  Customer get _customer => _liveCustomer ?? widget.customer;
   bool _projectsEnabled = false;
 
   // Kay-Entscheidung 2026-10-17 (Abweichungen.md Abschnitt 1): ein
@@ -386,8 +388,9 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     _articles = await articleRepo.listForCompany(companyId);
     _articleGroups = await articleGroupRepo.listForCompany(companyId);
     _staffRoles = await staffRoleRepo.listForCompany(companyId);
-    _contacts = await contactRepo.listForCustomer(companyId: companyId, customerId: widget.customer.id);
-    _liveCustomer = await customerRepo.findById(companyId: companyId, id: widget.customer.id);
+    final customerId = widget.invoice?.customerId ?? widget.customer.id;
+    _contacts = await contactRepo.listForCustomer(companyId: companyId, customerId: customerId);
+    _liveCustomer = await customerRepo.findById(companyId: companyId, id: customerId);
     _projectsEnabled = company.projectsEnabled;
     if (_projectsEnabled) {
       _projects = await projectRepo.listForCompany(companyId);
@@ -409,7 +412,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     if (documentKindUsesPaymentTerms((invoice?.kind ?? widget.kind).name)) {
       _paymentTermList = await paymentTermRepo.listForCompany(companyId);
       if (invoice == null) {
-        _applyTerms(await invoiceRepo.defaultTermsFor(companyId: companyId, customerId: widget.customer.id));
+        _applyTerms(await invoiceRepo.defaultTermsFor(companyId: companyId, customerId: _customer.id));
         if (widget.kind == DocumentKind.invoice && _termDays != null) {
           final now = DateTime.now();
           _dueDate = DateTime(now.year, now.month, now.day + _termDays!);
@@ -653,7 +656,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   /// Vorgabe-Empfänger: Rechnungs-E-Mail (nur [billing]) → Kontaktperson
   /// → E-Mail des Kunden; bleibt im Versanddialog frei änderbar.
   String _defaultRecipient({required bool billing}) {
-    final customer = _liveCustomer ?? widget.customer;
+    final customer = _customer;
     return documentRecipient(
           billing: billing,
           invoiceEmail: customer.invoiceEmail,
@@ -694,7 +697,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       if (existing == null) {
         saved = await repo.createDraft(
           companyId: companyId,
-          customerId: widget.customer.id,
+          customerId: _customer.id,
           kind: widget.kind,
           issueDate: _issueDate,
           serviceDate: _serviceDate,
@@ -855,13 +858,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       initialTo: _defaultRecipient(billing: true),
       initialSubject: applyEmailTemplatePlaceholders(
         template: subjectTemplate,
-        customerName: widget.customer.name,
+        customerName: _customer.name,
         documentNumber: invoice.invoiceNumber ?? '',
         companyName: company.name,
       ),
       initialBody: applyEmailTemplatePlaceholders(
         template: bodyTemplate,
-        customerName: widget.customer.name,
+        customerName: _customer.name,
         documentNumber: invoice.invoiceNumber ?? '',
         companyName: company.name,
       ),
@@ -907,7 +910,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => InvoiceEditorScreen(customer: widget.customer, invoice: draft),
+          builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft),
         ),
       );
     } catch (e) {
@@ -916,6 +919,53 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           SnackBar(content: Text('Umwandeln nicht möglich: $e')),
         );
       }
+    }
+  }
+
+  Future<void> _changeQuoteCustomer() async {
+    if (_saving || _isLocked || !_isFinalized || _kind != DocumentKind.quote) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    final customersRepo = context.read<CustomerRepository>();
+    final contactsRepo = context.read<CustomerContactRepository>();
+    final invoicesRepo = context.read<InvoiceRepository>();
+    setState(() => _saving = true);
+    try {
+      final customers = await customersRepo.listForCompany(companyId);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      final id = await showDialog<String>(
+        context: context,
+        builder: (_) => QuoteCustomerDialog(
+          customers: [
+            for (final c in customers)
+              if (c.id != _currentInvoice!.customerId) (id: c.id, name: c.name, address: c.address),
+          ],
+        ),
+      );
+      if (id == null || !mounted) return;
+      setState(() => _saving = true);
+      final updated = await invoicesRepo.changeQuoteCustomer(
+        companyId: companyId,
+        id: _currentInvoice!.id,
+        customerId: id,
+      );
+      final customer = await customersRepo.findById(companyId: companyId, id: id);
+      final contacts = await contactsRepo.listForCustomer(companyId: companyId, customerId: id);
+      if (!mounted) return;
+      setState(() {
+        _currentInvoice = updated;
+        _liveCustomer = customer;
+        _contactId = null;
+        _contacts = contacts;
+      });
+      widget.onChanged?.call(updated);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kunde des Angebots geändert.')));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kundenwechsel nicht möglich: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -932,7 +982,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         if (!mounted) return;
         await Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => InvoiceEditorScreen(customer: widget.customer, invoice: draft),
+            builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft),
           ),
         );
       } else {
@@ -975,7 +1025,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => InvoiceEditorScreen(customer: widget.customer, invoice: draft),
+          builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft),
         ),
       );
       // Nach Rückkehr (ggf. inzwischen finalisiert) neu laden, damit sie
@@ -1091,7 +1141,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => InvoiceEditorScreen(customer: widget.customer, invoice: draft),
+          builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft),
         ),
       );
     } catch (e) {
@@ -1245,7 +1295,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       invoice: invoice,
       items: items,
       company: company,
-      customer: _liveCustomer ?? widget.customer,
+      customer: _customer,
       priorAdvancePayments: _priorAdvancePayments,
       referencedInvoiceNumber: source?.invoiceNumber,
       referencedInvoiceDate: source?.issueDate,
@@ -1287,7 +1337,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         company: company,
         priorAdvancePayments: _priorAdvancePayments,
         referencedDocumentNumber: await _referencedInvoiceNumber(invoice, repo),
-        customer: _liveCustomer ?? widget.customer,
+        customer: _customer,
       );
       await archive.storeGenerated(
         companyId: company.id,
@@ -1341,13 +1391,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       initialTo: _defaultRecipient(billing: billingDocumentKinds.contains(_kind.name)),
       initialSubject: applyEmailTemplatePlaceholders(
         template: subjectTemplate,
-        customerName: widget.customer.name,
+        customerName: _customer.name,
         documentNumber: invoice.invoiceNumber ?? '',
         companyName: company.name,
       ),
       initialBody: applyEmailTemplatePlaceholders(
         template: bodyTemplate,
-        customerName: widget.customer.name,
+        customerName: _customer.name,
         documentNumber: invoice.invoiceNumber ?? '',
         companyName: company.name,
       ),
@@ -1370,7 +1420,10 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         final archive = PdfArchiveRepository(context.read<AppDatabase>());
         final saved = await archive.list(companyId: company.id,
           sourceType: PdfArchiveSource.customerDocument, sourceId: invoice.id);
-        if (saved.isNotEmpty) {
+        // Angebote bleiben bis zur Umwandlung änderbar. Neu rendern statt
+        // einen alten Empfänger aus dem Archiv zu übernehmen (SQLite-Zeitstempel
+        // haben nur Sekundengenauigkeit). Alte PDF-Fassungen bleiben erhalten.
+        if (saved.isNotEmpty && invoice.kind != DocumentKind.quote) {
           return (await archive.readBytes(companyId: company.id, artifactId: saved.first.id))!;
         }
         final items = await repo.itemsFor(invoice.id);
@@ -1380,7 +1433,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           company: company,
           priorAdvancePayments: _priorAdvancePayments,
           referencedDocumentNumber: await _referencedInvoiceNumber(invoice, repo),
-          customer: _liveCustomer ?? widget.customer,
+          customer: _customer,
         );
         await archive.storeGenerated(companyId: company.id,
           sourceType: PdfArchiveSource.customerDocument, sourceId: invoice.id,
@@ -1406,7 +1459,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     final previewInvoice = draftPreviewInvoice(
       id: previewInvoiceId,
       company: company,
-      customer: widget.customer,
+      customer: _customer,
       kind: _kind,
       issueDate: _issueDate,
       serviceDate: _serviceDate,
@@ -1740,10 +1793,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       appBar: AppBar(
         title: Text(
           isFinalized
-              ? '${DocumentLabels.title(_kind)} ${_currentInvoice!.invoiceNumber} — ${widget.customer.name}'
-              : '${DocumentLabels.editorDraftTitle(_kind)} — ${widget.customer.name}',
+              ? '${DocumentLabels.title(_kind)} ${_currentInvoice!.invoiceNumber} — ${_customer.name}'
+              : '${DocumentLabels.editorDraftTitle(_kind)} — ${_customer.name}',
         ),
         actions: [
+          if (isFinalized && _kind == DocumentKind.quote && !isLocked)
+            IconButton(icon: const Icon(Icons.person_outline), tooltip: 'Kunde ändern',
+              onPressed: _saving ? null : _changeQuoteCustomer),
           if (isFinalized)
             IconButton(
               icon: const Icon(Icons.picture_as_pdf_outlined),
@@ -1895,17 +1951,20 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                 style: Theme.of(context).textTheme.bodyMedium,
               )
             else
-              DropdownButtonFormField<String?>(
-                key: const Key('document-contact'),
-                isExpanded: true,
-                initialValue: _contacts.any((c) => c.id == _contactId) ? _contactId : null,
-                decoration: const InputDecoration(labelText: 'Kontaktperson (optional)'),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('Keine Kontaktperson')),
-                  for (final contact in _contacts)
-                    DropdownMenuItem(value: contact.id, child: Text(_contactLabel(contact.id))),
-                ],
-                onChanged: (value) => setState(() => _contactId = value),
+              KeyedSubtree(
+                key: ValueKey('contact-customer-${_customer.id}'),
+                child: DropdownButtonFormField<String?>(
+                  key: const Key('document-contact'),
+                  isExpanded: true,
+                  initialValue: _contacts.any((c) => c.id == _contactId) ? _contactId : null,
+                  decoration: const InputDecoration(labelText: 'Kontaktperson (optional)'),
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('Keine Kontaktperson')),
+                    for (final contact in _contacts)
+                      DropdownMenuItem(value: contact.id, child: Text(_contactLabel(contact.id))),
+                  ],
+                  onChanged: (value) => setState(() => _contactId = value),
+                ),
               ),
           ],
           if (_projectsEnabled) ...[
@@ -2079,7 +2138,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) =>
-                              InvoiceEditorScreen(customer: widget.customer, invoice: creditNote),
+                              InvoiceEditorScreen(customer: _customer, invoice: creditNote),
                         ),
                       ),
                     ),

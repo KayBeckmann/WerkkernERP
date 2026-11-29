@@ -64,6 +64,31 @@ void main() {
     expect((await c.get('/pdf-archive/document/${d['id']}/versions'))['versions'], hasLength(1));
   });
 
+  test('Kundenkorrektur versendet neue Angebotsfassung an neuen Empfänger und erhält altes PDF', () async {
+    final c = await configured('quote-correction@example.org');
+    await c.client.setModules({'smtp', 'quotes'});
+    final old = await c.post('/customers', {'name': 'Alt', 'email': 'alt@example.org'});
+    final target = await c.post('/customers', {'name': 'Neu', 'email': 'neu@example.org'});
+    final draft = await c.post('/documents', {'kind': 'quote', 'customerId': old['id'], 'items': [
+      {'kind': 'text', 'description': 'Leistung', 'quantity': '1', 'unitPriceCents': 10000, 'vatRatePercent': 19},
+    ]});
+    final quote = await c.post('/documents/${draft['id']}/finalize', {'version': draft['version']});
+    final path = '/documents/${quote['id']}';
+    await c.post('$path/send', {'pdfBase64': pdf});
+    final archivePath = '/pdf-archive/document/${quote['id']}/versions';
+    final before = ((await c.get(archivePath))['versions'] as List).single;
+    await c.put('$path/quote-customer', {'version': quote['version'], 'customerId': target['id']});
+    final freshPdf = base64Encode(utf8.encode('%PDF-1.4\nNeuer Empfaenger'));
+    final sent = await c.post('$path/send', {'pdfBase64': freshPdf});
+    expect(sent['to'], 'neu@example.org');
+    expect(smtp.sent.last.mail.attachments.single.bytes, base64Decode(freshPdf));
+    final versions = (await c.get(archivePath))['versions'] as List;
+    expect(versions, hasLength(2));
+    expect(versions.first, before);
+    // Der neue Stand darf anschließend nicht mit einem alten PDF versendet werden.
+    await expectLater(c.post('$path/send', {'pdfBase64': pdf}), throwsStatus(409));
+  });
+
   test('SMTP failure leaves PDF archived and does not save a sent copy', () async {
     final c = await configured('copy-smtp-fail@example.org');
     final d = await invoice(c);

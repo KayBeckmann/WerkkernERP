@@ -105,6 +105,15 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
 - Umwandlung Angebot → Auftrag → Lieferschein/Rechnung; Abschlags-
   rechnungen mit automatischem Abzug bereits gestellter Abschläge
   (inkl. USt.) in der Schlussrechnung.
+- **Kunde eines Angebots korrigieren:** Ein finalisiertes Angebot lässt sich
+  über „Kunde ändern“ einem anderen Kunden derselben Firma zuordnen, solange
+  daraus noch kein Folgebeleg (auch kein Entwurf) entstanden ist. Nach Auswahl
+  und Bestätigung werden Kunde und Empfänger-Schnappschuss sofort gespeichert;
+  die Kontaktperson des bisherigen Kunden wird entfernt. Nummer, Positionen,
+  Konditionen und Bindefrist bleiben erhalten. Vorhandene PDF-Fassungen bleiben
+  im Archiv, neu erzeugte bzw. versandte PDFs enthalten den korrigierten Empfänger.
+  Online benötigt die Aktion das Modul **Angebote** und Schreibrecht für Belege;
+  die Kundenauswahl benötigt zusätzlich Leserecht für Kunden.
 - **Rechnungen stornieren und neu ausstellen:** Im Menü „Rechnungsaktionen“
   einer finalisierten Rechnung „Rechnung stornieren“ wählen (Modul
   **Gutschriften**, online Schreib- und Finalisierungsrecht). Nach Bestätigung
