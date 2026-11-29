@@ -35,6 +35,7 @@ void main() {
         isFixedPrice: false,
         stockBooked: false,
         isCancellation: false,
+      quoteRejected: false,
         dueDate: null,
         paymentStatus: PaymentStatus.open,
         paidAt: null,

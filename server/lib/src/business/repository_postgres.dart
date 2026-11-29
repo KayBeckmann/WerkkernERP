@@ -323,7 +323,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       'd.converted_from_id, d.payment_status, d.paid_at, d.due_date, d.project_id, d.is_advance_payment, d.is_fixed_price, '
       'd.intro_text_snapshot, d.closing_text_snapshot, d.footer_text_snapshot, d.small_business_exempt_snapshot, d.stock_booked, '
       'd.contact_id, d.e_invoice_snapshot, d.payment_term_id, d.payment_term_label, d.payment_net_days, '
-      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation';
+      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation, d.quote_rejected';
 
   Document _toDocument(ResultRow r) => Document(
         id: r[0] as String,
@@ -352,6 +352,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         companySnapshotIban: r[23] as String?,
         companySnapshotBic: r[49] as String?,
         isCancellation: r[50] as bool,
+        quoteRejected: r[51] as bool,
         convertedFromId: r[24] as String?,
         paymentStatus: r[25] as String,
         paidAt: r[26] as DateTime?,
@@ -463,10 +464,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     await _db.runTx((s) async {
       if (expectedSourceVersion != null) {
         final source = await s.execute(
-          Sql.named('SELECT version FROM documents WHERE company_id = @companyId AND id = @id FOR UPDATE'),
+          Sql.named('SELECT version, quote_rejected FROM documents WHERE company_id = @companyId AND id = @id FOR UPDATE'),
           parameters: {'companyId': d.companyId, 'id': d.convertedFromId},
         );
-        if (source.isEmpty || source.first[0] != expectedSourceVersion) {
+        if (source.isEmpty || source.first[0] != expectedSourceVersion || source.first[1] == true) {
           throw const BusinessConflict('Quelle wurde zwischenzeitlich geändert — bitte neu laden.');
         }
       }
@@ -490,10 +491,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'INSERT INTO documents (id, company_id, customer_id, kind, status, issue_date, service_date, payment_terms, '
         'notes, created_by_user_id, created_at, updated_at, version, converted_from_id, project_id, '
         'is_advance_payment, is_fixed_price, contact_id, due_date, payment_term_id, payment_term_label, payment_net_days, '
-        'skonto_percent, skonto_days, quote_validity_days, is_cancellation) VALUES (@id, @companyId, @customerId, @kind, @status, '
+        'skonto_percent, skonto_days, quote_validity_days, is_cancellation, quote_rejected) VALUES (@id, @companyId, @customerId, @kind, @status, '
         '@issueDate, @serviceDate, @paymentTerms, @notes, @createdBy, @createdAt, @updatedAt, @version, '
         '@convertedFromId, @projectId, @advance, @fixed, @contactId, @due, @termId, @termLabel, @termDays, '
-        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation)',
+        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation, @quoteRejected)',
       ),
       parameters: {
         'id': d.id,
@@ -522,6 +523,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'skontoDays': TypedValue(Type.integer, d.skontoDays),
         'quoteValidityDays': TypedValue(Type.integer, d.quoteValidityDays),
         'cancellation': d.isCancellation,
+        'quoteRejected': d.quoteRejected,
       },
     );
     await _insertItems(s, items);
@@ -687,6 +689,48 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     });
     if (result.affectedRows == 0) throw const BusinessConflict('Finalisierte Dokumente können nicht gelöscht werden.');
     return true;
+  }
+
+  @override
+  Future<Document?> setQuoteRejected({
+    required String companyId,
+    required String id,
+    required int expectedVersion,
+    required bool rejected,
+    required DateTime now,
+  }) async {
+    final found = await _db.runTx((s) async {
+      final params = {'company': companyId, 'id': id};
+      final rows = await s.execute(
+        Sql.named(
+          'SELECT kind, status, version FROM documents '
+          'WHERE company_id = @company AND id = @id FOR UPDATE',
+        ),
+        parameters: params,
+      );
+      if (rows.isEmpty) return false;
+      final row = rows.first;
+      if (row[0] != 'quote' || row[1] != 'finalized' || row[2] != expectedVersion) {
+        throw const BusinessConflict('Angebot nicht änderbar oder zwischenzeitlich geändert — bitte neu laden.');
+      }
+      final converted = await s.execute(
+        Sql.named(
+          'SELECT id FROM documents '
+          'WHERE company_id = @company AND converted_from_id = @id LIMIT 1',
+        ),
+        parameters: params,
+      );
+      if (converted.isNotEmpty) throw const BusinessConflict('Das Angebot wurde bereits umgewandelt.');
+      await s.execute(
+        Sql.named(
+          'UPDATE documents SET quote_rejected = @rejected, '
+          'updated_at = @now, version = version + 1 WHERE company_id = @company AND id = @id',
+        ),
+        parameters: {...params, 'rejected': rejected, 'now': now},
+      );
+      return true;
+    });
+    return found ? findDocument(companyId, id) : null;
   }
 
   @override

@@ -11,6 +11,7 @@ import '../../domain/services/active_company_service.dart';
 import '../../domain/services/dunning_service.dart';
 import '../theme/app_theme.dart';
 import 'invoice_editor_screen.dart';
+import '../widgets/quote_status.dart';
 
 /// Dokumentliste (Entwürfe + finalisiert) der aktiven Firma. Seit A5
 /// generisch für alle drei [DocumentKind]s — Rechnung ist über den
@@ -98,6 +99,7 @@ class DocumentLabels {
 
 class _InvoicesScreenState extends State<InvoicesScreen> {
   late Future<_InvoicesData> _future;
+  bool _showRejected = false;
 
   // Audit-Befund 2026-10-17 (Abweichungen.md Abschnitt 3): auf breiten
   // Bildschirmen zeigt RechnungsFee Liste und Detail/Formular
@@ -169,7 +171,11 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final customerById = {for (final c in customers) c.id: c};
     final totalsById = <String, Money>{};
     final closedIds = <String>{};
+    final convertedQuoteIds = <String>{};
     for (final invoice in invoices) {
+      if (invoice.kind == DocumentKind.quote && (await invoiceRepo.listConvertedFrom(invoice.id)).isNotEmpty) {
+        convertedQuoteIds.add(invoice.id);
+      }
       totalsById[invoice.id] = (await invoiceRepo.totalsFor(invoice.id)).totalGross;
       if (invoice.kind == DocumentKind.invoice &&
           invoice.status == InvoiceStatus.finalized &&
@@ -182,6 +188,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       customerById: customerById,
       totalsById: totalsById,
       closedIds: closedIds,
+      convertedQuoteIds: convertedQuoteIds,
     );
   }
 
@@ -260,27 +267,40 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   /// wird (siehe Doc-Kommentar bei `InvoiceEditorScreen.onChanged`).
   void _handleEditorChanged(Invoice updated) {
     setState(() {
-      _selectedInvoice = updated;
+      _selectedInvoice = updated.quoteRejected && !_showRejected ? null : updated;
       _creatingNew = false;
     });
     _reload();
   }
 
-  Widget _buildList(_InvoicesData data, {required bool isWide}) {
-    if (data.invoices.isEmpty) {
-      return Center(child: Text(DocumentLabels.emptyListText(widget.kind)));
+  Widget _buildList(_InvoicesData data, {required bool isWide}) => Column(children: [
+    if (widget.kind == DocumentKind.quote)
+      RejectedQuoteFilter(selected: _showRejected, onChanged: (value) => setState(() {
+        _showRejected = value;
+        if (!value && (_selectedInvoice?.quoteRejected ?? false)) _selectedInvoice = null;
+      })),
+    Expanded(child: _buildFilteredList(data, isWide: isWide)),
+  ]);
+
+  Widget _buildFilteredList(_InvoicesData data, {required bool isWide}) {
+    final visible = data.invoices.where((d) => widget.kind != DocumentKind.quote || _showRejected || !d.quoteRejected).toList();
+    if (visible.isEmpty) {
+      return Center(child: Text(widget.kind == DocumentKind.quote ? 'Keine Angebote für diesen Filter.' : DocumentLabels.emptyListText(widget.kind)));
     }
     // C12 Mahnwesen — Nachbesserung (Kay-Feedback 2026-10-17): Fristen
     // kommen jetzt aus den Firmen-Einstellungen statt fester Konstanten.
     final dunningConfig = dunningConfigFromCompany(context.read<ActiveCompanyService>().active!);
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-      itemCount: data.invoices.length,
+      itemCount: visible.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
-        final invoice = data.invoices[index];
+        final invoice = visible[index];
         final customer = data.customerById[invoice.customerId];
         final isFinalized = invoice.status == InvoiceStatus.finalized;
+        final quoteLabel = invoice.kind != DocumentKind.quote ? null : quoteStatusLabel(
+          finalized: isFinalized, rejected: invoice.quoteRejected,
+          hasConversions: data.convertedQuoteIds.contains(invoice.id), validUntil: invoice.quoteValidUntil);
         final closed = data.closedIds.contains(invoice.id);
         final statusLabel = !isFinalized
             ? 'Entwurf'
@@ -303,9 +323,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             title: Text(customer?.name ?? '(unbekannter Kunde)'),
             subtitle: Text(
               dunningLevel == DunningLevel.none
-                  ? '$statusLabel — ${invoice.issueDate.toLocal().toString().split(' ').first}'
+                  ? '$statusLabel — ${invoice.issueDate.toLocal().toString().split(' ').first}${quoteLabel == null ? '' : '\n$quoteLabel'}'
                   : '$statusLabel — ${dunningLevelLabel(dunningLevel)}',
-              style: dunningLevel == DunningLevel.none
+              style: dunningLevel == DunningLevel.none && quoteLabel == null
                   ? null
                   : TextStyle(color: Theme.of(context).colorScheme.error),
             ),
@@ -414,6 +434,7 @@ class _InvoicesData {
     required this.customerById,
     required this.totalsById,
     required this.closedIds,
+    required this.convertedQuoteIds,
   });
   final List<Invoice> invoices;
   final Map<String, Customer> customerById;
@@ -421,6 +442,7 @@ class _InvoicesData {
 
   /// Storniert oder voll gutgeschrieben (`InvoiceRepository.isClosed`).
   final Set<String> closedIds;
+  final Set<String> convertedQuoteIds;
 }
 
 /// Kunde-wählen-Dialog mit Live-Suche (Kay-Nachtrag 2026-10-16: "beim

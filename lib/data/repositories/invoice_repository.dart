@@ -413,6 +413,21 @@ class InvoiceRepository {
     });
   }
 
+  Future<Invoice> setQuoteRejected({required String companyId, required String id, required bool rejected}) =>
+      _db.transaction(() async {
+        final quote = await findById(companyId: companyId, id: id);
+        if (quote == null ||
+            quote.kind != DocumentKind.quote ||
+            quote.status != InvoiceStatus.finalized ||
+            (await listConvertedFrom(id)).isNotEmpty) {
+          throw StateError('Nur finalisierte Angebote ohne Folgebeleg können als abgelehnt markiert werden.');
+        }
+        await (_db.update(_db.invoices)..where((i) => i.id.equals(id))).write(
+          InvoicesCompanion(quoteRejected: Value(rejected), updatedAt: Value(DateTime.now())),
+        );
+        return (await findById(companyId: companyId, id: id))!;
+      });
+
   /// Empfänger eines finalisierten, noch nicht umgewandelten Angebots korrigieren.
   /// Nummer, Frist, Positionen und archivierte PDF-Fassungen bleiben erhalten.
   Future<Invoice> changeQuoteCustomer({required String companyId, required String id, required String customerId}) =>
@@ -836,7 +851,7 @@ class InvoiceRepository {
       if (source == null) {
         throw StateError('Quelldokument $sourceId existiert nicht in Firma $companyId.');
       }
-      if (source.status != InvoiceStatus.finalized) {
+      if (source.status != InvoiceStatus.finalized || source.quoteRejected) {
         throw StateError('Nur finalisierte Dokumente können umgewandelt werden.');
       }
       final allowed = allowedConversionTargets[source.kind] ?? const {};
@@ -1033,7 +1048,7 @@ class InvoiceRepository {
       if (source.kind != DocumentKind.order) {
         throw ArgumentError('Eine Materialabschlagsrechnung kann nur zu einem Auftrag erstellt werden.');
       }
-      if (source.status != InvoiceStatus.finalized) {
+      if (source.status != InvoiceStatus.finalized || source.quoteRejected) {
         throw StateError('Nur ein finalisierter Auftrag kann eine Materialabschlagsrechnung erhalten.');
       }
 
@@ -1226,7 +1241,7 @@ class InvoiceRepository {
       if (source.kind != DocumentKind.invoice) {
         throw ArgumentError('Eine Gutschrift kann nur zu einer Rechnung erstellt werden.');
       }
-      if (source.status != InvoiceStatus.finalized) {
+      if (source.status != InvoiceStatus.finalized || source.quoteRejected) {
         throw StateError('Nur eine finalisierte Rechnung kann eine Gutschrift erhalten.');
       }
 

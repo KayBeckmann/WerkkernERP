@@ -62,6 +62,7 @@ Invoice draftPreviewInvoice({
       isFixedPrice: isFixedPrice,
       stockBooked: false,
       isCancellation: false,
+      quoteRejected: false,
       paymentStatus: PaymentStatus.open,
       paidAt: null,
     );

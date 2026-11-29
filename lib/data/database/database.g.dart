@@ -10775,6 +10775,21 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _quoteRejectedMeta = const VerificationMeta(
+    'quoteRejected',
+  );
+  @override
+  late final GeneratedColumn<bool> quoteRejected = GeneratedColumn<bool>(
+    'quote_rejected',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("quote_rejected" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _isCancellationMeta = const VerificationMeta(
     'isCancellation',
   );
@@ -10911,6 +10926,7 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     quoteValidUntil,
     isAdvancePayment,
     isFixedPrice,
+    quoteRejected,
     isCancellation,
     pdfLayoutSnapshot,
     pdfLogoSnapshot,
@@ -11252,6 +11268,15 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         ),
       );
     }
+    if (data.containsKey('quote_rejected')) {
+      context.handle(
+        _quoteRejectedMeta,
+        quoteRejected.isAcceptableOrUnknown(
+          data['quote_rejected']!,
+          _quoteRejectedMeta,
+        ),
+      );
+    }
     if (data.containsKey('is_cancellation')) {
       context.handle(
         _isCancellationMeta,
@@ -11482,6 +11507,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         DriftSqlType.bool,
         data['${effectivePrefix}is_fixed_price'],
       )!,
+      quoteRejected: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}quote_rejected'],
+      )!,
       isCancellation: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_cancellation'],
@@ -11670,6 +11699,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
   /// `InvoiceRepository.isEditable`) bucht dann die Mengendifferenz nach —
   /// sonst stünde der Bestand nach einer Korrektur falsch (wie online).
   /// Vollstorno als Gegenbeleg, ohne physische Warenrückgabe.
+  final bool quoteRejected;
   final bool isCancellation;
 
   /// Layout, Logo und dreispaltige Fußzeile zum Finalisierungszeitpunkt
@@ -11736,6 +11766,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     this.quoteValidUntil,
     required this.isAdvancePayment,
     required this.isFixedPrice,
+    required this.quoteRejected,
     required this.isCancellation,
     this.pdfLayoutSnapshot,
     this.pdfLogoSnapshot,
@@ -11860,6 +11891,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     }
     map['is_advance_payment'] = Variable<bool>(isAdvancePayment);
     map['is_fixed_price'] = Variable<bool>(isFixedPrice);
+    map['quote_rejected'] = Variable<bool>(quoteRejected);
     map['is_cancellation'] = Variable<bool>(isCancellation);
     if (!nullToAbsent || pdfLayoutSnapshot != null) {
       map['pdf_layout_snapshot'] = Variable<String>(pdfLayoutSnapshot);
@@ -11987,6 +12019,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           : Value(quoteValidUntil),
       isAdvancePayment: Value(isAdvancePayment),
       isFixedPrice: Value(isFixedPrice),
+      quoteRejected: Value(quoteRejected),
       isCancellation: Value(isCancellation),
       pdfLayoutSnapshot: pdfLayoutSnapshot == null && nullToAbsent
           ? const Value.absent()
@@ -12082,6 +12115,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       quoteValidUntil: serializer.fromJson<DateTime?>(json['quoteValidUntil']),
       isAdvancePayment: serializer.fromJson<bool>(json['isAdvancePayment']),
       isFixedPrice: serializer.fromJson<bool>(json['isFixedPrice']),
+      quoteRejected: serializer.fromJson<bool>(json['quoteRejected']),
       isCancellation: serializer.fromJson<bool>(json['isCancellation']),
       pdfLayoutSnapshot: serializer.fromJson<String?>(
         json['pdfLayoutSnapshot'],
@@ -12158,6 +12192,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       'quoteValidUntil': serializer.toJson<DateTime?>(quoteValidUntil),
       'isAdvancePayment': serializer.toJson<bool>(isAdvancePayment),
       'isFixedPrice': serializer.toJson<bool>(isFixedPrice),
+      'quoteRejected': serializer.toJson<bool>(quoteRejected),
       'isCancellation': serializer.toJson<bool>(isCancellation),
       'pdfLayoutSnapshot': serializer.toJson<String?>(pdfLayoutSnapshot),
       'pdfLogoSnapshot': serializer.toJson<String?>(pdfLogoSnapshot),
@@ -12214,6 +12249,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     Value<DateTime?> quoteValidUntil = const Value.absent(),
     bool? isAdvancePayment,
     bool? isFixedPrice,
+    bool? quoteRejected,
     bool? isCancellation,
     Value<String?> pdfLayoutSnapshot = const Value.absent(),
     Value<String?> pdfLogoSnapshot = const Value.absent(),
@@ -12307,6 +12343,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
         : this.quoteValidUntil,
     isAdvancePayment: isAdvancePayment ?? this.isAdvancePayment,
     isFixedPrice: isFixedPrice ?? this.isFixedPrice,
+    quoteRejected: quoteRejected ?? this.quoteRejected,
     isCancellation: isCancellation ?? this.isCancellation,
     pdfLayoutSnapshot: pdfLayoutSnapshot.present
         ? pdfLayoutSnapshot.value
@@ -12424,6 +12461,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       isFixedPrice: data.isFixedPrice.present
           ? data.isFixedPrice.value
           : this.isFixedPrice,
+      quoteRejected: data.quoteRejected.present
+          ? data.quoteRejected.value
+          : this.quoteRejected,
       isCancellation: data.isCancellation.present
           ? data.isCancellation.value
           : this.isCancellation,
@@ -12490,6 +12530,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('quoteValidUntil: $quoteValidUntil, ')
           ..write('isAdvancePayment: $isAdvancePayment, ')
           ..write('isFixedPrice: $isFixedPrice, ')
+          ..write('quoteRejected: $quoteRejected, ')
           ..write('isCancellation: $isCancellation, ')
           ..write('pdfLayoutSnapshot: $pdfLayoutSnapshot, ')
           ..write('pdfLogoSnapshot: $pdfLogoSnapshot, ')
@@ -12544,6 +12585,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     quoteValidUntil,
     isAdvancePayment,
     isFixedPrice,
+    quoteRejected,
     isCancellation,
     pdfLayoutSnapshot,
     pdfLogoSnapshot,
@@ -12597,6 +12639,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.quoteValidUntil == this.quoteValidUntil &&
           other.isAdvancePayment == this.isAdvancePayment &&
           other.isFixedPrice == this.isFixedPrice &&
+          other.quoteRejected == this.quoteRejected &&
           other.isCancellation == this.isCancellation &&
           other.pdfLayoutSnapshot == this.pdfLayoutSnapshot &&
           other.pdfLogoSnapshot == this.pdfLogoSnapshot &&
@@ -12648,6 +12691,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<DateTime?> quoteValidUntil;
   final Value<bool> isAdvancePayment;
   final Value<bool> isFixedPrice;
+  final Value<bool> quoteRejected;
   final Value<bool> isCancellation;
   final Value<String?> pdfLayoutSnapshot;
   final Value<String?> pdfLogoSnapshot;
@@ -12698,6 +12742,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.quoteValidUntil = const Value.absent(),
     this.isAdvancePayment = const Value.absent(),
     this.isFixedPrice = const Value.absent(),
+    this.quoteRejected = const Value.absent(),
     this.isCancellation = const Value.absent(),
     this.pdfLayoutSnapshot = const Value.absent(),
     this.pdfLogoSnapshot = const Value.absent(),
@@ -12749,6 +12794,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.quoteValidUntil = const Value.absent(),
     this.isAdvancePayment = const Value.absent(),
     this.isFixedPrice = const Value.absent(),
+    this.quoteRejected = const Value.absent(),
     this.isCancellation = const Value.absent(),
     this.pdfLayoutSnapshot = const Value.absent(),
     this.pdfLogoSnapshot = const Value.absent(),
@@ -12807,6 +12853,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<DateTime>? quoteValidUntil,
     Expression<bool>? isAdvancePayment,
     Expression<bool>? isFixedPrice,
+    Expression<bool>? quoteRejected,
     Expression<bool>? isCancellation,
     Expression<String>? pdfLayoutSnapshot,
     Expression<String>? pdfLogoSnapshot,
@@ -12870,6 +12917,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (quoteValidUntil != null) 'quote_valid_until': quoteValidUntil,
       if (isAdvancePayment != null) 'is_advance_payment': isAdvancePayment,
       if (isFixedPrice != null) 'is_fixed_price': isFixedPrice,
+      if (quoteRejected != null) 'quote_rejected': quoteRejected,
       if (isCancellation != null) 'is_cancellation': isCancellation,
       if (pdfLayoutSnapshot != null) 'pdf_layout_snapshot': pdfLayoutSnapshot,
       if (pdfLogoSnapshot != null) 'pdf_logo_snapshot': pdfLogoSnapshot,
@@ -12924,6 +12972,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Value<DateTime?>? quoteValidUntil,
     Value<bool>? isAdvancePayment,
     Value<bool>? isFixedPrice,
+    Value<bool>? quoteRejected,
     Value<bool>? isCancellation,
     Value<String?>? pdfLayoutSnapshot,
     Value<String?>? pdfLogoSnapshot,
@@ -12981,6 +13030,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       quoteValidUntil: quoteValidUntil ?? this.quoteValidUntil,
       isAdvancePayment: isAdvancePayment ?? this.isAdvancePayment,
       isFixedPrice: isFixedPrice ?? this.isFixedPrice,
+      quoteRejected: quoteRejected ?? this.quoteRejected,
       isCancellation: isCancellation ?? this.isCancellation,
       pdfLayoutSnapshot: pdfLayoutSnapshot ?? this.pdfLayoutSnapshot,
       pdfLogoSnapshot: pdfLogoSnapshot ?? this.pdfLogoSnapshot,
@@ -13143,6 +13193,9 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     if (isFixedPrice.present) {
       map['is_fixed_price'] = Variable<bool>(isFixedPrice.value);
     }
+    if (quoteRejected.present) {
+      map['quote_rejected'] = Variable<bool>(quoteRejected.value);
+    }
     if (isCancellation.present) {
       map['is_cancellation'] = Variable<bool>(isCancellation.value);
     }
@@ -13220,6 +13273,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('quoteValidUntil: $quoteValidUntil, ')
           ..write('isAdvancePayment: $isAdvancePayment, ')
           ..write('isFixedPrice: $isFixedPrice, ')
+          ..write('quoteRejected: $quoteRejected, ')
           ..write('isCancellation: $isCancellation, ')
           ..write('pdfLayoutSnapshot: $pdfLayoutSnapshot, ')
           ..write('pdfLogoSnapshot: $pdfLogoSnapshot, ')
@@ -35692,6 +35746,7 @@ typedef $$InvoicesTableCreateCompanionBuilder =
       Value<DateTime?> quoteValidUntil,
       Value<bool> isAdvancePayment,
       Value<bool> isFixedPrice,
+      Value<bool> quoteRejected,
       Value<bool> isCancellation,
       Value<String?> pdfLayoutSnapshot,
       Value<String?> pdfLogoSnapshot,
@@ -35744,6 +35799,7 @@ typedef $$InvoicesTableUpdateCompanionBuilder =
       Value<DateTime?> quoteValidUntil,
       Value<bool> isAdvancePayment,
       Value<bool> isFixedPrice,
+      Value<bool> quoteRejected,
       Value<bool> isCancellation,
       Value<String?> pdfLayoutSnapshot,
       Value<String?> pdfLogoSnapshot,
@@ -36121,6 +36177,11 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<bool> get isFixedPrice => $composableBuilder(
     column: $table.isFixedPrice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get quoteRejected => $composableBuilder(
+    column: $table.quoteRejected,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36590,6 +36651,11 @@ class $$InvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get quoteRejected => $composableBuilder(
+    column: $table.quoteRejected,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isCancellation => $composableBuilder(
     column: $table.isCancellation,
     builder: (column) => ColumnOrderings(column),
@@ -36913,6 +36979,11 @@ class $$InvoicesTableAnnotationComposer
 
   GeneratedColumn<bool> get isFixedPrice => $composableBuilder(
     column: $table.isFixedPrice,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get quoteRejected => $composableBuilder(
+    column: $table.quoteRejected,
     builder: (column) => column,
   );
 
@@ -37273,6 +37344,7 @@ class $$InvoicesTableTableManager
                 Value<DateTime?> quoteValidUntil = const Value.absent(),
                 Value<bool> isAdvancePayment = const Value.absent(),
                 Value<bool> isFixedPrice = const Value.absent(),
+                Value<bool> quoteRejected = const Value.absent(),
                 Value<bool> isCancellation = const Value.absent(),
                 Value<String?> pdfLayoutSnapshot = const Value.absent(),
                 Value<String?> pdfLogoSnapshot = const Value.absent(),
@@ -37323,6 +37395,7 @@ class $$InvoicesTableTableManager
                 quoteValidUntil: quoteValidUntil,
                 isAdvancePayment: isAdvancePayment,
                 isFixedPrice: isFixedPrice,
+                quoteRejected: quoteRejected,
                 isCancellation: isCancellation,
                 pdfLayoutSnapshot: pdfLayoutSnapshot,
                 pdfLogoSnapshot: pdfLogoSnapshot,
@@ -37375,6 +37448,7 @@ class $$InvoicesTableTableManager
                 Value<DateTime?> quoteValidUntil = const Value.absent(),
                 Value<bool> isAdvancePayment = const Value.absent(),
                 Value<bool> isFixedPrice = const Value.absent(),
+                Value<bool> quoteRejected = const Value.absent(),
                 Value<bool> isCancellation = const Value.absent(),
                 Value<String?> pdfLayoutSnapshot = const Value.absent(),
                 Value<String?> pdfLogoSnapshot = const Value.absent(),
@@ -37425,6 +37499,7 @@ class $$InvoicesTableTableManager
                 quoteValidUntil: quoteValidUntil,
                 isAdvancePayment: isAdvancePayment,
                 isFixedPrice: isFixedPrice,
+                quoteRejected: quoteRejected,
                 isCancellation: isCancellation,
                 pdfLayoutSnapshot: pdfLayoutSnapshot,
                 pdfLogoSnapshot: pdfLogoSnapshot,

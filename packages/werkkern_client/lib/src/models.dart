@@ -321,6 +321,8 @@ class OnlineDocument {
     this.remainingCents,
     this.creditNotes = const [],
     this.isCancellation = false,
+    this.quoteRejected = false,
+    this.hasConversions = false,
     this.cancellationId,
     this.isClosed = false,
     this.introTextSnapshot,
@@ -373,6 +375,8 @@ class OnlineDocument {
       remainingCents: j['remainingCents'] as int?,
       creditNotes: _summaries(j['creditNotes']),
       isCancellation: j['isCancellation'] as bool? ?? false,
+      quoteRejected: j['quoteRejected'] as bool? ?? false,
+      hasConversions: j['hasConversions'] as bool? ?? (j['convertedTo'] is List && (j['convertedTo'] as List).isNotEmpty),
       cancellationId: j['cancellationId'] as String?,
       isClosed: j['closed'] as bool? ?? false,
       introTextSnapshot: (j['textSnapshot'] as Map<String, Object?>?)?['intro'] as String?,
@@ -501,6 +505,8 @@ class OnlineDocument {
   /// Rechnung: finalisierte Gutschriften dazu.
   final List<({String id, String? number, int grossCents})> creditNotes;
   final bool isCancellation;
+  final bool quoteRejected;
+  final bool hasConversions;
   final String? cancellationId;
 
   /// Rechnung storniert oder durch Gutschriften voll ausgeglichen — keine

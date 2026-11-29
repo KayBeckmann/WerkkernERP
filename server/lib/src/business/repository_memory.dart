@@ -281,7 +281,7 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   Future<void> createDocument(Document document, List<DocumentItem> items, {int? expectedSourceVersion}) async {
     if (expectedSourceVersion != null) {
       final source = _documents.firstWhere((d) => d.companyId == document.companyId && d.id == document.convertedFromId);
-      if (source.version != expectedSourceVersion) {
+      if (source.version != expectedSourceVersion || source.quoteRejected) {
         throw const BusinessConflict('Quelle wurde zwischenzeitlich geändert — bitte neu laden.');
       }
     }
@@ -373,6 +373,26 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     _documents.removeWhere((d) => d.id == id);
     _items.removeWhere((i) => i.documentId == id);
     return true;
+  }
+
+  @override
+  Future<Document?> setQuoteRejected({
+    required String companyId,
+    required String id,
+    required int expectedVersion,
+    required bool rejected,
+    required DateTime now,
+  }) async {
+    final index = _documents.indexWhere((d) => d.companyId == companyId && d.id == id);
+    if (index == -1) return null;
+    final quote = _documents[index];
+    _checkEditable(quote, expectedVersion);
+    if (quote.kind != 'quote' || quote.isDraft) {
+      throw const BusinessConflict('Nur finalisierte Angebote ohne Folgebeleg können als abgelehnt markiert werden.');
+    }
+    final updated = quote.copyWith(quoteRejected: rejected, updatedAt: now, version: quote.version + 1);
+    _documents[index] = updated;
+    return updated;
   }
 
   @override

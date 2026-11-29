@@ -613,6 +613,7 @@ class _Parser {
           smallBusinessExemptSnapshot: r.boolean('smallBusinessExemptSnapshot', fallback: false),
           stockBooked: r.boolean('stockBooked', fallback: false),
           isCancellation: r.boolean('isCancellation', fallback: false),
+          quoteRejected: r.boolean('quoteRejected', fallback: false),
           eInvoiceSnapshot: r.optStr('eInvoiceSnapshot'),
           // Belegfeld ist ein Schnappschuss; die ID dient nur der Vorauswahl.
           paymentTermId: _ids['paymentTerm']?[r.optStr('paymentTermId')],

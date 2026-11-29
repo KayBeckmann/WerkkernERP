@@ -105,6 +105,12 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
 - Umwandlung Angebot → Auftrag → Lieferschein/Rechnung; Abschlags-
   rechnungen mit automatischem Abzug bereits gestellter Abschläge
   (inkl. USt.) in der Schlussrechnung.
+- **Angebote nachverfolgen:** Finalisierte Angebote ohne Folgebeleg können
+  über „Als abgelehnt markieren“ ausgeblendet werden. Der Filter „Abgelehnte
+  anzeigen“ macht sie wieder sichtbar; „Ablehnung aufheben“ gibt sie für die
+  weitere Bearbeitung/Umwandlung frei. Offene, noch nicht umgewandelte Angebote
+  werden ab dem Tag nach „Bindend bis“ mit „Bindefrist abgelaufen – beim Kunden
+  nachfragen“ markiert. Angebote ohne Bindefrist erhalten keine Fristwarnung.
 - **Kunde eines Angebots korrigieren:** Ein finalisiertes Angebot lässt sich
   über „Kunde ändern“ einem anderen Kunden derselben Firma zuordnen, solange
   daraus noch kein Folgebeleg (auch kein Entwurf) entstanden ist. Nach Auswahl

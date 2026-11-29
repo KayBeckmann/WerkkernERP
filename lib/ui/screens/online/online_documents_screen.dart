@@ -6,6 +6,7 @@ import 'package:werkkern_core/werkkern_core.dart';
 import '../../../domain/services/online_session.dart';
 import '../../theme/app_theme.dart';
 import 'online_document_screen.dart';
+import '../../widgets/quote_status.dart';
 
 /// Dokumente einer Art ([kind]) der Online-Firma — wie offline
 /// (`invoices_screen.dart`) ein eigener Bereich je Dokumentart: Kunde als
@@ -24,6 +25,7 @@ class OnlineDocumentsScreen extends StatefulWidget {
 class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
   late Future<List<OnlineDocument>> _future;
   String _query = '';
+  bool _showRejected = false;
   DunningConfig? _dunningConfig;
 
   /// Breit-Layout: im rechten Bereich geöffnetes Dokument; der Zähler
@@ -45,6 +47,9 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
     if (widget.session.offlineOnly && offline != null) return _offlineDocuments(offline);
     try {
       final documents = await widget.session.client.documents(kind: widget.kind, query: _query);
+      if (!_showRejected && documents.any((d) => d.id == _selectedId && d.quoteRejected) && mounted) {
+        setState(() => _selectedId = null);
+      }
       _showingOffline = false;
       await _loadDunningConfig();
       return documents;
@@ -175,6 +180,8 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
                   now: DateTime.now(),
                   config: _dunningConfig!,
                 );
+          final quoteLabel = d.kind != 'quote' ? null : quoteStatusLabel(finalized: finalized,
+            rejected: d.quoteRejected, hasConversions: d.hasConversions, validUntil: d.quoteValidUntil);
           final status = !finalized ? 'Entwurf' : d.isClosed ? '${d.number ?? ''} · storniert' : d.number ?? '';
           final selected = _isWide && _selectedId == d.id;
           return Card(
@@ -193,9 +200,9 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
               title: Text(d.displayCustomerName ?? '(unbekannter Kunde)'),
               subtitle: Text(
                 level == DunningLevel.none
-                    ? '$status — ${dateFormat.format(d.issueDate)}'
+                    ? '$status — ${dateFormat.format(d.issueDate)}${quoteLabel == null ? '' : '\n$quoteLabel'}'
                     : '$status — ${dunningLevelLabel(level)}',
-                style: level == DunningLevel.none ? null : TextStyle(color: theme.colorScheme.error),
+                style: level == DunningLevel.none && quoteLabel == null ? null : TextStyle(color: theme.colorScheme.error),
               ),
               trailing: Text(d.grossCents == null ? '–' : Money.fromCents(d.grossCents!).toString()),
               onTap: () => _open(d.id),
@@ -253,6 +260,11 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
               },
             ),
           ),
+          if (widget.kind == 'quote')
+            RejectedQuoteFilter(selected: _showRejected, onChanged: (value) => setState(() {
+              _showRejected = value;
+              if (!value) _selectedId = null;
+            })),
           Expanded(
             child: FutureBuilder<List<OnlineDocument>>(
               future: _future,
@@ -261,7 +273,7 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final list = _buildList(snapshot.data!);
+                final list = _buildList(snapshot.data!.where((d) => widget.kind != 'quote' || _showRejected || !d.quoteRejected).toList());
                 if (!_showingOffline || session.offlineOnly) return list;
                 return Column(
                   children: [

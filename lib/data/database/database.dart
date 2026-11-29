@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 46;
+  int get schemaVersion => 47;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -512,6 +512,9 @@ class AppDatabase extends _$AppDatabase {
             for (final column in [invoices.pdfLayoutSnapshot, invoices.pdfLogoSnapshot, invoices.pdfFooterColumnsSnapshot]) {
               if (!invoiceColumns.contains(column.name)) await migrator.addColumn(invoices, column);
             }
+          }
+          if (from < 47 && !(await _columnNames('invoices')).contains('quote_rejected')) {
+            await migrator.addColumn(invoices, invoices.quoteRejected);
           }
         },
       );

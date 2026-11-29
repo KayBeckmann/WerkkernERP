@@ -45,6 +45,7 @@ void main() {
         isFixedPrice: false,
         stockBooked: false,
         isCancellation: false,
+      quoteRejected: false,
         paymentStatus: PaymentStatus.open,
       );
 

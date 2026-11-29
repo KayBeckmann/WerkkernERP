@@ -24,6 +24,7 @@ import 'package:werkkern_core/werkkern_core.dart'
 
 import '../widgets/invoice_cancellation_dialog.dart';
 import '../widgets/quote_customer_dialog.dart';
+import '../widgets/quote_status.dart';
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
 import '../../data/repositories/article_group_repository.dart';
@@ -922,6 +923,31 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     }
   }
 
+  Future<void> _toggleQuoteRejected() async {
+    final invoice = _currentInvoice;
+    if (invoice == null || _saving || _hasBeenConverted) return;
+    final rejected = !invoice.quoteRejected;
+    if (!await confirmQuoteRejection(context, rejected: rejected) || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final updated = await context.read<InvoiceRepository>().setQuoteRejected(
+        companyId: invoice.companyId,
+        id: invoice.id,
+        rejected: rejected,
+      );
+      if (!mounted) return;
+      setState(() => _currentInvoice = updated);
+      widget.onChanged?.call(updated);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(rejected ? 'Angebot als abgelehnt markiert.' : 'Ablehnung aufgehoben.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Änderung nicht möglich: $e')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _changeQuoteCustomer() async {
     if (_saving || _isLocked || !_isFinalized || _kind != DocumentKind.quote) return;
     final companyId = context.read<ActiveCompanyService>().active!.id;
@@ -1788,6 +1814,9 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
 
     final isFinalized = _isFinalized;
     final isLocked = _isLocked;
+    final quoteLabel = _kind != DocumentKind.quote ? null : quoteStatusLabel(finalized: isFinalized,
+      rejected: _currentInvoice?.quoteRejected ?? false, hasConversions: _hasBeenConverted,
+      validUntil: _currentInvoice?.quoteValidUntil);
 
     return Scaffold(
       appBar: AppBar(
@@ -1797,6 +1826,10 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               : '${DocumentLabels.editorDraftTitle(_kind)} — ${_customer.name}',
         ),
         actions: [
+          if (isFinalized && _kind == DocumentKind.quote && !_hasBeenConverted)
+            IconButton(icon: Icon(_currentInvoice!.quoteRejected ? Icons.undo : Icons.cancel_outlined),
+              tooltip: _currentInvoice!.quoteRejected ? 'Ablehnung aufheben' : 'Als abgelehnt markieren',
+              onPressed: _saving ? null : _toggleQuoteRejected),
           if (isFinalized && _kind == DocumentKind.quote && !isLocked)
             IconButton(icon: const Icon(Icons.person_outline), tooltip: 'Kunde ändern',
               onPressed: _saving ? null : _changeQuoteCustomer),
@@ -1822,7 +1855,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               tooltip: 'Per E-Mail senden',
               onPressed: _sendInvoiceByEmail,
             ),
-          if (isFinalized && (allowedConversionTargets[_kind]?.isNotEmpty ?? false))
+          if (isFinalized && !(_currentInvoice?.quoteRejected ?? false) && (allowedConversionTargets[_kind]?.isNotEmpty ?? false))
             PopupMenuButton<DocumentKind>(
               icon: const Icon(Icons.sync_alt_outlined),
               tooltip: 'Umwandeln',
@@ -1904,6 +1937,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (quoteLabel != null) ListTile(leading: const Icon(Icons.info_outline), title: Text(quoteLabel)),
           if (_creditNotes.any((d) => d.isCancellation))
             const ListTile(leading: Icon(Icons.cancel_outlined), title: Text('Rechnung storniert'),
               subtitle: Text('Der Stornobeleg steht bei den Gutschriften. Mit „Rechnung kopieren“ einen neuen Entwurf erstellen.')),

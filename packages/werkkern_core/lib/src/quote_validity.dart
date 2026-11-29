@@ -23,8 +23,7 @@ int quoteValidityDaysBetween(DateTime validFrom, DateTime validUntil) =>
 /// Zulässige Dauer: 0 bis 3650 Tage (`null` = keine Bindefrist).
 bool isValidQuoteValidityDays(int? days) => days == null || (days >= 0 && days <= 3650);
 
-String _date(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 /// Text für Angebot/PDF. Finalisiert mit festem Datum, im Entwurf nur die
 /// Dauer (das Enddatum steht erst beim Finalisieren fest). `null` = keine
@@ -36,3 +35,13 @@ String? quoteValidityText({int? days, DateTime? validUntil}) {
       ? 'Dieses Angebot ist 1 Tag ab Ausstellung gültig.'
       : 'Dieses Angebot ist $days Tage ab Ausstellung gültig.';
 }
+
+/// Nachfassen nur bei offenen, finalisierten Angeboten ohne Folgebeleg.
+/// Am letzten Gültigkeitstag selbst ist das Angebot noch nicht abgelaufen.
+bool quoteNeedsFollowUp({
+  required bool isFinalized,
+  required bool rejected,
+  required bool hasConversions,
+  required DateTime? validUntil,
+  required DateTime now,
+}) => isFinalized && !rejected && !hasConversions && validUntil != null && _day(validUntil).isBefore(_day(now));

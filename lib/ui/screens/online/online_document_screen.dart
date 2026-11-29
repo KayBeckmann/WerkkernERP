@@ -12,6 +12,7 @@ import '../../../pdf/dunning_letter_pdf_builder.dart';
 import '../../../pdf/online_document_pdf.dart';
 import '../../widgets/invoice_cancellation_dialog.dart';
 import '../../widgets/quote_customer_dialog.dart';
+import '../../widgets/quote_status.dart';
 import '../../widgets/barcode_scanner.dart';
 import '../../widgets/einvoice_actions.dart';
 import '../../widgets/scan_position_dialog.dart';
@@ -714,6 +715,16 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     }
   }
 
+  Future<void> _toggleQuoteRejected() async {
+    if (_busy || _dirty || !_editable || !_serverActionsAllowed) return;
+    final rejected = !_document!.quoteRejected;
+    if (!await confirmQuoteRejection(context, rejected: rejected) || !mounted) return;
+    await _run(
+      () => _client.setQuoteRejected(widget.documentId, version: _document!.version, rejected: rejected),
+      rejected ? 'Angebot als abgelehnt markiert.' : 'Ablehnung aufgehoben.',
+    );
+  }
+
   Future<void> _changeQuoteCustomer() async {
     if (_busy || _dirty || !_editable || !_serverActionsAllowed) return;
     setState(() => _busy = true);
@@ -1226,6 +1237,10 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     final canFinalize = document.isDraft && session.can('invoices.finalize');
     String? sentCopyWarning;
     return [
+      if (finalized && document.kind == 'quote' && _editable && !document.hasConversions)
+        IconButton(icon: Icon(document.quoteRejected ? Icons.undo : Icons.cancel_outlined),
+          tooltip: document.quoteRejected ? 'Ablehnung aufheben' : 'Als abgelehnt markieren',
+          onPressed: followUps ? _toggleQuoteRejected : null),
       if (finalized && document.kind == 'quote' && _editable && session.can('customers.read'))
         IconButton(icon: const Icon(Icons.person_outline), tooltip: 'Kunde ändern',
           onPressed: followUps ? _changeQuoteCustomer : null),
@@ -1283,7 +1298,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
                     },
                   ),
         ),
-      if (finalized && session.can('invoices.write') && targets.isNotEmpty)
+      if (finalized && !document.quoteRejected && session.can('invoices.write') && targets.isNotEmpty)
         PopupMenuButton<String>(
           icon: const Icon(Icons.sync_alt_outlined),
           tooltip: 'Umwandeln',
@@ -1517,6 +1532,10 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
               style: TextStyle(color: theme.colorScheme.primary),
             ),
           ),
+        if (document.kind == 'quote' && quoteStatusLabel(finalized: !document.isDraft,
+            rejected: document.quoteRejected, hasConversions: document.hasConversions, validUntil: document.quoteValidUntil) != null)
+          ListTile(leading: const Icon(Icons.info_outline), title: Text(quoteStatusLabel(finalized: !document.isDraft,
+            rejected: document.quoteRejected, hasConversions: document.hasConversions, validUntil: document.quoteValidUntil)!)),
         if (document.cancellationId != null)
           ListTile(leading: const Icon(Icons.cancel_outlined), title: const Text('Rechnung storniert'),
             subtitle: const Text('Mit „Rechnung kopieren“ einen neuen Entwurf erstellen.'),

@@ -325,6 +325,10 @@ class WerkkernApiClient {
   Future<OnlineDocument> copyInvoice(String invoiceId) async =>
       OnlineDocument.fromJson(_map(await _send('POST', '/documents/$invoiceId/copy')));
 
+  Future<OnlineDocument> setQuoteRejected(String id, {required int version, required bool rejected}) async =>
+      OnlineDocument.fromJson(_map(await _send('PUT', '/documents/$id/quote-rejected',
+        body: {'version': version, 'rejected': rejected})));
+
   Future<OnlineDocument> changeQuoteCustomer(String id, {required int version, required String customerId}) async =>
       OnlineDocument.fromJson(_map(await _send('PUT', '/documents/$id/quote-customer',
         body: {'version': version, 'customerId': customerId})));

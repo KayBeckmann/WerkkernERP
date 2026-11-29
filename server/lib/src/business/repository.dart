@@ -80,6 +80,9 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
     QuoteValidity? Function()? quoteValidity,
   });
 
+  Future<Document?> setQuoteRejected({required String companyId, required String id,
+    required int expectedVersion, required bool rejected, required DateTime now});
+
   /// Empfänger samt Schnappschuss ändern; nur finalisierte Angebote ohne
   /// Folgebeleg. Sperrt die Quelle wie eine Umwandlung und prüft die Version.
   Future<Document?> changeQuoteCustomer({required String companyId, required String id,

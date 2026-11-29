@@ -270,6 +270,7 @@ class MigrationPackageBuilder {
             'isFixedPrice': d.isFixedPrice,
             'stockBooked': d.stockBooked,
             'isCancellation': d.isCancellation,
+            'quoteRejected': d.quoteRejected,
             'paymentStatus': d.paymentStatus.name,
             'paidAt': _ts(d.paidAt),
             'items': itemsOf(invoiceItems, (InvoiceItem i) => i.invoiceId, d.id, _item),

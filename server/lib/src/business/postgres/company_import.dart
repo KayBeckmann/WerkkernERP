@@ -229,6 +229,7 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'small_business_exempt_snapshot': d.smallBusinessExemptSnapshot,
         'stock_booked': d.stockBooked,
         'is_cancellation': d.isCancellation,
+        'quote_rejected': d.quoteRejected,
       });
     }
 

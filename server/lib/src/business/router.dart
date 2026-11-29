@@ -85,6 +85,7 @@ class BusinessRoutes {
     router.post('/documents/<id>/cancel', _cancelInvoice);
     router.post('/documents/<id>/copy', _copyInvoice);
     router.put('/documents/<id>/quote-customer', _changeQuoteCustomer);
+    router.put('/documents/<id>/quote-rejected', _setQuoteRejected);
     router.post('/documents/<id>/material-advance', _createMaterialAdvance);
     router.post('/documents/<id>/payment', _setPayment);
     router.put('/documents/<id>/due-date', _setDueDate);
@@ -424,6 +425,7 @@ class BusinessRoutes {
       result.add({
         ...d.toJson(),
         'customerName': customerNames[d.customerId],
+        if (d.kind == 'quote') 'hasConversions': (await business.listConvertedFrom(d.companyId, d.id)).isNotEmpty,
         'totalGrossCents': _totals(items).totalGross.cents,
         'closed': d.kind == 'invoice' && !d.isDraft && await isInvoiceClosed(business, d.companyId, d.id),
       });
@@ -500,6 +502,7 @@ class BusinessRoutes {
       'bookedHoursByRole': [
         for (final e in bookedByRole.entries) {'staffRoleId': e.key, 'hours': e.value.toString()},
       ],
+      'hasConversions': convertedTo.isNotEmpty,
       'convertedTo': [
         for (final d in convertedTo) {'id': d.id, 'kind': d.kind, 'number': d.number, 'status': d.status},
       ],
@@ -911,6 +914,30 @@ class BusinessRoutes {
     return _documentResponse(companyId, document, status: 201);
   }
 
+  Future<Response> _setQuoteRejected(Request request, String id) async {
+    final check = await _requireDocumentPermission(request, 'invoices.write', 'quote');
+    if (check.error != null) return check.error!;
+    final body = await _body(request);
+    final version = body['version'];
+    final rejected = body['rejected'];
+    if (version is! int || rejected is! bool) return jsonError('version und rejected (Boolean) sind Pflicht.');
+    final companyId = check.auth!.session.companyId;
+    try {
+      final updated = await business.setQuoteRejected(
+        companyId: companyId,
+        id: id,
+        expectedVersion: version,
+        rejected: rejected,
+        now: DateTime.now().toUtc(),
+      );
+      if (updated == null) return jsonError('Angebot nicht gefunden.', status: 404);
+      await auth.audit(check.auth!, rejected ? 'quote.reject' : 'quote.reopen', 'quote', id);
+      return await _documentResponse(companyId, updated);
+    } on BusinessConflict catch (e) {
+      return jsonError(e.message, status: 409);
+    }
+  }
+
   Future<Response> _changeQuoteCustomer(Request request, String id) async {
     final check = await _requireDocumentPermission(request, 'invoices.write', 'quote');
     if (check.error != null) return check.error!;
@@ -1209,6 +1236,7 @@ class BusinessRoutes {
     final companyId = session.session.companyId;
     final source = await business.findDocument(companyId, id);
     if (source == null) return jsonError('Dokument nicht gefunden.', status: 404);
+    if (source.quoteRejected) return jsonError('Bitte zuerst die Ablehnung aufheben.', status: 409);
     final body = await _body(request);
     final targetKind = body['kind'] as String?;
     if (targetKind == null || !documentKindModules.containsKey(targetKind)) {

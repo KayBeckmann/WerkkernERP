@@ -204,6 +204,18 @@ wie nicht existierende. Neue Module liegen je als eigenes Modell/Store
   Umsatzregeln) kommen aus `packages/werkkern_core` — identisch zur
   Offline-App.
 
+## Angebotsablehnung und Nachfassen
+
+`PUT /documents/:id/quote-rejected` mit `{version, rejected}` setzt oder entfernt
+„Abgelehnt“. Erfordert `invoices.write` und das Modul `quotes`; nur finalisierte
+Angebote ohne Folgebelege sind zulässig. Die Transaktion sperrt dieselbe Quelle
+wie die Umwandlung. Abgelehnte Angebote lassen sich erst nach Wiederöffnung
+umwandeln. Listen liefern `quoteRejected` und bei Angeboten `hasConversions`;
+der UI-Filter blendet abgelehnte Angebote standardmäßig aus. Die Fristwarnung
+berechnet die App anhand des Kalendertags, ausschließlich für offene Angebote
+mit Bindefrist und ohne Folgebeleg. PostgreSQL-Migration 36 / SQLite-Version 47
+setzen die neue Kennzeichnung bei Bestandsdaten auf `false`.
+
 ## Kundenkorrektur bei Angeboten
 
 `PUT /documents/:id/quote-customer` mit `{version, customerId}` ändert den

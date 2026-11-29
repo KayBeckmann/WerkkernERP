@@ -322,6 +322,7 @@ class Document {
     this.smallBusinessExemptSnapshot = false,
     this.stockBooked = false,
     this.isCancellation = false,
+    this.quoteRejected = false,
     this.contactId,
     this.eInvoiceSnapshot,
     this.paymentTermId,
@@ -401,6 +402,7 @@ class Document {
   /// Mengendifferenz nach.
   final bool stockBooked;
   final bool isCancellation;
+  final bool quoteRejected;
 
   /// Kontaktperson des Kunden (optional, Kay 2026-11-09) — Empfänger beim
   /// Versand, sofern keine Rechnungs-E-Mail Vorrang hat.
@@ -426,6 +428,7 @@ class Document {
   /// Kopie mit geänderten Feldern — verhindert, dass beim Aktualisieren
   /// einzelner Felder andere stillschweigend verloren gehen.
   Document copyWith({
+    bool? quoteRejected,
     Customer? customerSnapshot,
     String? customerId,
     String? status,
@@ -496,6 +499,7 @@ class Document {
         smallBusinessExemptSnapshot: company != null ? company.smallBusinessExempt : smallBusinessExemptSnapshot,
         stockBooked: stockBooked ?? this.stockBooked,
         isCancellation: isCancellation,
+        quoteRejected: quoteRejected ?? this.quoteRejected,
         contactId: contactId != null ? contactId() : this.contactId,
         eInvoiceSnapshot: eInvoiceSnapshot ?? this.eInvoiceSnapshot,
         paymentTermId: terms != null ? terms()?.termId : paymentTermId,
@@ -542,6 +546,7 @@ class Document {
         'pdfLogoSnapshot': pdfLogoSnapshot,
         'convertedFromId': convertedFromId,
         'isCancellation': isCancellation,
+        'quoteRejected': quoteRejected,
         'paymentStatus': paymentStatus,
         'paidAt': paidAt?.toIso8601String(),
         'dueDate': dueDate == null ? null : _date(dueDate!),

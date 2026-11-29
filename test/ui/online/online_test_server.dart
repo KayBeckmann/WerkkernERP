@@ -20,10 +20,11 @@ class OnlineTestServer {
   final sentCopyTransport = RecordingSentCopyTransport();
 
   final repository = InMemoryPhaseBRepository();
+  final business = InMemoryBusinessRepository();
 
   late final handler = PhaseBRouter(
     repository: repository,
-    business: InMemoryBusinessRepository(),
+    business: business,
     mail: MailService(transport: mailTransport, sentCopy: sentCopyTransport,
       secrets: SecretSealer(List<int>.filled(32, 7))),
   ).handler;

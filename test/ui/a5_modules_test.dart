@@ -73,7 +73,7 @@ void main() {
 
       await tester.tap(_sidebarItem('Angebote'));
       await tester.pumpAndSettle();
-      expect(find.text('Noch keine Angebotsentwürfe.'), findsOneWidget);
+      expect(find.text('Keine Angebote für diesen Filter.'), findsOneWidget);
 
       // Wieder in die Einstellungen und deaktivieren -> Tab verschwindet
       // erneut aus der Sidebar (Daten selbst prüft document_kind_test.dart).

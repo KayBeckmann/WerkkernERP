@@ -681,6 +681,7 @@ class Invoices extends Table {
   /// `InvoiceRepository.isEditable`) bucht dann die Mengendifferenz nach —
   /// sonst stünde der Bestand nach einer Korrektur falsch (wie online).
   /// Vollstorno als Gegenbeleg, ohne physische Warenrückgabe.
+  BoolColumn get quoteRejected => boolean().withDefault(const Constant(false))();
   BoolColumn get isCancellation => boolean().withDefault(const Constant(false))();
 
   /// Layout, Logo und dreispaltige Fußzeile zum Finalisierungszeitpunkt

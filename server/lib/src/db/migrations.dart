@@ -48,7 +48,12 @@ final List<Future<void> Function(Session db)> _steps = [
   _step33PdfArchive,
   _step34DocumentBicSnapshot,
   _step35InvoiceCancellation,
+  _step36QuoteRejection,
 ];
+
+Future<void> _step36QuoteRejection(Session db) async {
+  await db.execute('ALTER TABLE documents ADD COLUMN quote_rejected BOOLEAN NOT NULL DEFAULT FALSE');
+}
 
 Future<void> _step35InvoiceCancellation(Session db) async {
   await db.execute('ALTER TABLE documents ADD COLUMN is_cancellation BOOLEAN NOT NULL DEFAULT FALSE');
