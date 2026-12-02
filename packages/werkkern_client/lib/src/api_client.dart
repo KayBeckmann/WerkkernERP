@@ -300,8 +300,14 @@ class WerkkernApiClient {
     // ausdrücklich bestätigtes neues „bindend bis“. Ohne Angabe unverändert.
     int? Function()? quoteValidityDays,
     DateTime? Function()? quoteValidUntil,
+    // Belegdatum und Leistungsdatum/-zeitraum; ohne Angabe unverändert,
+    // `serviceDateEnd: () => null` macht aus dem Zeitraum ein Datum.
+    DateTime? issueDate,
+    DateTime? serviceDate,
+    DateTime? Function()? serviceDateEnd,
   }) async {
     final due = dueDate?.call();
+    final serviceEnd = serviceDateEnd?.call();
     final validUntil = quoteValidUntil?.call();
     return OnlineDocument.fromJson(_map(await _send('PUT', '/documents/$id', idempotencyKey: idempotencyKey, body: {
       'version': version,
@@ -316,6 +322,9 @@ class WerkkernApiClient {
       if (paymentTerm != null) 'paymentTerm': paymentTerm()?.toJson(),
       if (quoteValidityDays != null) 'quoteValidityDays': quoteValidityDays(),
       if (quoteValidUntil != null) 'quoteValidUntil': validUntil == null ? null : _isoDate(validUntil),
+      if (issueDate != null) 'issueDate': _isoDate(issueDate),
+      if (serviceDate != null) 'serviceDate': _isoDate(serviceDate),
+      if (serviceDateEnd != null) 'serviceDateEnd': serviceEnd == null ? null : _isoDate(serviceEnd),
     })));
   }
 

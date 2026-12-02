@@ -323,7 +323,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       'd.converted_from_id, d.payment_status, d.paid_at, d.due_date, d.project_id, d.is_advance_payment, d.is_fixed_price, '
       'd.intro_text_snapshot, d.closing_text_snapshot, d.footer_text_snapshot, d.small_business_exempt_snapshot, d.stock_booked, '
       'd.contact_id, d.e_invoice_snapshot, d.payment_term_id, d.payment_term_label, d.payment_net_days, '
-      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation, d.quote_rejected';
+      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation, d.quote_rejected, d.service_date_end';
 
   Document _toDocument(ResultRow r) => Document(
         id: r[0] as String,
@@ -335,6 +335,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         numberYear: r[6] as int?,
         issueDate: r[7] as DateTime,
         serviceDate: r[8] as DateTime,
+        serviceDateEnd: r[52] as DateTime?,
         paymentTerms: r[9] as String?,
         notes: r[10] as String?,
         customerSnapshotName: r[11] as String?,
@@ -491,10 +492,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'INSERT INTO documents (id, company_id, customer_id, kind, status, issue_date, service_date, payment_terms, '
         'notes, created_by_user_id, created_at, updated_at, version, converted_from_id, project_id, '
         'is_advance_payment, is_fixed_price, contact_id, due_date, payment_term_id, payment_term_label, payment_net_days, '
-        'skonto_percent, skonto_days, quote_validity_days, is_cancellation, quote_rejected) VALUES (@id, @companyId, @customerId, @kind, @status, '
+        'skonto_percent, skonto_days, quote_validity_days, is_cancellation, quote_rejected, service_date_end) VALUES (@id, @companyId, @customerId, @kind, @status, '
         '@issueDate, @serviceDate, @paymentTerms, @notes, @createdBy, @createdAt, @updatedAt, @version, '
         '@convertedFromId, @projectId, @advance, @fixed, @contactId, @due, @termId, @termLabel, @termDays, '
-        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation, @quoteRejected)',
+        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation, @quoteRejected, @serviceDateEnd)',
       ),
       parameters: {
         'id': d.id,
@@ -504,6 +505,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'status': d.status,
         'issueDate': TypedValue(Type.date, d.issueDate),
         'serviceDate': TypedValue(Type.date, d.serviceDate),
+        'serviceDateEnd': TypedValue(Type.date, d.serviceDateEnd),
         'paymentTerms': d.paymentTerms,
         'notes': d.notes,
         'createdBy': d.createdByUserId,
@@ -577,6 +579,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     required String customerId,
     required DateTime issueDate,
     required DateTime serviceDate,
+    required DateTime? serviceDateEnd,
     required String? paymentTerms,
     required String? notes,
     required List<DocumentItem> items,
@@ -623,7 +626,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       }
       await s.execute(
         Sql.named(
-          'UPDATE documents SET customer_id = @customerId, issue_date = @issueDate, service_date = @serviceDate, '
+          'UPDATE documents SET customer_id = @customerId, issue_date = @issueDate, service_date = @serviceDate, service_date_end = @serviceDateEnd, '
           'payment_terms = @paymentTerms, notes = @notes, updated_at = @now, version = version + 1, '
           'is_advance_payment = coalesce(@advance, is_advance_payment), '
           'is_fixed_price = coalesce(@fixed, is_fixed_price), '
@@ -657,6 +660,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           'customerId': customerId,
           'issueDate': TypedValue(Type.date, issueDate),
           'serviceDate': TypedValue(Type.date, serviceDate),
+          'serviceDateEnd': TypedValue(Type.date, serviceDateEnd),
           'paymentTerms': paymentTerms,
           'notes': notes,
           'now': now,

@@ -567,6 +567,10 @@ class Invoices extends Table {
   /// Leistungsdatum/-zeitraum-Beginn (F1-Pflichtangabe).
   DateTimeColumn get serviceDate => dateTime()();
 
+  /// Ende des Leistungszeitraums (Kay, 02.12.2026); `null` = einzelnes
+  /// Leistungsdatum [serviceDate].
+  DateTimeColumn get serviceDateEnd => dateTime().nullable()();
+
   TextColumn get paymentTerms => text().nullable()();
   TextColumn get notes => text().nullable()();
 

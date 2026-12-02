@@ -36,6 +36,7 @@ Document cancellationDocument(
   numberYear: year,
   issueDate: DateTime.utc(now.year, now.month, now.day),
   serviceDate: source.serviceDate,
+  serviceDateEnd: source.serviceDateEnd,
   notes: 'Storno zu Rechnung ${source.number}.',
   convertedFromId: source.id,
   projectId: source.projectId,

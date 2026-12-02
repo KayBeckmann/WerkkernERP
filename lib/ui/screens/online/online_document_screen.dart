@@ -24,6 +24,9 @@ import 'online_mail.dart';
 import 'online_purchasing_screen.dart' show createPurchaseOrdersFromDocument;
 import 'online_storage_screen.dart' show askOnlineWithdrawalBins;
 import '../../widgets/quote_validity_dialog.dart';
+import '../../widgets/document_dates.dart';
+import '../../../data/database/tables.dart' show DocumentKind;
+import '../../../pdf/invoice_pdf_builder.dart' show documentDateLabel;
 
 /// Detail/Bearbeitung eines Online-Dokuments — Aufbau wie der Offline-
 /// Editor (`invoice_editor_screen.dart`): Aktionen in der Titelleiste,
@@ -84,6 +87,11 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
   /// A2-Nachtrag (Kay, 15./16.11.2026): Zahlungsziel und Skonto je Beleg.
   List<OnlinePaymentTerm> _paymentTermList = const [];
   OnlineDocumentTerms? _terms;
+
+  /// Belegdatum und Leistung von/bis im Entwurf (Kay, 02.12.2026).
+  DateTime _issueDate = DateTime.now();
+  DateTime? _serviceFrom;
+  DateTime? _serviceTo;
   bool _skontoOn = false;
   final _skontoPercentCtrl = TextEditingController();
   final _skontoDaysCtrl = TextEditingController();
@@ -355,6 +363,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     _projectId = document.projectId;
     _contactId = document.contactId;
     _dueDate = document.dueDate;
+    _issueDate = document.issueDate;
+    _serviceFrom = document.serviceDate;
+    _serviceTo = document.serviceDateEnd;
     _isAdvancePayment = document.isAdvancePayment;
     _isFixedPrice = document.isFixedPrice;
     _dirty = false;
@@ -438,6 +449,13 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     final contactId = _contactId;
     final contactChanged = contactId != document.contactId;
     final termSelection = _termSelection;
+    final datesEditable = document.isDraft;
+    final period = normalizeServicePeriod(_serviceFrom ?? (_serviceTo == null ? _issueDate : null), _serviceTo);
+    if (datesEditable && period == null) {
+      _snack('Leistungszeitraum: Das Ende liegt vor dem Beginn.');
+      return;
+    }
+    final issueDate = _issueDate;
     // A5-Nachtrag: Bindefrist — Entwurf prüfen, finalisiertes Angebot
     // ausdrücklich nachfragen (kein stilles Verlängern/Verkürzen).
     final validity = parseQuoteValidityDays(_quoteValidity.text);
@@ -480,6 +498,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
             isFixedPrice: {'quote', 'order'}.contains(document.kind) ? _isFixedPrice : null,
             contactId: contactChanged ? () => contactId : null,
             paymentTerm: documentKindUsesPaymentTerms(document.kind) ? () => termSelection : null,
+            issueDate: datesEditable ? issueDate : null,
+            serviceDate: datesEditable ? period!.start : null,
+            serviceDateEnd: datesEditable ? () => period!.end : null,
           );
           if (projectChanged) {
             saved = await _client.setDocumentProject(saved.id, version: saved.version, projectId: projectId);
@@ -1116,7 +1137,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
                         ? null
                         : OnlineDocumentTerms(termId: term.id, label: term.label, netDays: term.netDays);
                     if (term != null && document.kind == 'invoice') {
-                      final d = document.issueDate;
+                      final d = _issueDate;
                       _dueDate = DateTime(d.year, d.month, d.day + term.netDays);
                     }
                     _dirty = true;
@@ -1552,6 +1573,23 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
             padding: const EdgeInsets.only(bottom: 8),
             child: Text('Gutschrift zu ${document.convertedFromNumber}'),
           ),
+        DocumentDatesSection(
+          issueLabel: documentDateLabel(DocumentKind.values.byName(document.kind)),
+          issueDate: _issueDate,
+          serviceFrom: _serviceFrom,
+          serviceTo: _serviceTo,
+          // Nur im Entwurf und mit Verbindung (wie die Zahlungsbedingung).
+          locked: !editable || !document.isDraft || _offlineView,
+          onChanged: (issue, from, to) => setState(() {
+            if (issue != _issueDate && document.kind == 'invoice' && _terms != null) {
+              _dueDate = DateTime(issue.year, issue.month, issue.day + _terms!.netDays);
+            }
+            _issueDate = issue;
+            _serviceFrom = from;
+            _serviceTo = to;
+            _dirty = true;
+          }),
+        ),
         if (document.kind == 'quote') _quoteValiditySection(document, editable && !_offlineView),
         if (documentKindUsesPaymentTerms(document.kind)) _paymentTermsSection(document, editable && !_offlineView),
         TextField(

@@ -49,7 +49,13 @@ final List<Future<void> Function(Session db)> _steps = [
   _step34DocumentBicSnapshot,
   _step35InvoiceCancellation,
   _step36QuoteRejection,
+  _step37ServicePeriod,
 ];
+
+/// Leistungszeitraum (Kay, 02.12.2026): Ende, `NULL` = Leistungsdatum.
+Future<void> _step37ServicePeriod(Session db) async {
+  await db.execute('ALTER TABLE documents ADD COLUMN IF NOT EXISTS service_date_end DATE');
+}
 
 Future<void> _step36QuoteRejection(Session db) async {
   await db.execute('ALTER TABLE documents ADD COLUMN quote_rejected BOOLEAN NOT NULL DEFAULT FALSE');

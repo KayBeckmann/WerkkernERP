@@ -580,6 +580,7 @@ class _Parser {
           numberYear: finalized ? r.optInt('numberYear') : null,
           issueDate: r.date('issueDate'),
           serviceDate: r.date('serviceDate'),
+          serviceDateEnd: normalizeServicePeriod(r.date('serviceDate'), r.optDate('serviceDateEnd'))?.end,
           paymentTerms: r.optStr('paymentTerms'),
           notes: r.optStr('notes'),
           customerSnapshotName: r.optStr('customerSnapshotName'),

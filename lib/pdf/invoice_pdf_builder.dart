@@ -17,6 +17,7 @@ import 'package:werkkern_core/werkkern_core.dart'
         eInvoiceProblems,
         facturXAttachmentName,
         paymentTermsText,
+        servicePeriodLine,
         summarizePaymentTerms;
 
 import '../data/database/database.dart';
@@ -124,6 +125,7 @@ class PdfDocumentData {
     this.invoiceNumber,
     required this.issueDate,
     required this.serviceDate,
+    this.serviceDateEnd,
     this.companySnapshotName,
     this.companySnapshotAddress,
     this.companySnapshotTaxNumber,
@@ -153,6 +155,9 @@ class PdfDocumentData {
   final String? invoiceNumber;
   final DateTime issueDate;
   final DateTime serviceDate;
+
+  /// Ende des Leistungszeitraums; `null` = Leistungsdatum.
+  final DateTime? serviceDateEnd;
   final String? companySnapshotName;
   final String? companySnapshotAddress;
   final String? companySnapshotTaxNumber;
@@ -265,6 +270,7 @@ Future<Uint8List> _buildPdf({
       invoiceNumber: invoice.invoiceNumber,
       issueDate: invoice.issueDate,
       serviceDate: invoice.serviceDate,
+      serviceDateEnd: invoice.serviceDateEnd,
       companySnapshotName: invoice.companySnapshotName,
       companySnapshotAddress: invoice.companySnapshotAddress,
       companySnapshotTaxNumber: invoice.companySnapshotTaxNumber,
@@ -568,7 +574,7 @@ String _title(DocumentKind kind) => switch (kind) {
 /// "Rechnungsdatum"/"Angebotsdatum"/"Auftragsdatum"/"Lieferscheindatum"
 /// — kein einheitliches Kompositum-Muster (Lieferschein nimmt kein
 /// Fugen-s), daher eine eigene Funktion statt `'${_title(kind)}sdatum'`.
-String _dateLabel(DocumentKind kind) => switch (kind) {
+String documentDateLabel(DocumentKind kind) => switch (kind) {
       DocumentKind.order => 'Auftragsdatum',
       DocumentKind.deliveryNote => 'Lieferscheindatum',
       DocumentKind.proforma => 'Datum',
@@ -616,10 +622,11 @@ pw.Widget _buildLetterhead(PdfDocumentData data, bool firstPage,
           if (data.customerSnapshotVatId != null)
             pw.Text('USt-IdNr.: ${data.customerSnapshotVatId}', style: const pw.TextStyle(fontSize: 9)),
         ])),
-        pw.SizedBox(width: 175, child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-          pw.Text('${_dateLabel(data.kind)}: ${_formatDate(data.issueDate)}', textAlign: pw.TextAlign.right,
+        // Breit genug für „Leistungszeitraum: TT.MM.JJJJ – TT.MM.JJJJ“ in einer Zeile.
+        pw.SizedBox(width: 215, child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Text('${documentDateLabel(data.kind)}: ${_formatDate(data.issueDate)}', textAlign: pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9)),
-          pw.Text('Leistungsdatum: ${_formatDate(data.serviceDate)}', textAlign: pw.TextAlign.right,
+          pw.Text(servicePeriodLine(data.serviceDate, data.serviceDateEnd), textAlign: pw.TextAlign.right,
               style: const pw.TextStyle(fontSize: 9)),
         ])),
       ]),
@@ -792,8 +799,8 @@ pw.Widget _buildHeader(
                 isPreview ? '$title (Entwurf)' : '$title ${invoice.invoiceNumber}',
                 style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
               ),
-              pw.Text('${_dateLabel(invoice.kind)}: ${_formatDate(invoice.issueDate)}'),
-              pw.Text('Leistungsdatum: ${_formatDate(invoice.serviceDate)}'),
+              pw.Text('${documentDateLabel(invoice.kind)}: ${_formatDate(invoice.issueDate)}'),
+              pw.Text(servicePeriodLine(invoice.serviceDate, invoice.serviceDateEnd)),
               // Gutschriften (Kay-Entscheidung 2026-10-19): Bezug zur
               // korrigierten Rechnung direkt sichtbar, auf jeder Seite
               // (Teil des wiederholten Seitenkopfs).

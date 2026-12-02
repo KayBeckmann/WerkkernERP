@@ -20,7 +20,8 @@ import 'package:werkkern_core/werkkern_core.dart'
         documentRecipient,
         eInvoiceProblems,
         eInvoiceXmlFileName,
-        formatHours;
+        formatHours,
+        normalizeServicePeriod;
 
 import '../widgets/invoice_cancellation_dialog.dart';
 import '../widgets/quote_customer_dialog.dart';
@@ -54,6 +55,7 @@ import '../../domain/services/einvoice_parties.dart' show isEInvoiceKind;
 import '../../domain/services/email_sender.dart' show EmailExtraAttachment;
 import '../../data/repositories/stock_ledger.dart';
 import '../widgets/quote_validity_dialog.dart';
+import '../widgets/document_dates.dart';
 import '../widgets/storage_bin_picker.dart';
 import '../widgets/barcode_scanner.dart';
 import '../widgets/einvoice_actions.dart';
@@ -189,7 +191,15 @@ class _EditableItem {
 class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   final List<_EditableItem> _items = [];
   late DateTime _issueDate;
-  late DateTime _serviceDate;
+
+  /// Leistung von/bis (Kay, 02.12.2026) — siehe [DocumentDatesSection].
+  DateTime? _serviceFrom;
+  DateTime? _serviceTo;
+
+  /// Leistungsdatum bzw. -zeitraum; ohne Angabe das Belegdatum, `null`
+  /// bei Ende vor Beginn.
+  ({DateTime start, DateTime? end})? get _servicePeriod =>
+      normalizeServicePeriod(_serviceFrom ?? (_serviceTo == null ? _issueDate : null), _serviceTo);
   final _notesCtrl = TextEditingController();
   final _paymentTermsCtrl = TextEditingController();
 
@@ -371,7 +381,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   void initState() {
     super.initState();
     _issueDate = DateTime.now();
-    _serviceDate = DateTime.now();
+    _serviceFrom = DateTime.now();
     _init();
   }
 
@@ -431,7 +441,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     _currentInvoice = invoice;
     if (invoice != null) {
       _issueDate = invoice.issueDate;
-      _serviceDate = invoice.serviceDate;
+      _serviceFrom = invoice.serviceDate;
+      _serviceTo = invoice.serviceDateEnd;
       _notesCtrl.text = invoice.notes ?? '';
       _paymentTermsCtrl.text = invoice.paymentTerms ?? '';
       _projectId = invoice.projectId;
@@ -667,7 +678,26 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
         '';
   }
 
+  void _changeDates(DateTime issue, DateTime? from, DateTime? to) {
+    setState(() {
+      // Fälligkeit der Rechnung folgt dem Belegdatum + Zahlungsziel.
+      if (issue != _issueDate && _kind == DocumentKind.invoice && _termDays != null) {
+        _dueDate = DateTime(issue.year, issue.month, issue.day + _termDays!);
+      }
+      _issueDate = issue;
+      _serviceFrom = from;
+      _serviceTo = to;
+    });
+  }
+
   Future<void> _save() async {
+    final period = _servicePeriod;
+    if (period == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Leistungszeitraum: Das Ende liegt vor dem Beginn.')),
+      );
+      return;
+    }
     // A5-Nachtrag: Bindefrist prüfen bzw. beim finalisierten Angebot
     // ausdrücklich nachfragen — vor jeder Speicherung.
     final validity = parseQuoteValidityDays(_quoteValidityCtrl.text);
@@ -701,7 +731,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           customerId: _customer.id,
           kind: widget.kind,
           issueDate: _issueDate,
-          serviceDate: _serviceDate,
+          serviceDate: period.start,
+          serviceDateEnd: period.end,
           paymentTerms: _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim(),
           notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
           projectId: _projectId,
@@ -718,7 +749,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           companyId: companyId,
           id: existing.id,
           issueDate: _issueDate,
-          serviceDate: _serviceDate,
+          serviceDate: period.start,
+          serviceDateEnd: Value(period.end),
           paymentTerms: _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim(),
           notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
           projectId: Value(_projectId),
@@ -1488,7 +1520,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       customer: _customer,
       kind: _kind,
       issueDate: _issueDate,
-      serviceDate: _serviceDate,
+      serviceDate: _servicePeriod?.start ?? _issueDate,
+      serviceDateEnd: _servicePeriod?.end,
       paymentTerms: _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim(),
       notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       isAdvancePayment: _isAdvancePayment,
@@ -1963,6 +1996,15 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               sourceId: _currentInvoice!.id,
               fileName: _currentInvoice!.invoiceNumber ?? 'Dokument',
             ),
+          DocumentDatesSection(
+            issueLabel: documentDateLabel(_kind),
+            issueDate: _issueDate,
+            serviceFrom: _serviceFrom,
+            serviceTo: _serviceTo,
+            // Nur im Entwurf: ein ausgestellter Beleg behält seine Daten.
+            locked: isLocked || _isFinalized,
+            onChanged: _changeDates,
+          ),
           if (_kind == DocumentKind.quote) _buildQuoteValiditySection(isLocked),
           if (_usesPaymentTerms) _buildPaymentTermsSection(isLocked),
           TextField(

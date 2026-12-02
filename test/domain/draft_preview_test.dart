@@ -55,4 +55,32 @@ void main() {
     final quoteText = await _text(await buildDraftPreviewPdf(invoice: quote, items: items, company: company));
     expect(quoteText, contains('30 Tage'));
   });
+
+  test('Leistungszeitraum im PDF, in beiden Layouts; ein Datum bleibt Leistungsdatum', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final companies = CompanyRepository(db);
+    var company = await companies.create(name: 'Synthetik GmbH');
+    final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Kundin');
+    final items = [
+      InvoiceItem(id: 'i1', invoiceId: 'preview', kind: InvoiceItemKind.text, description: 'Leistung',
+          quantity: Decimal.one.toString(), unitPriceCents: 10000, vatRatePercent: 19, discountPercent: 0, sortOrder: 0),
+    ];
+    final now = DateTime(2026, 12, 8);
+    Invoice draft({DateTime? end}) => draftPreviewInvoice(
+          id: 'preview', company: company, customer: customer, kind: DocumentKind.invoice,
+          issueDate: now, serviceDate: DateTime(2026, 12, 1), serviceDateEnd: end, now: now,
+        );
+
+    for (final layout in ['classic', 'nordLetterhead']) {
+      await companies.update(company.copyWith(pdfLayout: layout));
+      company = (await companies.findById(company.id))!;
+      final ranged = await _text(await buildDraftPreviewPdf(invoice: draft(end: DateTime(2026, 12, 5)), items: items, company: company));
+      expect(ranged, contains('Leistungszeitraum: 01.12.2026 – 05.12.2026'), reason: layout);
+      expect(ranged, contains('Rechnungsdatum: 08.12.2026'), reason: layout);
+      final single = await _text(await buildDraftPreviewPdf(invoice: draft(), items: items, company: company));
+      expect(single, contains('Leistungsdatum: 01.12.2026'), reason: layout);
+      expect(single, isNot(contains('Leistungszeitraum')), reason: layout);
+    }
+  });
 }

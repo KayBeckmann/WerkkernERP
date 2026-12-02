@@ -35,6 +35,7 @@ EInvoiceData sample({
   EInvoiceParty seller = _seller,
   EInvoiceParty buyer = _buyer,
   DateTime? dueDate,
+  DateTime? serviceDateEnd,
 }) =>
     EInvoiceData(
       profile: profile,
@@ -42,6 +43,7 @@ EInvoiceData sample({
       number: kind == 'creditNote' ? 'G-26001' : 'R-26007',
       issueDate: DateTime(2026, 11, 16),
       serviceDate: DateTime(2026, 11, 10),
+      serviceDateEnd: serviceDateEnd,
       dueDate: dueDate ?? DateTime(2026, 11, 30),
       paymentTerms: 'Zahlbar innerhalb 14 Tagen netto.',
       seller: seller,
@@ -140,6 +142,14 @@ void main() {
   });
 
   group('CII-Struktur', () {
+    test('Leistungszeitraum als BG-14, einzelnes Leistungsdatum ohne', () {
+      expect(parse(sample()).xpath('//ram:BillingSpecifiedPeriod'), isEmpty);
+      final doc = parse(sample(serviceDateEnd: DateTime(2026, 11, 14)));
+      expect(text(doc, '//ram:BillingSpecifiedPeriod/ram:StartDateTime/udt:DateTimeString'), '20261110');
+      expect(text(doc, '//ram:BillingSpecifiedPeriod/ram:EndDateTime/udt:DateTimeString'), '20261114');
+      expect(text(doc, '//ram:ApplicableHeaderTradeDelivery//udt:DateTimeString'), '20261110');
+    });
+
     test('Kopf, Profilkennung, Parteien, Steuern und Summen (ZUGFeRD EN 16931)', () {
       final d = sample();
       final doc = parse(d);

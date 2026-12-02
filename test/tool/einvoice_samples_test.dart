@@ -63,6 +63,7 @@ EInvoiceData _sample(
   List<EInvoicePriorPayment> prior = const [],
   String? referenced,
   DocumentPaymentTerms? terms,
+  DateTime? serviceDateEnd,
 }) =>
     EInvoiceData(
       profile: profile,
@@ -70,6 +71,7 @@ EInvoiceData _sample(
       number: number,
       issueDate: DateTime(2026, 11, 16),
       serviceDate: DateTime(2026, 11, 12),
+      serviceDateEnd: serviceDateEnd,
       dueDate: DateTime(2026, 11, 30),
       paymentTerms: 'Zahlbar innerhalb 14 Tagen ohne Abzug.',
       seller: _seller,
@@ -94,6 +96,8 @@ Map<String, EInvoiceData> _samples(EInvoiceProfile p) => {
         exempt: true,
         terms: const DocumentPaymentTerms(label: '30 Tage', netDays: 30, skontoPercent: 3, skontoDays: 10),
       ),
+      // Leistungszeitraum (BG-14), Kay 02.12.2026.
+      'leistungszeitraum': _sample(p, number: 'R-26008', serviceDateEnd: DateTime(2026, 11, 14)),
       'schlussrechnung': _sample(p, number: 'R-26004', prior: const [
         EInvoicePriorPayment(invoiceNumber: 'R-26003', grossCents: 10000),
       ]),
