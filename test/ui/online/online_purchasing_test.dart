@@ -8,7 +8,7 @@ import 'online_test_server.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('Bestellvorschlag übernehmen, finalisieren, Teillieferung buchen', (tester) async {
+  testWidgets('Bestellvorschlag übernehmen, finalisieren, Teillieferung, als geliefert abschließen, ausblenden', (tester) async {
     tester.view.physicalSize = const Size(1200, 2200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -56,8 +56,9 @@ void main() {
     final yy = (DateTime.now().toUtc().year % 100).toString().padLeft(2, '0');
     expect(find.text('B-${yy}001'), findsOneWidget);
 
-    await tester.tap(find.text('Wareneingang erfassen'));
+    await tester.tap(find.text('Wareneingang erfassen (auch Teillieferung)'));
     await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('50')), findsOneWidget, reason: 'offene Menge vorbelegt');
     await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).first, '20');
     await tester.tap(find.text('Buchen'));
     await tester.pumpAndSettle();
@@ -69,5 +70,31 @@ void main() {
       return (await client.request('GET', '/articles/$articleId') as Map)['stockQuantity'];
     });
     expect(stock, '20');
+
+    // Kay 02.12.2026: Rest mit einem Klick als geliefert abschließen.
+    await tester.tap(find.text('Als geliefert abschließen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Abschließen'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vollständig erhalten'), findsOneWidget);
+    expect(find.textContaining('erhalten: 50'), findsOneWidget);
+    expect(find.text('Als geliefert abschließen'), findsNothing);
+    final after = await tester.runAsync(() async {
+      final client = server.client()..token = token;
+      return (await client.request('GET', '/articles/$articleId') as Map)['stockQuantity'];
+    });
+    expect(after, '50');
+
+    // Gelieferte Bestellungen sind in der Liste ausgeblendet, Filter blendet ein.
+    // Detail → Mindestbestand-Vorschläge → Liste.
+    while (find.text('Neue Bestellung').evaluate().isEmpty) {
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('B-${yy}001'), findsNothing);
+    expect(find.text('Keine offenen Bestellungen.'), findsOneWidget);
+    await tester.tap(find.text('Gelieferte anzeigen (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('B-${yy}001'), findsOneWidget);
   });
 }

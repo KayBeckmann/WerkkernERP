@@ -23,6 +23,10 @@ class PurchaseOrdersScreen extends StatefulWidget {
 class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   late Future<List<PurchaseOrder>> _future;
 
+  /// Vollständig gelieferte Bestellungen sind ausgeblendet und lassen sich
+  /// über den Filter einblenden (Kay, 02.12.2026).
+  bool _showDelivered = false;
+
   @override
   void initState() {
     super.initState();
@@ -88,35 +92,55 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
-          final orders = snapshot.data!;
-          if (orders.isEmpty) {
+          final all = snapshot.data!;
+          if (all.isEmpty) {
             return const Center(child: Text('Noch keine Bestellungen angelegt.'));
           }
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
-            itemCount: orders.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final order = orders[index];
-              return Card(
-                child: ListTile(
-                  leading: const Icon(Icons.shopping_cart_outlined),
-                  title: Text(order.orderNumber ?? 'Entwurf'),
-                  subtitle: Text(
-                    '${order.supplierSnapshotName ?? ''} · ${_statusLabel(order.status)}'.trim(),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => PurchaseOrderDetailScreen(purchaseOrderId: order.id),
-                      ),
-                    );
-                    _reload();
-                  },
+          final delivered = all.where((o) => o.status == PurchaseOrderStatus.fullyReceived).length;
+          final orders = _showDelivered ? all : [for (final o in all) if (o.status != PurchaseOrderStatus.fullyReceived) o];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                child: FilterChip(
+                  key: const Key('purchase-orders-show-delivered'),
+                  label: Text('Gelieferte anzeigen ($delivered)'),
+                  selected: _showDelivered,
+                  onSelected: (value) => setState(() => _showDelivered = value),
                 ),
-              );
-            },
+              ),
+              Expanded(
+                child: orders.isEmpty
+                    ? const Center(child: Text('Keine offenen Bestellungen.'))
+                    : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                      itemCount: orders.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final order = orders[index];
+                        return Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.shopping_cart_outlined),
+                            title: Text(order.orderNumber ?? 'Entwurf'),
+                            subtitle: Text(
+                              '${order.supplierSnapshotName ?? ''} · ${_statusLabel(order.status)}'.trim(),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => PurchaseOrderDetailScreen(purchaseOrderId: order.id),
+                                ),
+                              );
+                              _reload();
+                            },
+                          ),
+                        );
+                      },
+                    ),
+              ),
+            ],
           );
         },
       ),
