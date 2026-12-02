@@ -890,6 +890,8 @@ void main() {
       raw.execute('ALTER TABLE invoices DROP COLUMN $c;');
     }
     raw.execute('ALTER TABLE purchase_orders DROP COLUMN supplier_snapshot_customer_number;');
+    // v47 -> v48 (Schonfrist für „sofort“ fällige Rechnungen).
+    raw.execute('ALTER TABLE companies DROP COLUMN dunning_immediate_grace_days;');
     raw.execute('PRAGMA user_version = 34;');
     raw.close();
 
@@ -904,6 +906,8 @@ void main() {
       expect(migrated.email, 'info@musterwerk.example', reason: 'Bestandsdaten bleiben');
       final doc = (await InvoiceRepository(db, NumberSequenceRepository(db)).findById(companyId: company.id, id: invoice.id))!;
       expect(doc.contactId, isNull);
+      final migratedCompany = await (db.select(db.companies)..where((c) => c.id.equals(company.id))).getSingle();
+      expect(migratedCompany.dunningImmediateGraceDays, 14);
     } finally {
       await db.close();
     }

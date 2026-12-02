@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/repositories/company_repository.dart';
 import '../../domain/models/money.dart';
 import '../../domain/services/active_company_service.dart';
+import '../../domain/services/dunning_service.dart' show DunningConfig;
 
 /// "Mahnwesen" als eigene Unterseite (Nachtrag 2026-10-18: "Die
 /// Einstellungen müssen aufgeräumt werden" — in Unterseiten
@@ -29,6 +30,7 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
   late final TextEditingController _feeLevel2Ctrl;
   late final TextEditingController _feeLevel3Ctrl;
   late final TextEditingController _interestRateCtrl;
+  late final TextEditingController _immediateGraceCtrl;
   bool _saving = false;
 
   static String _centsToEuroText(int cents) => (cents / 100).toStringAsFixed(2);
@@ -48,6 +50,8 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
     _feeLevel3Ctrl = TextEditingController(text: _centsToEuroText(company?.dunningFeeLevel3Cents ?? 0));
     _interestRateCtrl =
         TextEditingController(text: (company?.dunningInterestRatePercent ?? 0).toString());
+    _immediateGraceCtrl = TextEditingController(
+        text: (company?.dunningImmediateGraceDays ?? DunningConfig.defaultImmediateGraceDays).toString());
   }
 
   @override
@@ -60,6 +64,7 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
     _feeLevel2Ctrl.dispose();
     _feeLevel3Ctrl.dispose();
     _interestRateCtrl.dispose();
+    _immediateGraceCtrl.dispose();
     super.dispose();
   }
 
@@ -70,6 +75,7 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
     final reminder2Days = int.tryParse(_reminder2DaysCtrl.text.trim());
     final reminder3Days = int.tryParse(_reminder3DaysCtrl.text.trim());
     final interestRate = double.tryParse(_interestRateCtrl.text.trim().replaceAll(',', '.'));
+    final immediateGrace = int.tryParse(_immediateGraceCtrl.text.trim());
     Money? fee1;
     Money? fee2;
     Money? fee3;
@@ -83,6 +89,8 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
     if (reminder2Days == null ||
         reminder3Days == null ||
         interestRate == null ||
+        immediateGrace == null ||
+        immediateGrace < 0 ||
         fee1 == null ||
         fee2 == null ||
         fee3 == null) {
@@ -104,6 +112,7 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
               dunningFeeLevel2Cents: fee2.cents,
               dunningFeeLevel3Cents: fee3.cents,
               dunningInterestRatePercent: interestRate,
+              dunningImmediateGraceDays: immediateGrace,
               pdfIntroTextDunning: Value(_introCtrl.text.trim().isEmpty ? null : _introCtrl.text.trim()),
               pdfClosingTextDunning:
                   Value(_closingCtrl.text.trim().isEmpty ? null : _closingCtrl.text.trim()),
@@ -139,6 +148,16 @@ class _SettingsDunningScreenState extends State<SettingsDunningScreen> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('dunning-immediate-grace-days'),
+                    controller: _immediateGraceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '„Sofort“ fällige Rechnungen überfällig nach (Tage)',
+                      helperText: 'Ab Rechnungsdatum. Auf der Rechnung steht weiter „Zahlbar sofort“.',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(

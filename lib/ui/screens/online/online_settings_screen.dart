@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:werkkern_client/werkkern_client.dart';
-import 'package:werkkern_core/werkkern_core.dart' show Money;
+import 'package:werkkern_core/werkkern_core.dart' show DunningConfig, Money;
 
 import '../../../domain/services/online_session.dart';
 import '../settings_appearance_screen.dart';
@@ -150,6 +150,7 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
   final _feeLevel2Ctrl = TextEditingController();
   final _feeLevel3Ctrl = TextEditingController();
   final _interestRateCtrl = TextEditingController();
+  final _immediateGraceCtrl = TextEditingController();
   bool _loading = true;
   bool _saving = false;
   Object? _error;
@@ -173,6 +174,7 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
       _feeLevel2Ctrl,
       _feeLevel3Ctrl,
       _interestRateCtrl,
+      _immediateGraceCtrl,
     ]) {
       c.dispose();
     }
@@ -189,6 +191,7 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
       _feeLevel2Ctrl.text = _centsToEuroText(s['feeLevel2Cents'] as int? ?? 0);
       _feeLevel3Ctrl.text = _centsToEuroText(s['feeLevel3Cents'] as int? ?? 0);
       _interestRateCtrl.text = '${s['interestRatePercent'] ?? 0}';
+      _immediateGraceCtrl.text = '${s['immediateGraceDays'] ?? DunningConfig.defaultImmediateGraceDays}';
       _introCtrl.text = s['introText'] as String? ?? '';
       _closingCtrl.text = s['closingText'] as String? ?? '';
     } on Exception catch (e) {
@@ -204,6 +207,7 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
     final reminder2Days = int.tryParse(_reminder2DaysCtrl.text.trim());
     final reminder3Days = int.tryParse(_reminder3DaysCtrl.text.trim());
     final interestRate = double.tryParse(_interestRateCtrl.text.trim().replaceAll(',', '.'));
+    final immediateGrace = int.tryParse(_immediateGraceCtrl.text.trim());
     Money? fee1;
     Money? fee2;
     Money? fee3;
@@ -217,6 +221,8 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
     if (reminder2Days == null ||
         reminder3Days == null ||
         interestRate == null ||
+        immediateGrace == null ||
+        immediateGrace < 0 ||
         fee1 == null ||
         fee2 == null ||
         fee3 == null) {
@@ -235,6 +241,7 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
         'feeLevel2Cents': fee2.cents,
         'feeLevel3Cents': fee3.cents,
         'interestRatePercent': interestRate,
+        'immediateGraceDays': immediateGrace,
         'introText': text(_introCtrl),
         'closingText': text(_closingCtrl),
       });
@@ -273,6 +280,16 @@ class _OnlineDunningSettingsScreenState extends State<OnlineDunningSettingsScree
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 12),
+                        TextField(
+                          key: const Key('online-dunning-immediate-grace-days'),
+                          controller: _immediateGraceCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: '„Sofort“ fällige Rechnungen überfällig nach (Tage)',
+                            helperText: 'Ab Rechnungsdatum. Auf der Rechnung steht weiter „Zahlbar sofort“.',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(

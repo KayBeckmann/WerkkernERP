@@ -70,6 +70,20 @@ void runDunningTests(RepositoryFactory create) {
     await expectLater(c.post('/documents/${paid['id']}/dunning-notices'), throwsStatus(409));
   });
 
+  test('sofort fällige Rechnungen erst nach der Schonfrist (Vorgabe 14 Tage)', () async {
+    final c = await h.company('s@example.com', permissions: permissions, modules: modules);
+    expect((await c.get('/dunning/settings'))['immediateGraceDays'], 14);
+    final customer = (await c.post('/customers', {'name': 'Meyer'}))['id'] as String;
+    final sofort = await invoiceDue(c, customer, 0);
+    expect((await c.get('/dunning/overdue'))['overdue'], isEmpty);
+    await expectLater(c.post('/documents/${sofort['id']}/dunning-notices'), throwsStatus(409));
+
+    expect((await c.put('/dunning/settings', {'immediateGraceDays': 0}))['immediateGraceDays'], 0);
+    final overdue = ((await c.get('/dunning/overdue'))['overdue'] as List).cast<Map<String, Object?>>();
+    expect(overdue.map((o) => o['documentId']), [sofort['id']]);
+    await expectLater(c.put('/dunning/settings', {'immediateGraceDays': -1}), throwsStatus(400));
+  });
+
   test('Einstellungen validiert, Rechte, Modul, Firmentrennung', () async {
     final a = await h.company('a@example.com', permissions: permissions, modules: modules);
     final b = await h.company('b@example.com', permissions: permissions, modules: modules);

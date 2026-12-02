@@ -143,6 +143,10 @@ class _OnlineOpenItemsScreenState extends State<OnlineOpenItemsScreen> {
                               subtitle: Text(
                                 i.dueDate == null
                                     ? 'Ohne Fälligkeitsdatum'
+                                    : DateUtils.isSameDay(i.dueDate, i.issueDate)
+                                    // „Sofort“ fällig: nicht gleich als überfällig
+                                    // ausweisen, die Schonfrist steht im Mahnwesen.
+                                    ? 'Sofort fällig seit ${formatOnlineDate(i.dueDate!)}'
                                     : '${i.dueDate!.isBefore(today) ? 'Überfällig seit' : 'Fällig am'} ${formatOnlineDate(i.dueDate!)}',
                               ),
                               trailing: Wrap(

@@ -97,6 +97,7 @@ class MigrationPackageBuilder {
           'feeLevel2Cents': company.dunningFeeLevel2Cents,
           'feeLevel3Cents': company.dunningFeeLevel3Cents,
           'interestRatePercent': company.dunningInterestRatePercent,
+          'immediateGraceDays': company.dunningImmediateGraceDays,
           'introText': company.pdfIntroTextDunning,
           'closingText': company.pdfClosingTextDunning,
         },

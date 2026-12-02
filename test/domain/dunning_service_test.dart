@@ -58,6 +58,13 @@ void main() {
         paidAt: null,
       );
 
+  test('„Sofort“ fällig (Fälligkeit = Rechnungsdatum): überfällig erst nach der Schonfrist', () {
+    final invoice = invoiceWith(dueDate: DateTime(2026, 1, 1));
+    expect(dunningLevelFor(invoice, DateTime(2026, 1, 2, 9), defaultConfig), DunningLevel.none);
+    expect(dunningLevelFor(invoice, DateTime(2026, 1, 15, 9), defaultConfig), DunningLevel.overdue);
+    expect(defaultConfig.immediateGraceDays, 14, reason: 'Vorgabe');
+  });
+
   test('Ohne Fälligkeitsdatum ist nie eine Mahnstufe erreicht', () {
     final invoice = invoiceWith(dueDate: null);
     expect(dunningLevelFor(invoice, DateTime(2027, 1, 1), defaultConfig), DunningLevel.none);

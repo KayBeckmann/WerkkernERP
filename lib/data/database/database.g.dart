@@ -432,6 +432,18 @@ class $CompaniesTable extends Companies
         requiredDuringInsert: false,
         defaultValue: const Constant(0),
       );
+  static const VerificationMeta _dunningImmediateGraceDaysMeta =
+      const VerificationMeta('dunningImmediateGraceDays');
+  @override
+  late final GeneratedColumn<int> dunningImmediateGraceDays =
+      GeneratedColumn<int>(
+        'dunning_immediate_grace_days',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+        defaultValue: const Constant(14),
+      );
   static const VerificationMeta _pdfIntroTextDunningMeta =
       const VerificationMeta('pdfIntroTextDunning');
   @override
@@ -1047,6 +1059,7 @@ class $CompaniesTable extends Companies
     dunningFeeLevel2Cents,
     dunningFeeLevel3Cents,
     dunningInterestRatePercent,
+    dunningImmediateGraceDays,
     pdfIntroTextDunning,
     pdfClosingTextDunning,
     pdfIntroText,
@@ -1388,6 +1401,15 @@ class $CompaniesTable extends Companies
         dunningInterestRatePercent.isAcceptableOrUnknown(
           data['dunning_interest_rate_percent']!,
           _dunningInterestRatePercentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dunning_immediate_grace_days')) {
+      context.handle(
+        _dunningImmediateGraceDaysMeta,
+        dunningImmediateGraceDays.isAcceptableOrUnknown(
+          data['dunning_immediate_grace_days']!,
+          _dunningImmediateGraceDaysMeta,
         ),
       );
     }
@@ -1976,6 +1998,10 @@ class $CompaniesTable extends Companies
         DriftSqlType.double,
         data['${effectivePrefix}dunning_interest_rate_percent'],
       )!,
+      dunningImmediateGraceDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}dunning_immediate_grace_days'],
+      )!,
       pdfIntroTextDunning: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}pdf_intro_text_dunning'],
@@ -2274,6 +2300,11 @@ class Company extends DataClass implements Insertable<Company> {
   final int dunningFeeLevel3Cents;
   final double dunningInterestRatePercent;
 
+  /// Schonfrist für „sofort“ fällige Rechnungen (Kay, 02.12.2026): erst
+  /// so viele Tage nach dem Rechnungsdatum überfällig — siehe
+  /// `DunningConfig.immediateGraceDays`.
+  final int dunningImmediateGraceDays;
+
   /// Einleitungs-/Schlusstext für ein erzeugtes Mahnschreiben — gleiches
   /// Muster wie die Dokumentart-Texte oben, aber nicht an einen
   /// [DocumentKind] gebunden (ein Mahnschreiben ist kein eigenständiges
@@ -2470,6 +2501,7 @@ class Company extends DataClass implements Insertable<Company> {
     required this.dunningFeeLevel2Cents,
     required this.dunningFeeLevel3Cents,
     required this.dunningInterestRatePercent,
+    required this.dunningImmediateGraceDays,
     this.pdfIntroTextDunning,
     this.pdfClosingTextDunning,
     this.pdfIntroText,
@@ -2598,6 +2630,9 @@ class Company extends DataClass implements Insertable<Company> {
     map['dunning_fee_level3_cents'] = Variable<int>(dunningFeeLevel3Cents);
     map['dunning_interest_rate_percent'] = Variable<double>(
       dunningInterestRatePercent,
+    );
+    map['dunning_immediate_grace_days'] = Variable<int>(
+      dunningImmediateGraceDays,
     );
     if (!nullToAbsent || pdfIntroTextDunning != null) {
       map['pdf_intro_text_dunning'] = Variable<String>(pdfIntroTextDunning);
@@ -2809,6 +2844,7 @@ class Company extends DataClass implements Insertable<Company> {
       dunningFeeLevel2Cents: Value(dunningFeeLevel2Cents),
       dunningFeeLevel3Cents: Value(dunningFeeLevel3Cents),
       dunningInterestRatePercent: Value(dunningInterestRatePercent),
+      dunningImmediateGraceDays: Value(dunningImmediateGraceDays),
       pdfIntroTextDunning: pdfIntroTextDunning == null && nullToAbsent
           ? const Value.absent()
           : Value(pdfIntroTextDunning),
@@ -2997,6 +3033,9 @@ class Company extends DataClass implements Insertable<Company> {
       dunningInterestRatePercent: serializer.fromJson<double>(
         json['dunningInterestRatePercent'],
       ),
+      dunningImmediateGraceDays: serializer.fromJson<int>(
+        json['dunningImmediateGraceDays'],
+      ),
       pdfIntroTextDunning: serializer.fromJson<String?>(
         json['pdfIntroTextDunning'],
       ),
@@ -3164,6 +3203,9 @@ class Company extends DataClass implements Insertable<Company> {
       'dunningInterestRatePercent': serializer.toJson<double>(
         dunningInterestRatePercent,
       ),
+      'dunningImmediateGraceDays': serializer.toJson<int>(
+        dunningImmediateGraceDays,
+      ),
       'pdfIntroTextDunning': serializer.toJson<String?>(pdfIntroTextDunning),
       'pdfClosingTextDunning': serializer.toJson<String?>(
         pdfClosingTextDunning,
@@ -3283,6 +3325,7 @@ class Company extends DataClass implements Insertable<Company> {
     int? dunningFeeLevel2Cents,
     int? dunningFeeLevel3Cents,
     double? dunningInterestRatePercent,
+    int? dunningImmediateGraceDays,
     Value<String?> pdfIntroTextDunning = const Value.absent(),
     Value<String?> pdfClosingTextDunning = const Value.absent(),
     Value<String?> pdfIntroText = const Value.absent(),
@@ -3382,6 +3425,8 @@ class Company extends DataClass implements Insertable<Company> {
     dunningFeeLevel3Cents: dunningFeeLevel3Cents ?? this.dunningFeeLevel3Cents,
     dunningInterestRatePercent:
         dunningInterestRatePercent ?? this.dunningInterestRatePercent,
+    dunningImmediateGraceDays:
+        dunningImmediateGraceDays ?? this.dunningImmediateGraceDays,
     pdfIntroTextDunning: pdfIntroTextDunning.present
         ? pdfIntroTextDunning.value
         : this.pdfIntroTextDunning,
@@ -3577,6 +3622,9 @@ class Company extends DataClass implements Insertable<Company> {
       dunningInterestRatePercent: data.dunningInterestRatePercent.present
           ? data.dunningInterestRatePercent.value
           : this.dunningInterestRatePercent,
+      dunningImmediateGraceDays: data.dunningImmediateGraceDays.present
+          ? data.dunningImmediateGraceDays.value
+          : this.dunningImmediateGraceDays,
       pdfIntroTextDunning: data.pdfIntroTextDunning.present
           ? data.pdfIntroTextDunning.value
           : this.pdfIntroTextDunning,
@@ -3764,6 +3812,7 @@ class Company extends DataClass implements Insertable<Company> {
           ..write('dunningFeeLevel2Cents: $dunningFeeLevel2Cents, ')
           ..write('dunningFeeLevel3Cents: $dunningFeeLevel3Cents, ')
           ..write('dunningInterestRatePercent: $dunningInterestRatePercent, ')
+          ..write('dunningImmediateGraceDays: $dunningImmediateGraceDays, ')
           ..write('pdfIntroTextDunning: $pdfIntroTextDunning, ')
           ..write('pdfClosingTextDunning: $pdfClosingTextDunning, ')
           ..write('pdfIntroText: $pdfIntroText, ')
@@ -3855,6 +3904,7 @@ class Company extends DataClass implements Insertable<Company> {
     dunningFeeLevel2Cents,
     dunningFeeLevel3Cents,
     dunningInterestRatePercent,
+    dunningImmediateGraceDays,
     pdfIntroTextDunning,
     pdfClosingTextDunning,
     pdfIntroText,
@@ -3946,6 +3996,7 @@ class Company extends DataClass implements Insertable<Company> {
           other.dunningFeeLevel2Cents == this.dunningFeeLevel2Cents &&
           other.dunningFeeLevel3Cents == this.dunningFeeLevel3Cents &&
           other.dunningInterestRatePercent == this.dunningInterestRatePercent &&
+          other.dunningImmediateGraceDays == this.dunningImmediateGraceDays &&
           other.pdfIntroTextDunning == this.pdfIntroTextDunning &&
           other.pdfClosingTextDunning == this.pdfClosingTextDunning &&
           other.pdfIntroText == this.pdfIntroText &&
@@ -4035,6 +4086,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
   final Value<int> dunningFeeLevel2Cents;
   final Value<int> dunningFeeLevel3Cents;
   final Value<double> dunningInterestRatePercent;
+  final Value<int> dunningImmediateGraceDays;
   final Value<String?> pdfIntroTextDunning;
   final Value<String?> pdfClosingTextDunning;
   final Value<String?> pdfIntroText;
@@ -4122,6 +4174,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
     this.dunningFeeLevel2Cents = const Value.absent(),
     this.dunningFeeLevel3Cents = const Value.absent(),
     this.dunningInterestRatePercent = const Value.absent(),
+    this.dunningImmediateGraceDays = const Value.absent(),
     this.pdfIntroTextDunning = const Value.absent(),
     this.pdfClosingTextDunning = const Value.absent(),
     this.pdfIntroText = const Value.absent(),
@@ -4210,6 +4263,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
     this.dunningFeeLevel2Cents = const Value.absent(),
     this.dunningFeeLevel3Cents = const Value.absent(),
     this.dunningInterestRatePercent = const Value.absent(),
+    this.dunningImmediateGraceDays = const Value.absent(),
     this.pdfIntroTextDunning = const Value.absent(),
     this.pdfClosingTextDunning = const Value.absent(),
     this.pdfIntroText = const Value.absent(),
@@ -4300,6 +4354,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
     Expression<int>? dunningFeeLevel2Cents,
     Expression<int>? dunningFeeLevel3Cents,
     Expression<double>? dunningInterestRatePercent,
+    Expression<int>? dunningImmediateGraceDays,
     Expression<String>? pdfIntroTextDunning,
     Expression<String>? pdfClosingTextDunning,
     Expression<String>? pdfIntroText,
@@ -4397,6 +4452,8 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
         'dunning_fee_level3_cents': dunningFeeLevel3Cents,
       if (dunningInterestRatePercent != null)
         'dunning_interest_rate_percent': dunningInterestRatePercent,
+      if (dunningImmediateGraceDays != null)
+        'dunning_immediate_grace_days': dunningImmediateGraceDays,
       if (pdfIntroTextDunning != null)
         'pdf_intro_text_dunning': pdfIntroTextDunning,
       if (pdfClosingTextDunning != null)
@@ -4518,6 +4575,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
     Value<int>? dunningFeeLevel2Cents,
     Value<int>? dunningFeeLevel3Cents,
     Value<double>? dunningInterestRatePercent,
+    Value<int>? dunningImmediateGraceDays,
     Value<String?>? pdfIntroTextDunning,
     Value<String?>? pdfClosingTextDunning,
     Value<String?>? pdfIntroText,
@@ -4614,6 +4672,8 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
           dunningFeeLevel3Cents ?? this.dunningFeeLevel3Cents,
       dunningInterestRatePercent:
           dunningInterestRatePercent ?? this.dunningInterestRatePercent,
+      dunningImmediateGraceDays:
+          dunningImmediateGraceDays ?? this.dunningImmediateGraceDays,
       pdfIntroTextDunning: pdfIntroTextDunning ?? this.pdfIntroTextDunning,
       pdfClosingTextDunning:
           pdfClosingTextDunning ?? this.pdfClosingTextDunning,
@@ -4811,6 +4871,11 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
     if (dunningInterestRatePercent.present) {
       map['dunning_interest_rate_percent'] = Variable<double>(
         dunningInterestRatePercent.value,
+      );
+    }
+    if (dunningImmediateGraceDays.present) {
+      map['dunning_immediate_grace_days'] = Variable<int>(
+        dunningImmediateGraceDays.value,
       );
     }
     if (pdfIntroTextDunning.present) {
@@ -5057,6 +5122,7 @@ class CompaniesCompanion extends UpdateCompanion<Company> {
           ..write('dunningFeeLevel2Cents: $dunningFeeLevel2Cents, ')
           ..write('dunningFeeLevel3Cents: $dunningFeeLevel3Cents, ')
           ..write('dunningInterestRatePercent: $dunningInterestRatePercent, ')
+          ..write('dunningImmediateGraceDays: $dunningImmediateGraceDays, ')
           ..write('pdfIntroTextDunning: $pdfIntroTextDunning, ')
           ..write('pdfClosingTextDunning: $pdfClosingTextDunning, ')
           ..write('pdfIntroText: $pdfIntroText, ')
@@ -25586,6 +25652,7 @@ typedef $$CompaniesTableCreateCompanionBuilder =
       Value<int> dunningFeeLevel2Cents,
       Value<int> dunningFeeLevel3Cents,
       Value<double> dunningInterestRatePercent,
+      Value<int> dunningImmediateGraceDays,
       Value<String?> pdfIntroTextDunning,
       Value<String?> pdfClosingTextDunning,
       Value<String?> pdfIntroText,
@@ -25675,6 +25742,7 @@ typedef $$CompaniesTableUpdateCompanionBuilder =
       Value<int> dunningFeeLevel2Cents,
       Value<int> dunningFeeLevel3Cents,
       Value<double> dunningInterestRatePercent,
+      Value<int> dunningImmediateGraceDays,
       Value<String?> pdfIntroTextDunning,
       Value<String?> pdfClosingTextDunning,
       Value<String?> pdfIntroText,
@@ -26380,6 +26448,11 @@ class $$CompaniesTableFilterComposer
 
   ColumnFilters<double> get dunningInterestRatePercent => $composableBuilder(
     column: $table.dunningInterestRatePercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dunningImmediateGraceDays => $composableBuilder(
+    column: $table.dunningImmediateGraceDays,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -27420,6 +27493,11 @@ class $$CompaniesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dunningImmediateGraceDays => $composableBuilder(
+    column: $table.dunningImmediateGraceDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get pdfIntroTextDunning => $composableBuilder(
     column: $table.pdfIntroTextDunning,
     builder: (column) => ColumnOrderings(column),
@@ -27826,6 +27904,11 @@ class $$CompaniesTableAnnotationComposer
 
   GeneratedColumn<double> get dunningInterestRatePercent => $composableBuilder(
     column: $table.dunningInterestRatePercent,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get dunningImmediateGraceDays => $composableBuilder(
+    column: $table.dunningImmediateGraceDays,
     builder: (column) => column,
   );
 
@@ -28765,6 +28848,7 @@ class $$CompaniesTableTableManager
                 Value<int> dunningFeeLevel2Cents = const Value.absent(),
                 Value<int> dunningFeeLevel3Cents = const Value.absent(),
                 Value<double> dunningInterestRatePercent = const Value.absent(),
+                Value<int> dunningImmediateGraceDays = const Value.absent(),
                 Value<String?> pdfIntroTextDunning = const Value.absent(),
                 Value<String?> pdfClosingTextDunning = const Value.absent(),
                 Value<String?> pdfIntroText = const Value.absent(),
@@ -28856,6 +28940,7 @@ class $$CompaniesTableTableManager
                 dunningFeeLevel2Cents: dunningFeeLevel2Cents,
                 dunningFeeLevel3Cents: dunningFeeLevel3Cents,
                 dunningInterestRatePercent: dunningInterestRatePercent,
+                dunningImmediateGraceDays: dunningImmediateGraceDays,
                 pdfIntroTextDunning: pdfIntroTextDunning,
                 pdfClosingTextDunning: pdfClosingTextDunning,
                 pdfIntroText: pdfIntroText,
@@ -28946,6 +29031,7 @@ class $$CompaniesTableTableManager
                 Value<int> dunningFeeLevel2Cents = const Value.absent(),
                 Value<int> dunningFeeLevel3Cents = const Value.absent(),
                 Value<double> dunningInterestRatePercent = const Value.absent(),
+                Value<int> dunningImmediateGraceDays = const Value.absent(),
                 Value<String?> pdfIntroTextDunning = const Value.absent(),
                 Value<String?> pdfClosingTextDunning = const Value.absent(),
                 Value<String?> pdfIntroText = const Value.absent(),
@@ -29037,6 +29123,7 @@ class $$CompaniesTableTableManager
                 dunningFeeLevel2Cents: dunningFeeLevel2Cents,
                 dunningFeeLevel3Cents: dunningFeeLevel3Cents,
                 dunningInterestRatePercent: dunningInterestRatePercent,
+                dunningImmediateGraceDays: dunningImmediateGraceDays,
                 pdfIntroTextDunning: pdfIntroTextDunning,
                 pdfClosingTextDunning: pdfClosingTextDunning,
                 pdfIntroText: pdfIntroText,

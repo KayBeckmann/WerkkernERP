@@ -42,7 +42,7 @@ Future<Uint8List> buildDunningLetterPdf({
     throw StateError('Mahnschreiben kann nur für eine überfällige Rechnung erzeugt werden.');
   }
   final now = DateTime.now();
-  final overdueDays = now.difference(dueDate).inDays;
+  final overdueDays = dunningOverdueDays(dueDate: dueDate, issueDate: invoice.issueDate, now: now, config: config);
   return buildDunningLetterPdfFromData(DunningLetterPdfData(
     level: level,
     date: now,

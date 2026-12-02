@@ -72,6 +72,7 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
         feeLevel2: Money.zero(),
         feeLevel3: Money.zero(),
         interestRatePercent: 0,
+        immediateGraceDays: s['immediateGraceDays'] as int? ?? DunningConfig.defaultImmediateGraceDays,
       );
     } on Exception {
       // Ohne Einstellungen eben ohne Mahnstufe in der Liste.
@@ -177,6 +178,7 @@ class _OnlineDocumentsScreenState extends State<OnlineDocumentsScreen> {
                   isFinalized: finalized,
                   isPaid: d.isPaid,
                   dueDate: d.dueDate,
+                  issueDate: d.issueDate,
                   now: DateTime.now(),
                   config: _dunningConfig!,
                 );

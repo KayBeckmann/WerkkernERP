@@ -98,6 +98,11 @@ class Companies extends Table {
   IntColumn get dunningFeeLevel3Cents => integer().withDefault(const Constant(0))();
   RealColumn get dunningInterestRatePercent => real().withDefault(const Constant(0))();
 
+  /// Schonfrist für „sofort“ fällige Rechnungen (Kay, 02.12.2026): erst
+  /// so viele Tage nach dem Rechnungsdatum überfällig — siehe
+  /// `DunningConfig.immediateGraceDays`.
+  IntColumn get dunningImmediateGraceDays => integer().withDefault(const Constant(14))();
+
   /// Einleitungs-/Schlusstext für ein erzeugtes Mahnschreiben — gleiches
   /// Muster wie die Dokumentart-Texte oben, aber nicht an einen
   /// [DocumentKind] gebunden (ein Mahnschreiben ist kein eigenständiges
