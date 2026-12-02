@@ -34,6 +34,9 @@ void main() {
   testWidgets(
     'Summe pro Gruppe wird korrekt berechnet und nach Bearbeiten einer Position aktualisiert',
     (tester) async {
+      // Höher seit den Datumsfeldern im Kopf (02.12.2026).
+      tester.view.physicalSize = const Size(2400, 3600);
+      addTearDown(tester.view.resetPhysicalSize);
       await tester.pumpWidget(WerkkernErpApp(database: _inMemoryDb()));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Firma anlegen'));

@@ -574,6 +574,7 @@ class BusinessRoutes {
       number: document.number,
       issueDate: document.issueDate,
       serviceDate: document.serviceDate,
+      serviceDateEnd: document.serviceDateEnd,
       dueDate: document.dueDate,
       paymentTerms: document.paymentTerms,
       notes: document.notes,
@@ -677,6 +678,32 @@ class BusinessRoutes {
     if (value is! String) return null;
     final parsed = DateTime.tryParse(value);
     return parsed == null ? null : DateTime.utc(parsed.year, parsed.month, parsed.day);
+  }
+
+  /// Leistungsdatum/-zeitraum (Kay, 02.12.2026) aus `serviceDate` und
+  /// `serviceDateEnd`; fehlende Schlüssel behalten [start]/[end]. Ist nur
+  /// ein Datum bekannt, ist es das Leistungsdatum (sonst [fallback]).
+  ({DateTime? start, DateTime? end, String? error}) _servicePeriod(
+    Map<String, Object?> body, {
+    required DateTime? start,
+    required DateTime? end,
+    required DateTime fallback,
+  }) {
+    DateTime? from = start, to = end;
+    if (body['serviceDate'] != null) {
+      from = _parseDate(body['serviceDate']);
+      if (from == null) return (start: null, end: null, error: 'serviceDate im Format JJJJ-MM-TT.');
+    }
+    if (body.containsKey('serviceDateEnd')) {
+      to = body['serviceDateEnd'] == null ? null : _parseDate(body['serviceDateEnd']);
+      if (body['serviceDateEnd'] != null && to == null) {
+        return (start: null, end: null, error: 'serviceDateEnd im Format JJJJ-MM-TT.');
+      }
+    }
+    if (from == null && to == null) from = fallback;
+    final period = normalizeServicePeriod(from, to);
+    if (period == null) return (start: null, end: null, error: 'Das Ende des Leistungszeitraums liegt vor dem Beginn.');
+    return (start: period.start, end: period.end, error: null);
   }
 
   /// Validiert die Positionen inkl. Firmenbindung referenzierter
@@ -856,8 +883,10 @@ class BusinessRoutes {
     final now = DateTime.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
     final issueDate = body['issueDate'] == null ? today : _parseDate(body['issueDate']);
-    final serviceDate = body['serviceDate'] == null ? issueDate : _parseDate(body['serviceDate']);
-    if (issueDate == null || serviceDate == null) return jsonError('issueDate/serviceDate im Format JJJJ-MM-TT.');
+    if (issueDate == null) return jsonError('issueDate im Format JJJJ-MM-TT.');
+    final period = _servicePeriod(body, start: null, end: null, fallback: issueDate);
+    if (period.error != null) return jsonError(period.error!);
+    final serviceDate = period.start!;
 
     final id = _uuid.v4();
     final parsed = await _parseItems(body['items'], companyId, id);
@@ -892,6 +921,7 @@ class BusinessRoutes {
       quoteValidityDays: quoteValidityDays,
       issueDate: issueDate,
       serviceDate: serviceDate,
+      serviceDateEnd: period.end,
       paymentTerms: _trimmed(body['paymentTerms']),
       notes: _trimmed(body['notes']),
       createdByUserId: check.auth!.session.userId,
@@ -1007,8 +1037,9 @@ class BusinessRoutes {
       contactId = () => null;
     }
     final issueDate = body['issueDate'] == null ? existing.issueDate : _parseDate(body['issueDate']);
-    final serviceDate = body['serviceDate'] == null ? existing.serviceDate : _parseDate(body['serviceDate']);
-    if (issueDate == null || serviceDate == null) return jsonError('issueDate/serviceDate im Format JJJJ-MM-TT.');
+    if (issueDate == null) return jsonError('issueDate im Format JJJJ-MM-TT.');
+    final period = _servicePeriod(body, start: existing.serviceDate, end: existing.serviceDateEnd, fallback: issueDate);
+    if (period.error != null) return jsonError(period.error!);
     final parsed = await _parseItems(body['items'], companyId, id);
     if (parsed.error != null) return jsonError(parsed.error!);
     final isAdvancePayment = body['isAdvancePayment'] as bool?;
@@ -1067,7 +1098,8 @@ class BusinessRoutes {
         expectedVersion: version,
         customerId: customerId,
         issueDate: issueDate,
-        serviceDate: serviceDate,
+        serviceDate: period.start!,
+        serviceDateEnd: period.end,
         paymentTerms: body.containsKey('paymentTerms') ? _trimmed(body['paymentTerms']) : existing.paymentTerms,
         notes: body.containsKey('notes') ? _trimmed(body['notes']) : existing.notes,
         items: parsed.items!,
@@ -1332,6 +1364,7 @@ class BusinessRoutes {
       status: 'draft',
       issueDate: DateTime.utc(now.year, now.month, now.day),
       serviceDate: source.serviceDate,
+      serviceDateEnd: source.serviceDateEnd,
       paymentTerms: source.paymentTerms,
       notes: source.notes,
       createdByUserId: session.session.userId,
@@ -1883,6 +1916,7 @@ class BusinessRoutes {
       status: 'draft',
       issueDate: date,
       serviceDate: source.serviceDate,
+      serviceDateEnd: source.serviceDateEnd,
       paymentTerms: source.paymentTerms,
       notes: source.notes,
       projectId: source.projectId,
@@ -1947,6 +1981,7 @@ class BusinessRoutes {
       status: 'draft',
       issueDate: DateTime.utc(now.year, now.month, now.day),
       serviceDate: source.serviceDate,
+      serviceDateEnd: source.serviceDateEnd,
       createdByUserId: ctx.session.userId,
       createdAt: now,
       updatedAt: now,
@@ -2021,6 +2056,7 @@ class BusinessRoutes {
       status: 'draft',
       issueDate: DateTime.utc(now.year, now.month, now.day),
       serviceDate: source.serviceDate,
+      serviceDateEnd: source.serviceDateEnd,
       createdByUserId: ctx.session.userId,
       createdAt: now,
       updatedAt: now,

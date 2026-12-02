@@ -185,6 +185,8 @@ class InvoiceRepository {
     required String customerId,
     required DateTime issueDate,
     required DateTime serviceDate,
+    // Ende des Leistungszeitraums; `null` = Leistungsdatum.
+    DateTime? serviceDateEnd,
     DocumentKind kind = DocumentKind.invoice,
     String? paymentTerms,
     String? notes,
@@ -239,6 +241,7 @@ class InvoiceRepository {
               status: InvoiceStatus.draft,
               issueDate: issueDate,
               serviceDate: serviceDate,
+              serviceDateEnd: Value(serviceDateEnd),
               paymentTerms: Value(paymentTerms),
               notes: Value(notes),
               projectId: Value(projectId),
@@ -322,6 +325,8 @@ class InvoiceRepository {
     required String id,
     DateTime? issueDate,
     DateTime? serviceDate,
+    // `Value.absent()` = unverändert, `Value(null)` = nur Leistungsdatum.
+    Value<DateTime?> serviceDateEnd = const Value.absent(),
     String? paymentTerms,
     String? notes,
     // C1 Projekte: `Value.absent()` = unverändert lassen, `Value(null)` =
@@ -388,6 +393,7 @@ class InvoiceRepository {
         InvoicesCompanion(
           issueDate: issueDate == null ? const Value.absent() : Value(issueDate),
           serviceDate: serviceDate == null ? const Value.absent() : Value(serviceDate),
+          serviceDateEnd: serviceDateEnd,
           paymentTerms: Value(paymentTerms ?? existing.paymentTerms),
           notes: Value(notes ?? existing.notes),
           projectId: projectId,
@@ -941,6 +947,7 @@ class InvoiceRepository {
               status: InvoiceStatus.draft,
               issueDate: now,
               serviceDate: source.serviceDate,
+              serviceDateEnd: Value(source.serviceDateEnd),
               paymentTerms: Value(source.paymentTerms),
               // A2-Nachtrag: Auftrag → Rechnung übernimmt die Bedingung sichtbar.
               paymentTermId: Value(source.paymentTermId),
@@ -1087,6 +1094,7 @@ class InvoiceRepository {
               status: InvoiceStatus.draft,
               issueDate: now,
               serviceDate: source.serviceDate,
+              serviceDateEnd: Value(source.serviceDateEnd),
               projectId: Value(source.projectId),
               contactId: Value(source.contactId),
               isAdvancePayment: const Value(true),
@@ -1115,6 +1123,7 @@ class InvoiceRepository {
       customerId: source.customerId,
       issueDate: DateTime(now.year, now.month, now.day),
       serviceDate: source.serviceDate,
+      serviceDateEnd: source.serviceDateEnd,
       paymentTerms: source.paymentTerms,
       notes: source.notes,
       projectId: source.projectId,
@@ -1276,6 +1285,7 @@ class InvoiceRepository {
               status: InvoiceStatus.draft,
               issueDate: now,
               serviceDate: source.serviceDate,
+              serviceDateEnd: Value(source.serviceDateEnd),
               projectId: Value(source.projectId),
               contactId: Value(source.contactId),
               convertedFromId: Value(invoiceId),

@@ -60,6 +60,7 @@ PdfDocumentData onlineDocumentPdfData(
     invoiceNumber: document.number,
     issueDate: document.issueDate,
     serviceDate: document.serviceDate,
+    serviceDateEnd: document.serviceDateEnd,
     companySnapshotName: company?.name,
     companySnapshotAddress: company?.address,
     companySnapshotTaxNumber: company?.taxNumber,

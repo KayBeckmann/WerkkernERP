@@ -56,6 +56,7 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | Mahnschreiben: Logo, Fußzeilenspalten | **neu** | **neu** | getestet (offline); online: Code |
 | Mahnschreiben: einspaltiger Fußzeilentext | jetzt wie online (Text der Rechnung, sonst aktueller) | ja | Code |
 | **Entwurfsvorschau: Zahlungsbedingung, Skonto, Bindefrist** | **behoben** (fehlten in der Vorschau) | ja | getestet |
+| **Belegdatum änderbar, Leistungsdatum oder -zeitraum** (02.12.2026) | neu | neu | getestet (Speichern, Umwandlung, PDF beide Layouts, E-Rechnung KoSIT/Mustang) |
 | E-Rechnung (ZUGFeRD/XRechnung) | ja | ja | Code; das Logo ändert nur die Ansicht, nicht die XML |
 | Teilen/Download, Mailanhang | ja | ja | Code |
 

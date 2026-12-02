@@ -126,6 +126,7 @@ void main() {
         customerId: q.customerId,
         issueDate: q.issueDate,
         serviceDate: q.serviceDate,
+        serviceDateEnd: q.serviceDateEnd,
         paymentTerms: q.paymentTerms,
         notes: q.notes,
         items: await server.business.itemsFor(companyId, q.id),

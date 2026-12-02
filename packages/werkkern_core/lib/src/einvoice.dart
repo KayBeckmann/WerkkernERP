@@ -16,6 +16,7 @@ import 'einvoice_party.dart';
 import 'invoice_totals.dart';
 import 'money.dart';
 import 'payment_terms.dart';
+import 'service_period.dart';
 
 /// Zielprofil der Datei.
 enum EInvoiceProfile {
@@ -86,6 +87,7 @@ class EInvoiceData {
     required this.number,
     required this.issueDate,
     required this.serviceDate,
+    this.serviceDateEnd,
     this.dueDate,
     this.paymentTerms,
     this.notes,
@@ -110,6 +112,9 @@ class EInvoiceData {
   final String? number;
   final DateTime issueDate;
   final DateTime serviceDate;
+
+  /// Ende des Leistungszeitraums; `null` = einzelnes Leistungsdatum.
+  final DateTime? serviceDateEnd;
   final DateTime? dueDate;
   final String? paymentTerms;
   final String? notes;
@@ -347,6 +352,17 @@ String buildEInvoiceXml(EInvoiceData d, {bool allowProblems = false}) {
     b.leaf('ram:CategoryCode', category);
     b.leaf('ram:RateApplicablePercent', _percent(rate));
     b.close('ram:ApplicableTradeTax');
+  }
+  // Leistungszeitraum (BG-14: BT-73/BT-74), nur bei echtem Zeitraum.
+  if (isServicePeriod(d.serviceDate, d.serviceDateEnd)) {
+    b.open('ram:BillingSpecifiedPeriod');
+    b.open('ram:StartDateTime');
+    b.leaf('udt:DateTimeString', _date(d.serviceDate), {'format': '102'});
+    b.close('ram:StartDateTime');
+    b.open('ram:EndDateTime');
+    b.leaf('udt:DateTimeString', _date(d.serviceDateEnd!), {'format': '102'});
+    b.close('ram:EndDateTime');
+    b.close('ram:BillingSpecifiedPeriod');
   }
   final prepaid = d.priorPayments.fold<int>(0, (sum, p) => sum + p.grossCents);
   final grand = totals.totalGross.cents;

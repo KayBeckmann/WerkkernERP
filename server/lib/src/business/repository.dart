@@ -67,6 +67,7 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
     required String customerId,
     required DateTime issueDate,
     required DateTime serviceDate,
+    required DateTime? serviceDateEnd,
     required String? paymentTerms,
     required String? notes,
     required List<DocumentItem> items,

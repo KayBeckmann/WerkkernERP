@@ -187,6 +187,7 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'number_year': d.numberYear,
         'issue_date': date(d.issueDate),
         'service_date': date(d.serviceDate),
+        'service_date_end': date(d.serviceDateEnd),
         'payment_terms': d.paymentTerms,
         'notes': d.notes,
         'customer_snapshot_name': d.customerSnapshotName,

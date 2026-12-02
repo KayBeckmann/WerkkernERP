@@ -292,6 +292,7 @@ class Document {
     this.numberYear,
     required this.issueDate,
     required this.serviceDate,
+    this.serviceDateEnd,
     this.paymentTerms,
     this.notes,
     this.customerSnapshotName,
@@ -353,6 +354,10 @@ class Document {
   final int? numberYear;
   final DateTime issueDate;
   final DateTime serviceDate;
+
+  /// Ende des Leistungszeitraums (Kay, 02.12.2026); `null` =
+  /// einzelnes Leistungsdatum [serviceDate].
+  final DateTime? serviceDateEnd;
   final String? paymentTerms;
   final String? notes;
   final String? customerSnapshotName;
@@ -436,6 +441,7 @@ class Document {
     int? numberYear,
     DateTime? issueDate,
     DateTime? serviceDate,
+    DateTime? Function()? serviceDateEnd,
     String? Function()? paymentTerms,
     String? Function()? notes,
     String? customerSnapshotName,
@@ -469,6 +475,7 @@ class Document {
         numberYear: numberYear ?? this.numberYear,
         issueDate: issueDate ?? this.issueDate,
         serviceDate: serviceDate ?? this.serviceDate,
+        serviceDateEnd: serviceDateEnd != null ? serviceDateEnd() : this.serviceDateEnd,
         paymentTerms: paymentTerms != null ? paymentTerms() : this.paymentTerms,
         notes: notes != null ? notes() : this.notes,
         customerSnapshotName: customerSnapshot != null ? customerSnapshot.name : customerSnapshotName ?? this.customerSnapshotName,
@@ -523,6 +530,7 @@ class Document {
         'numberYear': numberYear,
         'issueDate': _date(issueDate),
         'serviceDate': _date(serviceDate),
+        'serviceDateEnd': serviceDateEnd == null ? null : _date(serviceDateEnd!),
         'paymentTerms': paymentTerms,
         'notes': notes,
         'customerSnapshot': customerSnapshotName == null

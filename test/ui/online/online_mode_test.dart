@@ -32,7 +32,9 @@ void main() {
 
   testWidgets('Anmeldung → Firmenwahl → Kunde anlegen → Dokument mit Position → speichern → finalisieren',
       (tester) async {
-    tester.view.physicalSize = const Size(1000, 2000);
+    // Höher seit den Datumsfeldern im Kopf (02.12.2026), damit die
+    // Positionen ohne Scrollen gebaut werden.
+    tester.view.physicalSize = const Size(1000, 2800);
     addTearDown(tester.view.resetPhysicalSize);
     final server = OnlineTestServer();
     await tester.runAsync(() => server.seedCompany(email: 'kay@example.com', companyName: 'Elektro Kay', permissions: _allPermissions));

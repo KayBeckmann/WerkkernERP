@@ -10483,6 +10483,18 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _serviceDateEndMeta = const VerificationMeta(
+    'serviceDateEnd',
+  );
+  @override
+  late final GeneratedColumn<DateTime> serviceDateEnd =
+      GeneratedColumn<DateTime>(
+        'service_date_end',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _paymentTermsMeta = const VerificationMeta(
     'paymentTerms',
   );
@@ -10961,6 +10973,7 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     numberYear,
     issueDate,
     serviceDate,
+    serviceDateEnd,
     paymentTerms,
     notes,
     customerSnapshotName,
@@ -11068,6 +11081,15 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
       );
     } else if (isInserting) {
       context.missing(_serviceDateMeta);
+    }
+    if (data.containsKey('service_date_end')) {
+      context.handle(
+        _serviceDateEndMeta,
+        serviceDateEnd.isAcceptableOrUnknown(
+          data['service_date_end']!,
+          _serviceDateEndMeta,
+        ),
+      );
     }
     if (data.containsKey('payment_terms')) {
       context.handle(
@@ -11449,6 +11471,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}service_date'],
       )!,
+      serviceDateEnd: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}service_date_end'],
+      ),
       paymentTerms: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}payment_terms'],
@@ -11650,6 +11676,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
 
   /// Leistungsdatum/-zeitraum-Beginn (F1-Pflichtangabe).
   final DateTime serviceDate;
+
+  /// Ende des Leistungszeitraums (Kay, 02.12.2026); `null` = einzelnes
+  /// Leistungsdatum [serviceDate].
+  final DateTime? serviceDateEnd;
   final String? paymentTerms;
   final String? notes;
 
@@ -11801,6 +11831,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     this.numberYear,
     required this.issueDate,
     required this.serviceDate,
+    this.serviceDateEnd,
     this.paymentTerms,
     this.notes,
     this.customerSnapshotName,
@@ -11864,6 +11895,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     }
     map['issue_date'] = Variable<DateTime>(issueDate);
     map['service_date'] = Variable<DateTime>(serviceDate);
+    if (!nullToAbsent || serviceDateEnd != null) {
+      map['service_date_end'] = Variable<DateTime>(serviceDateEnd);
+    }
     if (!nullToAbsent || paymentTerms != null) {
       map['payment_terms'] = Variable<String>(paymentTerms);
     }
@@ -12000,6 +12034,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           : Value(numberYear),
       issueDate: Value(issueDate),
       serviceDate: Value(serviceDate),
+      serviceDateEnd: serviceDateEnd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serviceDateEnd),
       paymentTerms: paymentTerms == null && nullToAbsent
           ? const Value.absent()
           : Value(paymentTerms),
@@ -12126,6 +12163,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       numberYear: serializer.fromJson<int?>(json['numberYear']),
       issueDate: serializer.fromJson<DateTime>(json['issueDate']),
       serviceDate: serializer.fromJson<DateTime>(json['serviceDate']),
+      serviceDateEnd: serializer.fromJson<DateTime?>(json['serviceDateEnd']),
       paymentTerms: serializer.fromJson<String?>(json['paymentTerms']),
       notes: serializer.fromJson<String?>(json['notes']),
       customerSnapshotName: serializer.fromJson<String?>(
@@ -12215,6 +12253,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       'numberYear': serializer.toJson<int?>(numberYear),
       'issueDate': serializer.toJson<DateTime>(issueDate),
       'serviceDate': serializer.toJson<DateTime>(serviceDate),
+      'serviceDateEnd': serializer.toJson<DateTime?>(serviceDateEnd),
       'paymentTerms': serializer.toJson<String?>(paymentTerms),
       'notes': serializer.toJson<String?>(notes),
       'customerSnapshotName': serializer.toJson<String?>(customerSnapshotName),
@@ -12284,6 +12323,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     Value<int?> numberYear = const Value.absent(),
     DateTime? issueDate,
     DateTime? serviceDate,
+    Value<DateTime?> serviceDateEnd = const Value.absent(),
     Value<String?> paymentTerms = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     Value<String?> customerSnapshotName = const Value.absent(),
@@ -12336,6 +12376,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     numberYear: numberYear.present ? numberYear.value : this.numberYear,
     issueDate: issueDate ?? this.issueDate,
     serviceDate: serviceDate ?? this.serviceDate,
+    serviceDateEnd: serviceDateEnd.present
+        ? serviceDateEnd.value
+        : this.serviceDateEnd,
     paymentTerms: paymentTerms.present ? paymentTerms.value : this.paymentTerms,
     notes: notes.present ? notes.value : this.notes,
     customerSnapshotName: customerSnapshotName.present
@@ -12444,6 +12487,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       serviceDate: data.serviceDate.present
           ? data.serviceDate.value
           : this.serviceDate,
+      serviceDateEnd: data.serviceDateEnd.present
+          ? data.serviceDateEnd.value
+          : this.serviceDateEnd,
       paymentTerms: data.paymentTerms.present
           ? data.paymentTerms.value
           : this.paymentTerms,
@@ -12565,6 +12611,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('numberYear: $numberYear, ')
           ..write('issueDate: $issueDate, ')
           ..write('serviceDate: $serviceDate, ')
+          ..write('serviceDateEnd: $serviceDateEnd, ')
           ..write('paymentTerms: $paymentTerms, ')
           ..write('notes: $notes, ')
           ..write('customerSnapshotName: $customerSnapshotName, ')
@@ -12620,6 +12667,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     numberYear,
     issueDate,
     serviceDate,
+    serviceDateEnd,
     paymentTerms,
     notes,
     customerSnapshotName,
@@ -12674,6 +12722,7 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.numberYear == this.numberYear &&
           other.issueDate == this.issueDate &&
           other.serviceDate == this.serviceDate &&
+          other.serviceDateEnd == this.serviceDateEnd &&
           other.paymentTerms == this.paymentTerms &&
           other.notes == this.notes &&
           other.customerSnapshotName == this.customerSnapshotName &&
@@ -12726,6 +12775,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<int?> numberYear;
   final Value<DateTime> issueDate;
   final Value<DateTime> serviceDate;
+  final Value<DateTime?> serviceDateEnd;
   final Value<String?> paymentTerms;
   final Value<String?> notes;
   final Value<String?> customerSnapshotName;
@@ -12777,6 +12827,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.numberYear = const Value.absent(),
     this.issueDate = const Value.absent(),
     this.serviceDate = const Value.absent(),
+    this.serviceDateEnd = const Value.absent(),
     this.paymentTerms = const Value.absent(),
     this.notes = const Value.absent(),
     this.customerSnapshotName = const Value.absent(),
@@ -12829,6 +12880,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.numberYear = const Value.absent(),
     required DateTime issueDate,
     required DateTime serviceDate,
+    this.serviceDateEnd = const Value.absent(),
     this.paymentTerms = const Value.absent(),
     this.notes = const Value.absent(),
     this.customerSnapshotName = const Value.absent(),
@@ -12888,6 +12940,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<int>? numberYear,
     Expression<DateTime>? issueDate,
     Expression<DateTime>? serviceDate,
+    Expression<DateTime>? serviceDateEnd,
     Expression<String>? paymentTerms,
     Expression<String>? notes,
     Expression<String>? customerSnapshotName,
@@ -12940,6 +12993,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (numberYear != null) 'number_year': numberYear,
       if (issueDate != null) 'issue_date': issueDate,
       if (serviceDate != null) 'service_date': serviceDate,
+      if (serviceDateEnd != null) 'service_date_end': serviceDateEnd,
       if (paymentTerms != null) 'payment_terms': paymentTerms,
       if (notes != null) 'notes': notes,
       if (customerSnapshotName != null)
@@ -13007,6 +13061,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Value<int?>? numberYear,
     Value<DateTime>? issueDate,
     Value<DateTime>? serviceDate,
+    Value<DateTime?>? serviceDateEnd,
     Value<String?>? paymentTerms,
     Value<String?>? notes,
     Value<String?>? customerSnapshotName,
@@ -13059,6 +13114,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       numberYear: numberYear ?? this.numberYear,
       issueDate: issueDate ?? this.issueDate,
       serviceDate: serviceDate ?? this.serviceDate,
+      serviceDateEnd: serviceDateEnd ?? this.serviceDateEnd,
       paymentTerms: paymentTerms ?? this.paymentTerms,
       notes: notes ?? this.notes,
       customerSnapshotName: customerSnapshotName ?? this.customerSnapshotName,
@@ -13143,6 +13199,9 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     }
     if (serviceDate.present) {
       map['service_date'] = Variable<DateTime>(serviceDate.value);
+    }
+    if (serviceDateEnd.present) {
+      map['service_date_end'] = Variable<DateTime>(serviceDateEnd.value);
     }
     if (paymentTerms.present) {
       map['payment_terms'] = Variable<String>(paymentTerms.value);
@@ -13308,6 +13367,7 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('numberYear: $numberYear, ')
           ..write('issueDate: $issueDate, ')
           ..write('serviceDate: $serviceDate, ')
+          ..write('serviceDateEnd: $serviceDateEnd, ')
           ..write('paymentTerms: $paymentTerms, ')
           ..write('notes: $notes, ')
           ..write('customerSnapshotName: $customerSnapshotName, ')
@@ -35802,6 +35862,7 @@ typedef $$InvoicesTableCreateCompanionBuilder =
       Value<int?> numberYear,
       required DateTime issueDate,
       required DateTime serviceDate,
+      Value<DateTime?> serviceDateEnd,
       Value<String?> paymentTerms,
       Value<String?> notes,
       Value<String?> customerSnapshotName,
@@ -35855,6 +35916,7 @@ typedef $$InvoicesTableUpdateCompanionBuilder =
       Value<int?> numberYear,
       Value<DateTime> issueDate,
       Value<DateTime> serviceDate,
+      Value<DateTime?> serviceDateEnd,
       Value<String?> paymentTerms,
       Value<String?> notes,
       Value<String?> customerSnapshotName,
@@ -36124,6 +36186,11 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<DateTime> get serviceDate => $composableBuilder(
     column: $table.serviceDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get serviceDateEnd => $composableBuilder(
+    column: $table.serviceDateEnd,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -36598,6 +36665,11 @@ class $$InvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get serviceDateEnd => $composableBuilder(
+    column: $table.serviceDateEnd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get paymentTerms => $composableBuilder(
     column: $table.paymentTerms,
     builder: (column) => ColumnOrderings(column),
@@ -36932,6 +37004,11 @@ class $$InvoicesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get serviceDate => $composableBuilder(
     column: $table.serviceDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get serviceDateEnd => $composableBuilder(
+    column: $table.serviceDateEnd,
     builder: (column) => column,
   );
 
@@ -37400,6 +37477,7 @@ class $$InvoicesTableTableManager
                 Value<int?> numberYear = const Value.absent(),
                 Value<DateTime> issueDate = const Value.absent(),
                 Value<DateTime> serviceDate = const Value.absent(),
+                Value<DateTime?> serviceDateEnd = const Value.absent(),
                 Value<String?> paymentTerms = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> customerSnapshotName = const Value.absent(),
@@ -37451,6 +37529,7 @@ class $$InvoicesTableTableManager
                 numberYear: numberYear,
                 issueDate: issueDate,
                 serviceDate: serviceDate,
+                serviceDateEnd: serviceDateEnd,
                 paymentTerms: paymentTerms,
                 notes: notes,
                 customerSnapshotName: customerSnapshotName,
@@ -37504,6 +37583,7 @@ class $$InvoicesTableTableManager
                 Value<int?> numberYear = const Value.absent(),
                 required DateTime issueDate,
                 required DateTime serviceDate,
+                Value<DateTime?> serviceDateEnd = const Value.absent(),
                 Value<String?> paymentTerms = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String?> customerSnapshotName = const Value.absent(),
@@ -37555,6 +37635,7 @@ class $$InvoicesTableTableManager
                 numberYear: numberYear,
                 issueDate: issueDate,
                 serviceDate: serviceDate,
+                serviceDateEnd: serviceDateEnd,
                 paymentTerms: paymentTerms,
                 notes: notes,
                 customerSnapshotName: customerSnapshotName,

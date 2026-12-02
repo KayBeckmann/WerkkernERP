@@ -53,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 48;
+  int get schemaVersion => 49;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -518,6 +518,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 48 && !(await _columnNames('companies')).contains('dunning_immediate_grace_days')) {
             await migrator.addColumn(companies, companies.dunningImmediateGraceDays);
+          }
+          if (from < 49 && !(await _columnNames('invoices')).contains('service_date_end')) {
+            await migrator.addColumn(invoices, invoices.serviceDateEnd);
           }
         },
       );

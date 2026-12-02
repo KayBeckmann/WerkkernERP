@@ -230,6 +230,7 @@ class MigrationPackageBuilder {
             'numberYear': d.numberYear,
             'issueDate': _date(d.issueDate),
             'serviceDate': _date(d.serviceDate),
+            'serviceDateEnd': _date(d.serviceDateEnd),
             'dueDate': _date(d.dueDate),
             'paymentTerms': d.paymentTerms,
             'notes': d.notes,

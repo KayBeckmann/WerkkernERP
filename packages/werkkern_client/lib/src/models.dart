@@ -299,6 +299,7 @@ class OnlineDocument {
     this.number,
     required this.issueDate,
     required this.serviceDate,
+    this.serviceDateEnd,
     this.paymentTerms,
     this.notes,
     this.customerSnapshotName,
@@ -359,6 +360,7 @@ class OnlineDocument {
       number: j['number'] as String?,
       issueDate: DateTime.parse(j['issueDate'] as String),
       serviceDate: DateTime.parse(j['serviceDate'] as String),
+      serviceDateEnd: j['serviceDateEnd'] == null ? null : DateTime.parse(j['serviceDateEnd'] as String),
       paymentTerms: j['paymentTerms'] as String?,
       notes: j['notes'] as String?,
       customerSnapshotName: customerSnapshot?['name'] as String?,
@@ -447,6 +449,9 @@ class OnlineDocument {
   final String? number;
   final DateTime issueDate;
   final DateTime serviceDate;
+
+  /// Ende des Leistungszeitraums; `null` = Leistungsdatum.
+  final DateTime? serviceDateEnd;
   final String? paymentTerms;
   final String? notes;
   final String? customerSnapshotName;
