@@ -24,8 +24,11 @@ class DunningConfig {
     required this.feeLevel2,
     required this.feeLevel3,
     required this.interestRatePercent,
+    this.immediateGraceDays = defaultImmediateGraceDays,
   });
 
+  /// Vorgabe für [immediateGraceDays] (Kay, 02.12.2026).
+  static const defaultImmediateGraceDays = 14;
 
   /// Tage seit Fälligkeit, ab denen die 2./3. Stufe statt der einfachen
   /// Überfälligkeit gilt.
@@ -41,6 +44,12 @@ class DunningConfig {
   /// Zinsberechnung komplett aus.
   final double interestRatePercent;
 
+  /// Schonfrist für „sofort“ fällige Rechnungen (Fälligkeit am
+  /// Rechnungsdatum), Kay-Wunsch 02.12.2026: Sie gelten erst so viele
+  /// Tage nach dem Rechnungsdatum als überfällig, damit nicht schon am
+  /// Folgetag gemahnt wird. Auf dem Beleg steht weiter „Zahlbar sofort“.
+  final int immediateGraceDays;
+
   Money feeFor(DunningLevel level) => switch (level) {
         DunningLevel.none => Money.zero(),
         DunningLevel.overdue => feeLevel1,
@@ -49,20 +58,52 @@ class DunningConfig {
       };
 }
 
+/// Stichtag fürs Mahnwesen: die Fälligkeit, bei „sofort“ fälligen
+/// Rechnungen (Fälligkeit am Tag von [issueDate]) aber Rechnungsdatum +
+/// [DunningConfig.immediateGraceDays]. Eine bewusst davor gesetzte
+/// Fälligkeit bleibt, wie sie ist. `null` ohne Fälligkeit.
+DateTime? dunningReferenceDate({
+  required DateTime? dueDate,
+  DateTime? issueDate,
+  required DunningConfig config,
+}) {
+  if (dueDate == null || issueDate == null) return dueDate;
+  DateTime day(DateTime d) => dueDate.isUtc ? DateTime.utc(d.year, d.month, d.day) : DateTime(d.year, d.month, d.day);
+  final issueDay = day(issueDate);
+  if (day(dueDate) != issueDay) return dueDate;
+  return dueDate.isUtc
+      ? DateTime.utc(issueDay.year, issueDay.month, issueDay.day + config.immediateGraceDays)
+      : DateTime(issueDay.year, issueDay.month, issueDay.day + config.immediateGraceDays);
+}
+
+/// Tage seit dem Stichtag ([dunningReferenceDate]), `0` ohne Fälligkeit.
+int dunningOverdueDays({
+  required DateTime? dueDate,
+  DateTime? issueDate,
+  required DateTime now,
+  required DunningConfig config,
+}) {
+  final reference = dunningReferenceDate(dueDate: dueDate, issueDate: issueDate, config: config);
+  return reference == null ? 0 : now.difference(reference).inDays;
+}
+
 /// Berechnet die Mahnstufe einer Rechnung aus Fälligkeit, Zahlungsstatus
 /// und den Firmen-Einstellungen [config]. `DunningLevel.none`, wenn sie
-/// nicht finalisiert oder bezahlt ist, keine Fälligkeit hat oder die
-/// Fälligkeit noch nicht erreicht ist.
+/// nicht finalisiert oder bezahlt ist, keine Fälligkeit hat oder der
+/// Stichtag ([dunningReferenceDate], mit [issueDate] inklusive Schonfrist
+/// für „sofort“) noch nicht erreicht ist.
 DunningLevel dunningLevelForDue({
   required bool isFinalized,
   required bool isPaid,
   required DateTime? dueDate,
+  DateTime? issueDate,
   required DateTime now,
   required DunningConfig config,
 }) {
-  if (!isFinalized || isPaid || dueDate == null) return DunningLevel.none;
-  if (!now.isAfter(dueDate)) return DunningLevel.none;
-  final overdueDays = now.difference(dueDate).inDays;
+  final reference = dunningReferenceDate(dueDate: dueDate, issueDate: issueDate, config: config);
+  if (!isFinalized || isPaid || reference == null) return DunningLevel.none;
+  if (!now.isAfter(reference)) return DunningLevel.none;
+  final overdueDays = now.difference(reference).inDays;
   if (overdueDays >= config.reminder3AfterDays) return DunningLevel.reminder3;
   if (overdueDays >= config.reminder2AfterDays) return DunningLevel.reminder2;
   return DunningLevel.overdue;

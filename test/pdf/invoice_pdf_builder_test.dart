@@ -83,6 +83,7 @@ void main() {
         dunningFeeLevel2Cents: 0,
         dunningFeeLevel3Cents: 0,
         dunningInterestRatePercent: 0,
+        dunningImmediateGraceDays: 14,
         smtpEnabled: false,
         smtpPort: 587,
         smtpUseTls: true,

@@ -31,7 +31,7 @@ Gerätetests auf echtem Android stehen für alle Zeilen noch aus.
 | Module | ja | ja | gleich; „KI-Agenten (MCP/API)“ nur online (Serverfunktion) | Code |
 | Zahlungsbedingungen, Skonto | ja | ja | gleich | Code |
 | Umsatzsteuer § 19 | ja | ja | gleich | Code |
-| Mahnwesen (Fristen, Gebühren, Zins, Texte) | ja | ja | gleich | Code |
+| Mahnwesen (Fristen, Gebühren, Zins, Texte, Schonfrist für „sofort“) | ja | ja | gleich | getestet (Schonfrist), sonst Code |
 | Versand (SMTP), Mailvorlagen | ja | ja | Transport unterschiedlich, siehe Abschnitt 4 | Code |
 | Rollen & Stundensätze | ja | ja | gleich | Code |
 | Daten & Sicherung | Backup/Restore der SQLite-Datei | Datenexport; Sicherung durch den Betreiber | bewusst verschieden (Infrastruktur) | Code |

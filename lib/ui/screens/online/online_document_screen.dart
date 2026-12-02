@@ -182,6 +182,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
         feeLevel2: Money.fromCents(s['feeLevel2Cents'] as int? ?? 0),
         feeLevel3: Money.fromCents(s['feeLevel3Cents'] as int? ?? 0),
         interestRatePercent: (s['interestRatePercent'] as num? ?? 0).toDouble(),
+        immediateGraceDays: s['immediateGraceDays'] as int? ?? DunningConfig.defaultImmediateGraceDays,
       );
 
   @override
@@ -1486,6 +1487,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
             isFinalized: true,
             isPaid: document.isPaid,
             dueDate: document.dueDate,
+            issueDate: document.issueDate,
             now: DateTime.now(),
             config: _dunningConfig!,
           )

@@ -107,18 +107,11 @@ class DashboardRoutes {
         return {'title': 'Meine Entwürfe', 'count': drafts.length};
       case 'overdue':
         final s = await dunning.settings(companyId);
-        final config = DunningConfig(
-          reminder2AfterDays: s['reminder2AfterDays'] as int,
-          reminder3AfterDays: s['reminder3AfterDays'] as int,
-          feeLevel1: Money.zero(),
-          feeLevel2: Money.zero(),
-          feeLevel3: Money.zero(),
-          interestRatePercent: 0,
-        );
+        final config = DunningRoutes.configFrom(s);
         var count = 0;
         for (final d in await business.listDocuments(companyId, kind: 'invoice', status: 'finalized')) {
           if (await isInvoiceClosed(business, companyId, d.id)) continue;
-          final level = dunningLevelForDue(isFinalized: true, isPaid: d.paymentStatus == 'paid', dueDate: d.dueDate, now: today, config: config);
+          final level = dunningLevelForDue(isFinalized: true, isPaid: d.paymentStatus == 'paid', dueDate: d.dueDate, issueDate: d.issueDate, now: today, config: config);
           if (level != DunningLevel.none) count++;
         }
         return {'title': 'Zu mahnen', 'count': count};

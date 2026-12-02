@@ -29,6 +29,7 @@ class DunningRoutes {
     'feeLevel2Cents': 0,
     'feeLevel3Cents': 0,
     'interestRatePercent': 0,
+    'immediateGraceDays': DunningConfig.defaultImmediateGraceDays,
     'introText': null,
     'closingText': null,
   };
@@ -44,13 +45,14 @@ class DunningRoutes {
   Future<Map<String, Object?>> settings(String companyId) async =>
       {..._defaults, ...await business.getCompanySettings(companyId, 'dunning')};
 
-  DunningConfig _config(Map<String, Object?> s) => DunningConfig(
+  static DunningConfig configFrom(Map<String, Object?> s) => DunningConfig(
         reminder2AfterDays: s['reminder2AfterDays'] as int,
         reminder3AfterDays: s['reminder3AfterDays'] as int,
         feeLevel1: Money.fromCents(s['feeLevel1Cents'] as int),
         feeLevel2: Money.fromCents(s['feeLevel2Cents'] as int),
         feeLevel3: Money.fromCents(s['feeLevel3Cents'] as int),
         interestRatePercent: (s['interestRatePercent'] as num).toDouble(),
+        immediateGraceDays: s['immediateGraceDays'] as int,
       );
 
   /// Stand einer Rechnung heute: Stufe, Tage, Gebühr, Zins.
@@ -61,10 +63,10 @@ class DunningRoutes {
     DateTime now,
   ) async {
     final level = hasPaymentStatusKind(d.kind)
-        ? dunningLevelForDue(isFinalized: !d.isDraft && !await isInvoiceClosed(business, companyId, d.id), isPaid: d.paymentStatus == 'paid', dueDate: d.dueDate, now: now, config: config)
+        ? dunningLevelForDue(isFinalized: !d.isDraft && !await isInvoiceClosed(business, companyId, d.id), isPaid: d.paymentStatus == 'paid', dueDate: d.dueDate, issueDate: d.issueDate, now: now, config: config)
         : DunningLevel.none;
     final gross = documentGrossCents(await business.itemsFor(companyId, d.id));
-    final overdueDays = d.dueDate == null ? 0 : now.difference(d.dueDate!).inDays;
+    final overdueDays = dunningOverdueDays(dueDate: d.dueDate, issueDate: d.issueDate, now: now, config: config);
     return (
       level: level,
       overdueDays: overdueDays,
@@ -116,7 +118,7 @@ class DunningRoutes {
     final check = await auth.requirePermission(request, 'dunning.read');
     if (check.error != null) return check.error!;
     final companyId = check.auth!.session.companyId;
-    final config = _config(await settings(companyId));
+    final config = configFrom(await settings(companyId));
     final now = DateTime.now().toUtc();
     final notices = await business.listDunningNotices(companyId);
     final result = <Map<String, Object?>>[];
@@ -162,7 +164,7 @@ class DunningRoutes {
     if (document == null) return jsonError('Dokument nicht gefunden.', status: 404);
     final s = await settings(companyId);
     final now = DateTime.now().toUtc();
-    final a = await assess(companyId, document, _config(s), now);
+    final a = await assess(companyId, document, configFrom(s), now);
     if (a.level == DunningLevel.none) {
       return jsonError('Rechnung ist nicht überfällig (bezahlt, ohne Fälligkeit oder noch nicht fällig).', status: 409);
     }

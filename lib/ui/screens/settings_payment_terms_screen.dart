@@ -112,7 +112,7 @@ class _SettingsPaymentTermsScreenState extends State<SettingsPaymentTermsScreen>
             children: [
               Text(
                 'Standard für neue Aufträge und Rechnungen, sofern der Kunde keine eigene Bedingung hat. '
-                '„Sofort netto“ heißt sofort fällig ohne Abzug.',
+                '„Sofort netto“ heißt sofort fällig ohne Abzug. Als überfällig gilt so eine Rechnung erst nach der Schonfrist unter Mahnwesen.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               RadioGroup<String>(

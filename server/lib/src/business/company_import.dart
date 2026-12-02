@@ -184,6 +184,7 @@ const _settingsSections = {
     'feeLevel2Cents',
     'feeLevel3Cents',
     'interestRatePercent',
+    'immediateGraceDays',
     'introText',
     'closingText',
   },
