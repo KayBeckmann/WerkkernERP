@@ -24,9 +24,27 @@ const purchaseOrderStatusLabels = {
 /// Bestellungen an Lieferanten (C5.2) — Aufbau wie offline
 /// (`purchase_orders_screen.dart`): Liste mit Nummer, Lieferant und
 /// Status; „Mindestbestand“ und „Neue Bestellung“ unten.
-class OnlinePurchasingScreen extends StatelessWidget {
+class OnlinePurchasingScreen extends StatefulWidget {
   const OnlinePurchasingScreen({super.key, required this.session});
   final OnlineSession session;
+
+  @override
+  State<OnlinePurchasingScreen> createState() => _OnlinePurchasingScreenState();
+}
+
+class _OnlinePurchasingScreenState extends State<OnlinePurchasingScreen> {
+  OnlineSession get session => widget.session;
+
+  /// Vollständig gelieferte Bestellungen sind ausgeblendet und lassen sich
+  /// über den Filter einblenden (Kay, 02.12.2026) — wie offline.
+  bool _showDelivered = false;
+  int _deliveredCount = 0;
+
+  Future<List<OnlinePurchaseOrder>> _load() async {
+    final all = await session.client.purchaseOrders();
+    _deliveredCount = all.where((o) => o.status == 'fullyReceived').length;
+    return _showDelivered ? all : [for (final o in all) if (o.status != 'fullyReceived') o];
+  }
 
   Future<void> _open(BuildContext context, String id) => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => OnlinePurchaseOrderScreen(session: session, purchaseOrderId: id)),
@@ -67,8 +85,23 @@ class OnlinePurchasingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final canWrite = session.can('purchaseOrders.write');
     return OnlineListView<OnlinePurchaseOrder>(
-      load: (_) => session.client.purchaseOrders(),
-      emptyText: 'Noch keine Bestellungen angelegt.',
+      load: (_) => _load(),
+      emptyText: _showDelivered ? 'Noch keine Bestellungen angelegt.' : 'Keine offenen Bestellungen.',
+      header: (context, items, reload) => Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: FilterChip(
+            key: const Key('online-purchase-orders-show-delivered'),
+            label: Text('Gelieferte anzeigen ($_deliveredCount)'),
+            selected: _showDelivered,
+            onSelected: (value) {
+              setState(() => _showDelivered = value);
+              reload();
+            },
+          ),
+        ),
+      ),
       itemBuilder: (context, o, reload) => Card(
         child: ListTile(
           leading: const Icon(Icons.shopping_cart_outlined),
@@ -466,7 +499,7 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
       submitLabel: 'Buchen',
       fields: [
         for (final i in openItems) ...[
-          OnlineField(i.id!, i.description, type: OnlineFieldType.decimal, helper: 'offen: ${formatQuantity(open(i))}'),
+          OnlineField(i.id!, i.description, type: OnlineFieldType.decimal, initial: open(i), helper: 'offen: ${formatQuantity(open(i))}'),
           if (withBins && i.articleId != null)
             OnlineField(
               'bin-${i.id}',
@@ -484,7 +517,10 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
       for (final i in openItems)
         if (values[i.id] != null && Decimal.parse(values[i.id] as String) > Decimal.zero) i.id!: values[i.id] as String,
     };
-    if (receipts.isEmpty) return;
+    if (receipts.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Keine Menge eingetragen — nichts gebucht.')));
+      return;
+    }
     final targetBins = <String, String>{
       for (final id in receipts.keys)
         if (values['bin-$id'] is String) id: values['bin-$id'] as String,
@@ -492,6 +528,34 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
     await runOnline(context, () async {
       await _apply(await _client.receivePurchaseOrder(order.id, receipts, targetBins: targetBins));
     }, success: 'Wareneingang gebucht.');
+  }
+
+  /// „Als geliefert abschließen“ (Kay, 02.12.2026), wie offline: alle
+  /// offenen Mengen auf einmal einbuchen (Standardplatz des Artikels).
+  Future<void> _deliverAll() async {
+    final order = _order!;
+    final receipts = <String, String>{
+      for (final i in order.items)
+        if (Decimal.parse(i.quantity) > Decimal.parse(i.receivedQuantity))
+          i.id!: (Decimal.parse(i.quantity) - Decimal.parse(i.receivedQuantity)).toString(),
+    };
+    if (receipts.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Als geliefert abschließen?'),
+        content: Text('Alle offenen Mengen (${receipts.length} Position(en)) werden als erhalten gebucht. '
+            'Die Bestellung gilt danach als vollständig geliefert.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Abschließen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await runOnline(context, () async {
+      await _apply(await _client.receivePurchaseOrder(order.id, receipts));
+    }, success: 'Bestellung als geliefert abgeschlossen.');
   }
 
   Future<Uint8List> _buildPdf(OnlinePurchaseOrder order, OnlineCompanyProfile company) =>
@@ -660,12 +724,20 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
                         label: const Text('PDF teilen'),
                       ),
                       const SizedBox(height: 8),
-                      if (order.canReceive && _canWrite)
+                      if (order.canReceive && _canWrite) ...[
+                        FilledButton.icon(
+                          key: const Key('online-purchase-order-deliver-all'),
+                          onPressed: _deliverAll,
+                          icon: const Icon(Icons.done_all),
+                          label: const Text('Als geliefert abschließen'),
+                        ),
+                        const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: _receive,
                           icon: const Icon(Icons.inventory_outlined),
-                          label: const Text('Wareneingang erfassen'),
+                          label: const Text('Wareneingang erfassen (auch Teillieferung)'),
                         ),
+                      ],
                     ],
                   ],
                 ),

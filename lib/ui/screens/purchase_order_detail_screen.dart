@@ -252,6 +252,48 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     _reload();
   }
 
+  /// „Als geliefert abschließen“ (Kay, 02.12.2026): bucht alle offenen
+  /// Mengen auf einmal ein (auf den Standardplatz), danach ist die
+  /// Bestellung vollständig erhalten. Teillieferungen über den Wareneingang.
+  Future<void> _deliverAll(PurchaseOrder order, List<PurchaseOrderItem> items) async {
+    final receipts = <String, double>{
+      for (final item in items)
+        if (item.quantity - item.receivedQuantity > 0) item.id: item.quantity - item.receivedQuantity,
+    };
+    if (receipts.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Als geliefert abschließen?'),
+        content: Text('Alle offenen Mengen (${receipts.length} Position(en)) werden als erhalten gebucht. '
+            'Die Bestellung gilt danach als vollständig geliefert.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Abschließen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final company = context.read<ActiveCompanyService>().active!;
+    final ledger = context.read<StockLedger>();
+    final bins = company.lagerbestandEnabled ? await ledger.binsWithLocation(company.id) : <BinEntry>[];
+    final targetBins = <String, String>{
+      for (final item in items)
+        if (receipts.containsKey(item.id) && item.articleId != null && bins.isNotEmpty)
+          item.id: await ledger.defaultReceiptBin(companyId: company.id, articleId: item.articleId!),
+    };
+    if (!mounted) return;
+    try {
+      await context
+          .read<PurchaseOrderRepository>()
+          .receiveGoods(companyId: company.id, id: order.id, receipts: receipts, targetBins: targetBins);
+      if (mounted) context.read<StockChangeNotifier>().notifyStockChanged();
+    } on StateError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+    _reload();
+  }
+
   String _statusLabel(PurchaseOrderStatus status) => switch (status) {
         PurchaseOrderStatus.draft => 'Entwurf',
         PurchaseOrderStatus.finalized => 'Finalisiert',
@@ -361,12 +403,20 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                   fileName: order.orderNumber ?? 'Bestellung',
                 ),
                 const SizedBox(height: 8),
-                if (canReceiveGoods)
+                if (canReceiveGoods) ...[
+                  FilledButton.icon(
+                    key: const Key('purchase-order-deliver-all'),
+                    onPressed: () => _deliverAll(order, items),
+                    icon: const Icon(Icons.done_all),
+                    label: const Text('Als geliefert abschließen'),
+                  ),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: () => _receiveGoods(order, items),
                     icon: const Icon(Icons.inventory_outlined),
-                    label: const Text('Wareneingang erfassen'),
+                    label: const Text('Wareneingang erfassen (auch Teillieferung)'),
                   ),
+                ],
               ],
             ],
           );
