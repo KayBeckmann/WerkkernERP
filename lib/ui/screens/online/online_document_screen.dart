@@ -25,6 +25,8 @@ import 'online_purchasing_screen.dart' show createPurchaseOrdersFromDocument;
 import 'online_storage_screen.dart' show askOnlineWithdrawalBins;
 import '../../widgets/quote_validity_dialog.dart';
 import '../../widgets/document_dates.dart';
+import '../../widgets/customer_sites.dart';
+import '../../widgets/document_site_section.dart';
 import '../../../data/database/tables.dart' show DocumentKind;
 import '../../../pdf/invoice_pdf_builder.dart' show documentDateLabel;
 
@@ -71,6 +73,11 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
   /// Kunde samt Kontaktpersonen (Kay 2026-11-09); `null` ohne Leserecht.
   OnlineCustomer? _customer;
   String? _contactId;
+
+  /// Standort, Bereich und Anschriftwahl (Kay, 07.12.2026) — nur im Entwurf.
+  String? _siteId;
+  late final _siteDetail = TextEditingController();
+  String? _addressChoice;
 
   /// Fälligkeit im Entwurf — wird mit „Speichern“ übertragen; finalisiert
   /// sofort über die Zahlungs-Route (wie offline).
@@ -197,6 +204,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
   void dispose() {
     _notes.dispose();
     _quoteValidity.dispose();
+    _siteDetail.dispose();
     _paymentTerms.dispose();
     _skontoPercentCtrl.dispose();
     _skontoDaysCtrl.dispose();
@@ -362,6 +370,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     _applyTerms(document.paymentTerm);
     _projectId = document.projectId;
     _contactId = document.contactId;
+    _siteId = document.siteId;
+    _siteDetail.text = document.siteDetail ?? '';
+    _addressChoice = document.addressChoice;
     _dueDate = document.dueDate;
     _issueDate = document.issueDate;
     _serviceFrom = document.serviceDate;
@@ -434,6 +445,46 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     }
   }
 
+  static SiteData _siteData(OnlineSite s) => SiteData(
+        id: s.id,
+        name: s.name,
+        reference: s.reference,
+        street: s.street,
+        postalCode: s.postalCode,
+        city: s.city,
+        countryCode: s.countryCode,
+        notes: s.notes,
+        archived: s.archived,
+      );
+
+  /// Neuen Standort beim Kunden anlegen; liefert seine ID.
+  Future<String?> _createSite() async {
+    final customer = _customer;
+    if (customer == null) return null;
+    final data = await showDialog<SiteData>(context: context, builder: (_) => const SiteFormDialog());
+    if (data == null || !mounted) return null;
+    try {
+      final site = await _client.saveSite(
+        customer.id,
+        OnlineSite(
+          name: data.name,
+          reference: data.reference,
+          street: data.street,
+          postalCode: data.postalCode,
+          city: data.city,
+          countryCode: data.countryCode,
+          notes: data.notes,
+        ),
+      );
+      final reloaded = await _client.customer(customer.id);
+      if (mounted) setState(() => _customer = reloaded);
+      return site.id;
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+      return null;
+    }
+  }
+
   Future<void> _save() async {
     if (_offlineView) return _saveOffline();
     final document = _document!;
@@ -448,6 +499,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     final projectChanged = document.isDraft && _projectsEnabled && projectId != document.projectId;
     final contactId = _contactId;
     final contactChanged = contactId != document.contactId;
+    final siteId = _siteId;
+    final siteDetail = _siteDetail.text.trim().isEmpty ? null : _siteDetail.text.trim();
+    final addressChoice = _addressChoice ?? 'auto';
     final termSelection = _termSelection;
     final datesEditable = document.isDraft;
     final period = normalizeServicePeriod(_serviceFrom ?? (_serviceTo == null ? _issueDate : null), _serviceTo);
@@ -501,6 +555,10 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
             issueDate: datesEditable ? issueDate : null,
             serviceDate: datesEditable ? period!.start : null,
             serviceDateEnd: datesEditable ? () => period!.end : null,
+            // Standort und Anschrift wie die Daten nur im Entwurf.
+            siteId: datesEditable && siteId != document.siteId ? () => siteId : null,
+            siteDetail: datesEditable ? () => siteDetail : null,
+            addressChoice: datesEditable ? addressChoice : null,
           );
           if (projectChanged) {
             saved = await _client.setDocumentProject(saved.id, version: saved.version, projectId: projectId);
@@ -1655,10 +1713,41 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
               ],
               onChanged: (value) => setState(() {
                 _projectId = value;
+                // Ein noch leerer Standort übernimmt den des Projekts.
+                final projectSite = _projects.where((p) => p.id == value).firstOrNull?.siteId;
+                if (_siteId == null && _customer?.site(projectSite)?.archived == false) _siteId = projectSite;
                 _dirty = true;
               }),
             ),
         ],
+        // Standort/Leistungsort und Anschrift (Kay, 07.12.2026).
+        if (_customer != null)
+          DocumentSiteSection(
+            sites: [for (final site in _customer!.sites) _siteData(site)],
+            siteId: _siteId,
+            detailController: _siteDetail,
+            addressChoice: _addressChoice,
+            kind: document.kind,
+            billingAddress: billingAddressFromFields(
+              recipient: _customer!.billingRecipient,
+              street: _customer!.billingStreet,
+              postalCode: _customer!.billingPostalCode,
+              city: _customer!.billingCity,
+              countryCode: _customer!.billingCountryCode,
+            )?.display,
+            mainAddress: _customer!.address,
+            snapshot: document.siteSnapshot == null ? null : SiteSnapshot.fromJson(document.siteSnapshot!),
+            locked: !editable || !document.isDraft || _offlineView,
+            onSiteChanged: (value) => setState(() {
+              _siteId = value;
+              _dirty = true;
+            }),
+            onAddressChoiceChanged: (value) => setState(() {
+              _addressChoice = value;
+              _dirty = true;
+            }),
+            onCreateSite: session.can('customers.write') ? _createSite : null,
+          ),
         if (session.modules.contains('advancePaymentInvoices') && document.kind == 'invoice') ...[
           const SizedBox(height: 4),
           if (!editable || _offlineView)
