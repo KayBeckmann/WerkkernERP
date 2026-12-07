@@ -10448,6 +10448,55 @@ class $ArticleSupplierPricesTable extends ArticleSupplierPrices
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _orderUnitMeta = const VerificationMeta(
+    'orderUnit',
+  );
+  @override
+  late final GeneratedColumn<String> orderUnit = GeneratedColumn<String>(
+    'order_unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _packQuantityMeta = const VerificationMeta(
+    'packQuantity',
+  );
+  @override
+  late final GeneratedColumn<String> packQuantity = GeneratedColumn<String>(
+    'pack_quantity',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _priceIsGrossMeta = const VerificationMeta(
+    'priceIsGross',
+  );
+  @override
+  late final GeneratedColumn<bool> priceIsGross = GeneratedColumn<bool>(
+    'price_is_gross',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("price_is_gross" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _vatRatePercentMeta = const VerificationMeta(
+    'vatRatePercent',
+  );
+  @override
+  late final GeneratedColumn<double> vatRatePercent = GeneratedColumn<double>(
+    'vat_rate_percent',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(19),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -10456,6 +10505,10 @@ class $ArticleSupplierPricesTable extends ArticleSupplierPrices
     purchasePriceCents,
     createdAt,
     supplierArticleNumber,
+    orderUnit,
+    packQuantity,
+    priceIsGross,
+    vatRatePercent,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10518,6 +10571,39 @@ class $ArticleSupplierPricesTable extends ArticleSupplierPrices
         ),
       );
     }
+    if (data.containsKey('order_unit')) {
+      context.handle(
+        _orderUnitMeta,
+        orderUnit.isAcceptableOrUnknown(data['order_unit']!, _orderUnitMeta),
+      );
+    }
+    if (data.containsKey('pack_quantity')) {
+      context.handle(
+        _packQuantityMeta,
+        packQuantity.isAcceptableOrUnknown(
+          data['pack_quantity']!,
+          _packQuantityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('price_is_gross')) {
+      context.handle(
+        _priceIsGrossMeta,
+        priceIsGross.isAcceptableOrUnknown(
+          data['price_is_gross']!,
+          _priceIsGrossMeta,
+        ),
+      );
+    }
+    if (data.containsKey('vat_rate_percent')) {
+      context.handle(
+        _vatRatePercentMeta,
+        vatRatePercent.isAcceptableOrUnknown(
+          data['vat_rate_percent']!,
+          _vatRatePercentMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -10555,6 +10641,22 @@ class $ArticleSupplierPricesTable extends ArticleSupplierPrices
         DriftSqlType.string,
         data['${effectivePrefix}supplier_article_number'],
       ),
+      orderUnit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_unit'],
+      ),
+      packQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pack_quantity'],
+      ),
+      priceIsGross: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}price_is_gross'],
+      )!,
+      vatRatePercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}vat_rate_percent'],
+      )!,
     );
   }
 
@@ -10577,6 +10679,16 @@ class ArticleSupplierPrice extends DataClass
   /// derselbe Artikel bei AZ und Sonepar verschiedene Nummern hat. Nur für
   /// Bestellungen — nie auf Kundenbelegen.
   final String? supplierArticleNumber;
+
+  /// A1/C5-Nachtrag (Kay, 07.12.2026): Bestelleinheit dieses Lieferanten
+  /// („Packung“, „Karton“) und ihr Inhalt in Verbrauchseinheiten des
+  /// Artikels (Dezimaltext; `null` = 1, Bestelleinheit = Artikeleinheit).
+  /// [purchasePriceCents] gilt je Bestelleinheit, netto oder — mit
+  /// [priceIsGross] — brutto zum [vatRatePercent].
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
   const ArticleSupplierPrice({
     required this.id,
     required this.articleId,
@@ -10584,6 +10696,10 @@ class ArticleSupplierPrice extends DataClass
     required this.purchasePriceCents,
     required this.createdAt,
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    required this.priceIsGross,
+    required this.vatRatePercent,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10596,6 +10712,14 @@ class ArticleSupplierPrice extends DataClass
     if (!nullToAbsent || supplierArticleNumber != null) {
       map['supplier_article_number'] = Variable<String>(supplierArticleNumber);
     }
+    if (!nullToAbsent || orderUnit != null) {
+      map['order_unit'] = Variable<String>(orderUnit);
+    }
+    if (!nullToAbsent || packQuantity != null) {
+      map['pack_quantity'] = Variable<String>(packQuantity);
+    }
+    map['price_is_gross'] = Variable<bool>(priceIsGross);
+    map['vat_rate_percent'] = Variable<double>(vatRatePercent);
     return map;
   }
 
@@ -10609,6 +10733,14 @@ class ArticleSupplierPrice extends DataClass
       supplierArticleNumber: supplierArticleNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(supplierArticleNumber),
+      orderUnit: orderUnit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(orderUnit),
+      packQuantity: packQuantity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(packQuantity),
+      priceIsGross: Value(priceIsGross),
+      vatRatePercent: Value(vatRatePercent),
     );
   }
 
@@ -10626,6 +10758,10 @@ class ArticleSupplierPrice extends DataClass
       supplierArticleNumber: serializer.fromJson<String?>(
         json['supplierArticleNumber'],
       ),
+      orderUnit: serializer.fromJson<String?>(json['orderUnit']),
+      packQuantity: serializer.fromJson<String?>(json['packQuantity']),
+      priceIsGross: serializer.fromJson<bool>(json['priceIsGross']),
+      vatRatePercent: serializer.fromJson<double>(json['vatRatePercent']),
     );
   }
   @override
@@ -10640,6 +10776,10 @@ class ArticleSupplierPrice extends DataClass
       'supplierArticleNumber': serializer.toJson<String?>(
         supplierArticleNumber,
       ),
+      'orderUnit': serializer.toJson<String?>(orderUnit),
+      'packQuantity': serializer.toJson<String?>(packQuantity),
+      'priceIsGross': serializer.toJson<bool>(priceIsGross),
+      'vatRatePercent': serializer.toJson<double>(vatRatePercent),
     };
   }
 
@@ -10650,6 +10790,10 @@ class ArticleSupplierPrice extends DataClass
     int? purchasePriceCents,
     DateTime? createdAt,
     Value<String?> supplierArticleNumber = const Value.absent(),
+    Value<String?> orderUnit = const Value.absent(),
+    Value<String?> packQuantity = const Value.absent(),
+    bool? priceIsGross,
+    double? vatRatePercent,
   }) => ArticleSupplierPrice(
     id: id ?? this.id,
     articleId: articleId ?? this.articleId,
@@ -10659,6 +10803,10 @@ class ArticleSupplierPrice extends DataClass
     supplierArticleNumber: supplierArticleNumber.present
         ? supplierArticleNumber.value
         : this.supplierArticleNumber,
+    orderUnit: orderUnit.present ? orderUnit.value : this.orderUnit,
+    packQuantity: packQuantity.present ? packQuantity.value : this.packQuantity,
+    priceIsGross: priceIsGross ?? this.priceIsGross,
+    vatRatePercent: vatRatePercent ?? this.vatRatePercent,
   );
   ArticleSupplierPrice copyWithCompanion(ArticleSupplierPricesCompanion data) {
     return ArticleSupplierPrice(
@@ -10674,6 +10822,16 @@ class ArticleSupplierPrice extends DataClass
       supplierArticleNumber: data.supplierArticleNumber.present
           ? data.supplierArticleNumber.value
           : this.supplierArticleNumber,
+      orderUnit: data.orderUnit.present ? data.orderUnit.value : this.orderUnit,
+      packQuantity: data.packQuantity.present
+          ? data.packQuantity.value
+          : this.packQuantity,
+      priceIsGross: data.priceIsGross.present
+          ? data.priceIsGross.value
+          : this.priceIsGross,
+      vatRatePercent: data.vatRatePercent.present
+          ? data.vatRatePercent.value
+          : this.vatRatePercent,
     );
   }
 
@@ -10685,7 +10843,11 @@ class ArticleSupplierPrice extends DataClass
           ..write('supplierId: $supplierId, ')
           ..write('purchasePriceCents: $purchasePriceCents, ')
           ..write('createdAt: $createdAt, ')
-          ..write('supplierArticleNumber: $supplierArticleNumber')
+          ..write('supplierArticleNumber: $supplierArticleNumber, ')
+          ..write('orderUnit: $orderUnit, ')
+          ..write('packQuantity: $packQuantity, ')
+          ..write('priceIsGross: $priceIsGross, ')
+          ..write('vatRatePercent: $vatRatePercent')
           ..write(')'))
         .toString();
   }
@@ -10698,6 +10860,10 @@ class ArticleSupplierPrice extends DataClass
     purchasePriceCents,
     createdAt,
     supplierArticleNumber,
+    orderUnit,
+    packQuantity,
+    priceIsGross,
+    vatRatePercent,
   );
   @override
   bool operator ==(Object other) =>
@@ -10708,7 +10874,11 @@ class ArticleSupplierPrice extends DataClass
           other.supplierId == this.supplierId &&
           other.purchasePriceCents == this.purchasePriceCents &&
           other.createdAt == this.createdAt &&
-          other.supplierArticleNumber == this.supplierArticleNumber);
+          other.supplierArticleNumber == this.supplierArticleNumber &&
+          other.orderUnit == this.orderUnit &&
+          other.packQuantity == this.packQuantity &&
+          other.priceIsGross == this.priceIsGross &&
+          other.vatRatePercent == this.vatRatePercent);
 }
 
 class ArticleSupplierPricesCompanion
@@ -10719,6 +10889,10 @@ class ArticleSupplierPricesCompanion
   final Value<int> purchasePriceCents;
   final Value<DateTime> createdAt;
   final Value<String?> supplierArticleNumber;
+  final Value<String?> orderUnit;
+  final Value<String?> packQuantity;
+  final Value<bool> priceIsGross;
+  final Value<double> vatRatePercent;
   final Value<int> rowid;
   const ArticleSupplierPricesCompanion({
     this.id = const Value.absent(),
@@ -10727,6 +10901,10 @@ class ArticleSupplierPricesCompanion
     this.purchasePriceCents = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.supplierArticleNumber = const Value.absent(),
+    this.orderUnit = const Value.absent(),
+    this.packQuantity = const Value.absent(),
+    this.priceIsGross = const Value.absent(),
+    this.vatRatePercent = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ArticleSupplierPricesCompanion.insert({
@@ -10736,6 +10914,10 @@ class ArticleSupplierPricesCompanion
     required int purchasePriceCents,
     required DateTime createdAt,
     this.supplierArticleNumber = const Value.absent(),
+    this.orderUnit = const Value.absent(),
+    this.packQuantity = const Value.absent(),
+    this.priceIsGross = const Value.absent(),
+    this.vatRatePercent = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        articleId = Value(articleId),
@@ -10749,6 +10931,10 @@ class ArticleSupplierPricesCompanion
     Expression<int>? purchasePriceCents,
     Expression<DateTime>? createdAt,
     Expression<String>? supplierArticleNumber,
+    Expression<String>? orderUnit,
+    Expression<String>? packQuantity,
+    Expression<bool>? priceIsGross,
+    Expression<double>? vatRatePercent,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10760,6 +10946,10 @@ class ArticleSupplierPricesCompanion
       if (createdAt != null) 'created_at': createdAt,
       if (supplierArticleNumber != null)
         'supplier_article_number': supplierArticleNumber,
+      if (orderUnit != null) 'order_unit': orderUnit,
+      if (packQuantity != null) 'pack_quantity': packQuantity,
+      if (priceIsGross != null) 'price_is_gross': priceIsGross,
+      if (vatRatePercent != null) 'vat_rate_percent': vatRatePercent,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10771,6 +10961,10 @@ class ArticleSupplierPricesCompanion
     Value<int>? purchasePriceCents,
     Value<DateTime>? createdAt,
     Value<String?>? supplierArticleNumber,
+    Value<String?>? orderUnit,
+    Value<String?>? packQuantity,
+    Value<bool>? priceIsGross,
+    Value<double>? vatRatePercent,
     Value<int>? rowid,
   }) {
     return ArticleSupplierPricesCompanion(
@@ -10781,6 +10975,10 @@ class ArticleSupplierPricesCompanion
       createdAt: createdAt ?? this.createdAt,
       supplierArticleNumber:
           supplierArticleNumber ?? this.supplierArticleNumber,
+      orderUnit: orderUnit ?? this.orderUnit,
+      packQuantity: packQuantity ?? this.packQuantity,
+      priceIsGross: priceIsGross ?? this.priceIsGross,
+      vatRatePercent: vatRatePercent ?? this.vatRatePercent,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10808,6 +11006,18 @@ class ArticleSupplierPricesCompanion
         supplierArticleNumber.value,
       );
     }
+    if (orderUnit.present) {
+      map['order_unit'] = Variable<String>(orderUnit.value);
+    }
+    if (packQuantity.present) {
+      map['pack_quantity'] = Variable<String>(packQuantity.value);
+    }
+    if (priceIsGross.present) {
+      map['price_is_gross'] = Variable<bool>(priceIsGross.value);
+    }
+    if (vatRatePercent.present) {
+      map['vat_rate_percent'] = Variable<double>(vatRatePercent.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10823,6 +11033,10 @@ class ArticleSupplierPricesCompanion
           ..write('purchasePriceCents: $purchasePriceCents, ')
           ..write('createdAt: $createdAt, ')
           ..write('supplierArticleNumber: $supplierArticleNumber, ')
+          ..write('orderUnit: $orderUnit, ')
+          ..write('packQuantity: $packQuantity, ')
+          ..write('priceIsGross: $priceIsGross, ')
+          ..write('vatRatePercent: $vatRatePercent, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -21969,6 +22183,55 @@ class $PurchaseOrderItemsTable extends PurchaseOrderItems
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _orderUnitMeta = const VerificationMeta(
+    'orderUnit',
+  );
+  @override
+  late final GeneratedColumn<String> orderUnit = GeneratedColumn<String>(
+    'order_unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _packQuantityMeta = const VerificationMeta(
+    'packQuantity',
+  );
+  @override
+  late final GeneratedColumn<String> packQuantity = GeneratedColumn<String>(
+    'pack_quantity',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _priceIsGrossMeta = const VerificationMeta(
+    'priceIsGross',
+  );
+  @override
+  late final GeneratedColumn<bool> priceIsGross = GeneratedColumn<bool>(
+    'price_is_gross',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("price_is_gross" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _vatRatePercentMeta = const VerificationMeta(
+    'vatRatePercent',
+  );
+  @override
+  late final GeneratedColumn<double> vatRatePercent = GeneratedColumn<double>(
+    'vat_rate_percent',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(19),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -21979,6 +22242,10 @@ class $PurchaseOrderItemsTable extends PurchaseOrderItems
     purchasePriceCents,
     receivedQuantity,
     supplierArticleNumber,
+    orderUnit,
+    packQuantity,
+    priceIsGross,
+    vatRatePercent,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -22060,6 +22327,39 @@ class $PurchaseOrderItemsTable extends PurchaseOrderItems
         ),
       );
     }
+    if (data.containsKey('order_unit')) {
+      context.handle(
+        _orderUnitMeta,
+        orderUnit.isAcceptableOrUnknown(data['order_unit']!, _orderUnitMeta),
+      );
+    }
+    if (data.containsKey('pack_quantity')) {
+      context.handle(
+        _packQuantityMeta,
+        packQuantity.isAcceptableOrUnknown(
+          data['pack_quantity']!,
+          _packQuantityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('price_is_gross')) {
+      context.handle(
+        _priceIsGrossMeta,
+        priceIsGross.isAcceptableOrUnknown(
+          data['price_is_gross']!,
+          _priceIsGrossMeta,
+        ),
+      );
+    }
+    if (data.containsKey('vat_rate_percent')) {
+      context.handle(
+        _vatRatePercentMeta,
+        vatRatePercent.isAcceptableOrUnknown(
+          data['vat_rate_percent']!,
+          _vatRatePercentMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -22101,6 +22401,22 @@ class $PurchaseOrderItemsTable extends PurchaseOrderItems
         DriftSqlType.string,
         data['${effectivePrefix}supplier_article_number'],
       ),
+      orderUnit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}order_unit'],
+      ),
+      packQuantity: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pack_quantity'],
+      ),
+      priceIsGross: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}price_is_gross'],
+      )!,
+      vatRatePercent: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}vat_rate_percent'],
+      )!,
     );
   }
 
@@ -22138,6 +22454,15 @@ class PurchaseOrderItem extends DataClass
   /// C5.2-Nachtrag: Lieferantenartikelnummer, beim Finalisieren aus der
   /// Zuordnung Artikel × Lieferant der Bestellung eingefroren.
   final String? supplierArticleNumber;
+
+  /// Packungseinheit als Schnappschuss der Lieferantenzuordnung: [quantity]
+  /// und [receivedQuantity] zählen Bestelleinheiten, [purchasePriceCents]
+  /// ist der Preis je Bestelleinheit; der Wareneingang bucht
+  /// Bestelleinheiten × Inhalt in den Bestand (A1/C5-Nachtrag).
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
   const PurchaseOrderItem({
     required this.id,
     required this.purchaseOrderId,
@@ -22147,6 +22472,10 @@ class PurchaseOrderItem extends DataClass
     this.purchasePriceCents,
     required this.receivedQuantity,
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    required this.priceIsGross,
+    required this.vatRatePercent,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -22165,6 +22494,14 @@ class PurchaseOrderItem extends DataClass
     if (!nullToAbsent || supplierArticleNumber != null) {
       map['supplier_article_number'] = Variable<String>(supplierArticleNumber);
     }
+    if (!nullToAbsent || orderUnit != null) {
+      map['order_unit'] = Variable<String>(orderUnit);
+    }
+    if (!nullToAbsent || packQuantity != null) {
+      map['pack_quantity'] = Variable<String>(packQuantity);
+    }
+    map['price_is_gross'] = Variable<bool>(priceIsGross);
+    map['vat_rate_percent'] = Variable<double>(vatRatePercent);
     return map;
   }
 
@@ -22184,6 +22521,14 @@ class PurchaseOrderItem extends DataClass
       supplierArticleNumber: supplierArticleNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(supplierArticleNumber),
+      orderUnit: orderUnit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(orderUnit),
+      packQuantity: packQuantity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(packQuantity),
+      priceIsGross: Value(priceIsGross),
+      vatRatePercent: Value(vatRatePercent),
     );
   }
 
@@ -22203,6 +22548,10 @@ class PurchaseOrderItem extends DataClass
       supplierArticleNumber: serializer.fromJson<String?>(
         json['supplierArticleNumber'],
       ),
+      orderUnit: serializer.fromJson<String?>(json['orderUnit']),
+      packQuantity: serializer.fromJson<String?>(json['packQuantity']),
+      priceIsGross: serializer.fromJson<bool>(json['priceIsGross']),
+      vatRatePercent: serializer.fromJson<double>(json['vatRatePercent']),
     );
   }
   @override
@@ -22219,6 +22568,10 @@ class PurchaseOrderItem extends DataClass
       'supplierArticleNumber': serializer.toJson<String?>(
         supplierArticleNumber,
       ),
+      'orderUnit': serializer.toJson<String?>(orderUnit),
+      'packQuantity': serializer.toJson<String?>(packQuantity),
+      'priceIsGross': serializer.toJson<bool>(priceIsGross),
+      'vatRatePercent': serializer.toJson<double>(vatRatePercent),
     };
   }
 
@@ -22231,6 +22584,10 @@ class PurchaseOrderItem extends DataClass
     Value<int?> purchasePriceCents = const Value.absent(),
     double? receivedQuantity,
     Value<String?> supplierArticleNumber = const Value.absent(),
+    Value<String?> orderUnit = const Value.absent(),
+    Value<String?> packQuantity = const Value.absent(),
+    bool? priceIsGross,
+    double? vatRatePercent,
   }) => PurchaseOrderItem(
     id: id ?? this.id,
     purchaseOrderId: purchaseOrderId ?? this.purchaseOrderId,
@@ -22244,6 +22601,10 @@ class PurchaseOrderItem extends DataClass
     supplierArticleNumber: supplierArticleNumber.present
         ? supplierArticleNumber.value
         : this.supplierArticleNumber,
+    orderUnit: orderUnit.present ? orderUnit.value : this.orderUnit,
+    packQuantity: packQuantity.present ? packQuantity.value : this.packQuantity,
+    priceIsGross: priceIsGross ?? this.priceIsGross,
+    vatRatePercent: vatRatePercent ?? this.vatRatePercent,
   );
   PurchaseOrderItem copyWithCompanion(PurchaseOrderItemsCompanion data) {
     return PurchaseOrderItem(
@@ -22265,6 +22626,16 @@ class PurchaseOrderItem extends DataClass
       supplierArticleNumber: data.supplierArticleNumber.present
           ? data.supplierArticleNumber.value
           : this.supplierArticleNumber,
+      orderUnit: data.orderUnit.present ? data.orderUnit.value : this.orderUnit,
+      packQuantity: data.packQuantity.present
+          ? data.packQuantity.value
+          : this.packQuantity,
+      priceIsGross: data.priceIsGross.present
+          ? data.priceIsGross.value
+          : this.priceIsGross,
+      vatRatePercent: data.vatRatePercent.present
+          ? data.vatRatePercent.value
+          : this.vatRatePercent,
     );
   }
 
@@ -22278,7 +22649,11 @@ class PurchaseOrderItem extends DataClass
           ..write('quantity: $quantity, ')
           ..write('purchasePriceCents: $purchasePriceCents, ')
           ..write('receivedQuantity: $receivedQuantity, ')
-          ..write('supplierArticleNumber: $supplierArticleNumber')
+          ..write('supplierArticleNumber: $supplierArticleNumber, ')
+          ..write('orderUnit: $orderUnit, ')
+          ..write('packQuantity: $packQuantity, ')
+          ..write('priceIsGross: $priceIsGross, ')
+          ..write('vatRatePercent: $vatRatePercent')
           ..write(')'))
         .toString();
   }
@@ -22293,6 +22668,10 @@ class PurchaseOrderItem extends DataClass
     purchasePriceCents,
     receivedQuantity,
     supplierArticleNumber,
+    orderUnit,
+    packQuantity,
+    priceIsGross,
+    vatRatePercent,
   );
   @override
   bool operator ==(Object other) =>
@@ -22305,7 +22684,11 @@ class PurchaseOrderItem extends DataClass
           other.quantity == this.quantity &&
           other.purchasePriceCents == this.purchasePriceCents &&
           other.receivedQuantity == this.receivedQuantity &&
-          other.supplierArticleNumber == this.supplierArticleNumber);
+          other.supplierArticleNumber == this.supplierArticleNumber &&
+          other.orderUnit == this.orderUnit &&
+          other.packQuantity == this.packQuantity &&
+          other.priceIsGross == this.priceIsGross &&
+          other.vatRatePercent == this.vatRatePercent);
 }
 
 class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
@@ -22317,6 +22700,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
   final Value<int?> purchasePriceCents;
   final Value<double> receivedQuantity;
   final Value<String?> supplierArticleNumber;
+  final Value<String?> orderUnit;
+  final Value<String?> packQuantity;
+  final Value<bool> priceIsGross;
+  final Value<double> vatRatePercent;
   final Value<int> rowid;
   const PurchaseOrderItemsCompanion({
     this.id = const Value.absent(),
@@ -22327,6 +22714,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
     this.purchasePriceCents = const Value.absent(),
     this.receivedQuantity = const Value.absent(),
     this.supplierArticleNumber = const Value.absent(),
+    this.orderUnit = const Value.absent(),
+    this.packQuantity = const Value.absent(),
+    this.priceIsGross = const Value.absent(),
+    this.vatRatePercent = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PurchaseOrderItemsCompanion.insert({
@@ -22338,6 +22729,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
     this.purchasePriceCents = const Value.absent(),
     this.receivedQuantity = const Value.absent(),
     this.supplierArticleNumber = const Value.absent(),
+    this.orderUnit = const Value.absent(),
+    this.packQuantity = const Value.absent(),
+    this.priceIsGross = const Value.absent(),
+    this.vatRatePercent = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        purchaseOrderId = Value(purchaseOrderId),
@@ -22352,6 +22747,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
     Expression<int>? purchasePriceCents,
     Expression<double>? receivedQuantity,
     Expression<String>? supplierArticleNumber,
+    Expression<String>? orderUnit,
+    Expression<String>? packQuantity,
+    Expression<bool>? priceIsGross,
+    Expression<double>? vatRatePercent,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -22365,6 +22764,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
       if (receivedQuantity != null) 'received_quantity': receivedQuantity,
       if (supplierArticleNumber != null)
         'supplier_article_number': supplierArticleNumber,
+      if (orderUnit != null) 'order_unit': orderUnit,
+      if (packQuantity != null) 'pack_quantity': packQuantity,
+      if (priceIsGross != null) 'price_is_gross': priceIsGross,
+      if (vatRatePercent != null) 'vat_rate_percent': vatRatePercent,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -22378,6 +22781,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
     Value<int?>? purchasePriceCents,
     Value<double>? receivedQuantity,
     Value<String?>? supplierArticleNumber,
+    Value<String?>? orderUnit,
+    Value<String?>? packQuantity,
+    Value<bool>? priceIsGross,
+    Value<double>? vatRatePercent,
     Value<int>? rowid,
   }) {
     return PurchaseOrderItemsCompanion(
@@ -22390,6 +22797,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
       receivedQuantity: receivedQuantity ?? this.receivedQuantity,
       supplierArticleNumber:
           supplierArticleNumber ?? this.supplierArticleNumber,
+      orderUnit: orderUnit ?? this.orderUnit,
+      packQuantity: packQuantity ?? this.packQuantity,
+      priceIsGross: priceIsGross ?? this.priceIsGross,
+      vatRatePercent: vatRatePercent ?? this.vatRatePercent,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -22423,6 +22834,18 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
         supplierArticleNumber.value,
       );
     }
+    if (orderUnit.present) {
+      map['order_unit'] = Variable<String>(orderUnit.value);
+    }
+    if (packQuantity.present) {
+      map['pack_quantity'] = Variable<String>(packQuantity.value);
+    }
+    if (priceIsGross.present) {
+      map['price_is_gross'] = Variable<bool>(priceIsGross.value);
+    }
+    if (vatRatePercent.present) {
+      map['vat_rate_percent'] = Variable<double>(vatRatePercent.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -22440,6 +22863,10 @@ class PurchaseOrderItemsCompanion extends UpdateCompanion<PurchaseOrderItem> {
           ..write('purchasePriceCents: $purchasePriceCents, ')
           ..write('receivedQuantity: $receivedQuantity, ')
           ..write('supplierArticleNumber: $supplierArticleNumber, ')
+          ..write('orderUnit: $orderUnit, ')
+          ..write('packQuantity: $packQuantity, ')
+          ..write('priceIsGross: $priceIsGross, ')
+          ..write('vatRatePercent: $vatRatePercent, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -37176,6 +37603,10 @@ typedef $$ArticleSupplierPricesTableCreateCompanionBuilder =
       required int purchasePriceCents,
       required DateTime createdAt,
       Value<String?> supplierArticleNumber,
+      Value<String?> orderUnit,
+      Value<String?> packQuantity,
+      Value<bool> priceIsGross,
+      Value<double> vatRatePercent,
       Value<int> rowid,
     });
 typedef $$ArticleSupplierPricesTableUpdateCompanionBuilder =
@@ -37186,6 +37617,10 @@ typedef $$ArticleSupplierPricesTableUpdateCompanionBuilder =
       Value<int> purchasePriceCents,
       Value<DateTime> createdAt,
       Value<String?> supplierArticleNumber,
+      Value<String?> orderUnit,
+      Value<String?> packQuantity,
+      Value<bool> priceIsGross,
+      Value<double> vatRatePercent,
       Value<int> rowid,
     });
 
@@ -37266,6 +37701,26 @@ class $$ArticleSupplierPricesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get orderUnit => $composableBuilder(
+    column: $table.orderUnit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ArticlesTableFilterComposer get articleId {
     final $$ArticlesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -37342,6 +37797,26 @@ class $$ArticleSupplierPricesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get orderUnit => $composableBuilder(
+    column: $table.orderUnit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ArticlesTableOrderingComposer get articleId {
     final $$ArticlesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -37411,6 +37886,24 @@ class $$ArticleSupplierPricesTableAnnotationComposer
 
   GeneratedColumn<String> get supplierArticleNumber => $composableBuilder(
     column: $table.supplierArticleNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get orderUnit =>
+      $composableBuilder(column: $table.orderUnit, builder: (column) => column);
+
+  GeneratedColumn<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
     builder: (column) => column,
   );
 
@@ -37506,6 +37999,10 @@ class $$ArticleSupplierPricesTableTableManager
                 Value<int> purchasePriceCents = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<String?> supplierArticleNumber = const Value.absent(),
+                Value<String?> orderUnit = const Value.absent(),
+                Value<String?> packQuantity = const Value.absent(),
+                Value<bool> priceIsGross = const Value.absent(),
+                Value<double> vatRatePercent = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ArticleSupplierPricesCompanion(
                 id: id,
@@ -37514,6 +38011,10 @@ class $$ArticleSupplierPricesTableTableManager
                 purchasePriceCents: purchasePriceCents,
                 createdAt: createdAt,
                 supplierArticleNumber: supplierArticleNumber,
+                orderUnit: orderUnit,
+                packQuantity: packQuantity,
+                priceIsGross: priceIsGross,
+                vatRatePercent: vatRatePercent,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -37524,6 +38025,10 @@ class $$ArticleSupplierPricesTableTableManager
                 required int purchasePriceCents,
                 required DateTime createdAt,
                 Value<String?> supplierArticleNumber = const Value.absent(),
+                Value<String?> orderUnit = const Value.absent(),
+                Value<String?> packQuantity = const Value.absent(),
+                Value<bool> priceIsGross = const Value.absent(),
+                Value<double> vatRatePercent = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ArticleSupplierPricesCompanion.insert(
                 id: id,
@@ -37532,6 +38037,10 @@ class $$ArticleSupplierPricesTableTableManager
                 purchasePriceCents: purchasePriceCents,
                 createdAt: createdAt,
                 supplierArticleNumber: supplierArticleNumber,
+                orderUnit: orderUnit,
+                packQuantity: packQuantity,
+                priceIsGross: priceIsGross,
+                vatRatePercent: vatRatePercent,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -47755,6 +48264,10 @@ typedef $$PurchaseOrderItemsTableCreateCompanionBuilder =
       Value<int?> purchasePriceCents,
       Value<double> receivedQuantity,
       Value<String?> supplierArticleNumber,
+      Value<String?> orderUnit,
+      Value<String?> packQuantity,
+      Value<bool> priceIsGross,
+      Value<double> vatRatePercent,
       Value<int> rowid,
     });
 typedef $$PurchaseOrderItemsTableUpdateCompanionBuilder =
@@ -47767,6 +48280,10 @@ typedef $$PurchaseOrderItemsTableUpdateCompanionBuilder =
       Value<int?> purchasePriceCents,
       Value<double> receivedQuantity,
       Value<String?> supplierArticleNumber,
+      Value<String?> orderUnit,
+      Value<String?> packQuantity,
+      Value<bool> priceIsGross,
+      Value<double> vatRatePercent,
       Value<int> rowid,
     });
 
@@ -47859,6 +48376,26 @@ class $$PurchaseOrderItemsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get orderUnit => $composableBuilder(
+    column: $table.orderUnit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$PurchaseOrdersTableFilterComposer get purchaseOrderId {
     final $$PurchaseOrdersTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -47945,6 +48482,26 @@ class $$PurchaseOrderItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get orderUnit => $composableBuilder(
+    column: $table.orderUnit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PurchaseOrdersTableOrderingComposer get purchaseOrderId {
     final $$PurchaseOrdersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -48024,6 +48581,24 @@ class $$PurchaseOrderItemsTableAnnotationComposer
 
   GeneratedColumn<String> get supplierArticleNumber => $composableBuilder(
     column: $table.supplierArticleNumber,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get orderUnit =>
+      $composableBuilder(column: $table.orderUnit, builder: (column) => column);
+
+  GeneratedColumn<String> get packQuantity => $composableBuilder(
+    column: $table.packQuantity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get priceIsGross => $composableBuilder(
+    column: $table.priceIsGross,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get vatRatePercent => $composableBuilder(
+    column: $table.vatRatePercent,
     builder: (column) => column,
   );
 
@@ -48115,6 +48690,10 @@ class $$PurchaseOrderItemsTableTableManager
                 Value<int?> purchasePriceCents = const Value.absent(),
                 Value<double> receivedQuantity = const Value.absent(),
                 Value<String?> supplierArticleNumber = const Value.absent(),
+                Value<String?> orderUnit = const Value.absent(),
+                Value<String?> packQuantity = const Value.absent(),
+                Value<bool> priceIsGross = const Value.absent(),
+                Value<double> vatRatePercent = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchaseOrderItemsCompanion(
                 id: id,
@@ -48125,6 +48704,10 @@ class $$PurchaseOrderItemsTableTableManager
                 purchasePriceCents: purchasePriceCents,
                 receivedQuantity: receivedQuantity,
                 supplierArticleNumber: supplierArticleNumber,
+                orderUnit: orderUnit,
+                packQuantity: packQuantity,
+                priceIsGross: priceIsGross,
+                vatRatePercent: vatRatePercent,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -48137,6 +48720,10 @@ class $$PurchaseOrderItemsTableTableManager
                 Value<int?> purchasePriceCents = const Value.absent(),
                 Value<double> receivedQuantity = const Value.absent(),
                 Value<String?> supplierArticleNumber = const Value.absent(),
+                Value<String?> orderUnit = const Value.absent(),
+                Value<String?> packQuantity = const Value.absent(),
+                Value<bool> priceIsGross = const Value.absent(),
+                Value<double> vatRatePercent = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchaseOrderItemsCompanion.insert(
                 id: id,
@@ -48147,6 +48734,10 @@ class $$PurchaseOrderItemsTableTableManager
                 purchasePriceCents: purchasePriceCents,
                 receivedQuantity: receivedQuantity,
                 supplierArticleNumber: supplierArticleNumber,
+                orderUnit: orderUnit,
+                packQuantity: packQuantity,
+                priceIsGross: priceIsGross,
+                vatRatePercent: vatRatePercent,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

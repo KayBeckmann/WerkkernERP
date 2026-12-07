@@ -54,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 50;
+  int get schemaVersion => 51;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -554,6 +554,37 @@ class AppDatabase extends _$AppDatabase {
               recurringInvoiceTemplates.siteId,
               recurringInvoiceTemplates.siteDetail,
             ]);
+          }
+          if (from < 51) {
+            // Packungs- und Verbrauchseinheit (A1/C5-Nachtrag, Kay 07.12.2026).
+            // Bestand bleibt unverändert: ohne Inhalt gilt 1:1 wie bisher.
+            for (final (table, name, columns) in [
+              (
+                articleSupplierPrices,
+                'article_supplier_prices',
+                [
+                  articleSupplierPrices.orderUnit,
+                  articleSupplierPrices.packQuantity,
+                  articleSupplierPrices.priceIsGross,
+                  articleSupplierPrices.vatRatePercent,
+                ],
+              ),
+              (
+                purchaseOrderItems,
+                'purchase_order_items',
+                [
+                  purchaseOrderItems.orderUnit,
+                  purchaseOrderItems.packQuantity,
+                  purchaseOrderItems.priceIsGross,
+                  purchaseOrderItems.vatRatePercent,
+                ],
+              ),
+            ]) {
+              final existing = await _columnNames(name);
+              for (final column in columns) {
+                if (!existing.contains(column.name)) await migrator.addColumn(table as TableInfo, column);
+              }
+            }
           }
         },
       );

@@ -529,6 +529,16 @@ class ArticleSupplierPrices extends Table {
   /// Bestellungen — nie auf Kundenbelegen.
   TextColumn get supplierArticleNumber => text().nullable()();
 
+  /// A1/C5-Nachtrag (Kay, 07.12.2026): Bestelleinheit dieses Lieferanten
+  /// („Packung“, „Karton“) und ihr Inhalt in Verbrauchseinheiten des
+  /// Artikels (Dezimaltext; `null` = 1, Bestelleinheit = Artikeleinheit).
+  /// [purchasePriceCents] gilt je Bestelleinheit, netto oder — mit
+  /// [priceIsGross] — brutto zum [vatRatePercent].
+  TextColumn get orderUnit => text().nullable()();
+  TextColumn get packQuantity => text().nullable()();
+  BoolColumn get priceIsGross => boolean().withDefault(const Constant(false))();
+  RealColumn get vatRatePercent => real().withDefault(const Constant(19))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -1276,6 +1286,15 @@ class PurchaseOrderItems extends Table {
   /// C5.2-Nachtrag: Lieferantenartikelnummer, beim Finalisieren aus der
   /// Zuordnung Artikel × Lieferant der Bestellung eingefroren.
   TextColumn get supplierArticleNumber => text().nullable()();
+
+  /// Packungseinheit als Schnappschuss der Lieferantenzuordnung: [quantity]
+  /// und [receivedQuantity] zählen Bestelleinheiten, [purchasePriceCents]
+  /// ist der Preis je Bestelleinheit; der Wareneingang bucht
+  /// Bestelleinheiten × Inhalt in den Bestand (A1/C5-Nachtrag).
+  TextColumn get orderUnit => text().nullable()();
+  TextColumn get packQuantity => text().nullable()();
+  BoolColumn get priceIsGross => boolean().withDefault(const Constant(false))();
+  RealColumn get vatRatePercent => real().withDefault(const Constant(19))();
 
   @override
   Set<Column> get primaryKey => {id};
