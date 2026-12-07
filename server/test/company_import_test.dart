@@ -156,6 +156,10 @@ void runCompanyImportTests(RepositoryFactory create, {bool transactional = false
     expect(projects.map((p) => p['displayNumber']), unorderedEquals(['$yy/01', '$yy/02']));
     expect(invoice['projectId'], projects.firstWhere((p) => p['name'] == 'Neubau')['id']);
 
+    // Formatversion 4: Packungseinheit am Lieferantenpreis.
+    final cablePrice = ((export['articlePrices']! as List).cast<Map<String, Object?>>()).single;
+    expect((cablePrice['orderUnit'], cablePrice['packQuantity'], cablePrice['purchasePriceCents']), ('Ring', '100', 12000));
+
     // Formatversion 3: Rechnungsanschrift, Standort, Ansprechpartner vor Ort.
     final customer = ((export['customers']! as List).cast<Map<String, Object?>>()).single;
     expect(customer['billingCity'], 'Kiel');

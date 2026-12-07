@@ -395,10 +395,26 @@ class _OnlineArticleDetailScreenState extends State<OnlineArticleDetailScreen> {
         ),
         OnlineField(
           'price',
-          'Einkaufspreis (netto)',
+          'Einkaufspreis je Bestelleinheit',
           type: OnlineFieldType.money,
           required: true,
           initial: existing?.purchasePriceCents,
+        ),
+        // A1/C5-Nachtrag (Kay, 07.12.2026): Packung beim Lieferanten.
+        OnlineField('gross', 'Preis ist brutto', type: OnlineFieldType.toggle, initial: existing?.priceIsGross ?? false),
+        OnlineField(
+          'vat',
+          'USt-Satz (%)',
+          type: OnlineFieldType.decimal,
+          initial: (existing?.vatRatePercent ?? 19).toString(),
+        ),
+        OnlineField('orderUnit', 'Bestelleinheit', initial: existing?.orderUnit, helper: 'z. B. Packung, Karton; leer = Artikeleinheit'),
+        OnlineField(
+          'packQuantity',
+          'Inhalt je Bestelleinheit',
+          type: OnlineFieldType.decimal,
+          initial: existing?.packQuantity,
+          helper: 'In Artikeleinheiten, z. B. 100 Stück; leer = 1. Lager und Kundenbelege zählen in Artikeleinheiten.',
         ),
         OnlineField(
           'number',
@@ -416,6 +432,11 @@ class _OnlineArticleDetailScreenState extends State<OnlineArticleDetailScreen> {
         values['supplierId'] as String,
         values['price'] as int,
         supplierArticleNumber: (values['number'] as String?) ?? '',
+        withPackaging: true,
+        orderUnit: values['orderUnit'] as String?,
+        packQuantity: values['packQuantity'] as String?,
+        priceIsGross: values['gross'] as bool? ?? false,
+        vatRatePercent: double.tryParse((values['vat'] as String?) ?? '') ?? 19,
       ),
     )) {
       _reload();
@@ -605,12 +626,15 @@ class _OnlineArticleDetailScreenState extends State<OnlineArticleDetailScreen> {
                   color: p.supplierId == article.defaultSupplierId ? Colors.amber[700] : null,
                 ),
                 title: Text(p.supplierName ?? '(unbekannt)'),
-                subtitle: p.supplierId == article.defaultSupplierId || p.supplierArticleNumber != null
-                    ? Text([
-                        if (p.supplierId == article.defaultSupplierId) 'Standardlieferant',
-                        if (p.supplierArticleNumber != null) 'Art.-Nr. ${p.supplierArticleNumber}',
-                      ].join(' · '))
-                    : null,
+                subtitle: Text([
+                  if (p.supplierId == article.defaultSupplierId) 'Standardlieferant',
+                  if (p.supplierArticleNumber != null) 'Art.-Nr. ${p.supplierArticleNumber}',
+                  // A1/C5-Nachtrag: Bestelleinheit und Stückkosten.
+                  'je ${orderUnitLabel(orderUnit: p.orderUnit, packQuantity: p.packQuantity == null ? null : Decimal.tryParse(p.packQuantity!), articleUnit: article.unit)}'
+                      '${p.priceIsGross ? ' brutto' : ' netto'}',
+                  if (p.packQuantity != null)
+                    '≙ ${SupplierPriceBasis(priceCents: p.purchasePriceCents, packQuantity: Decimal.tryParse(p.packQuantity!), isGross: p.priceIsGross, vatRatePercent: p.vatRatePercent).unitCost(smallBusinessExempt: false)}/${article.unit ?? 'Einheit'} netto',
+                ].join(' · ')),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

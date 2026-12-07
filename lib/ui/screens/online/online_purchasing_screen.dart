@@ -500,7 +500,14 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
       submitLabel: 'Buchen',
       fields: [
         for (final i in openItems) ...[
-          OnlineField(i.id!, i.description, type: OnlineFieldType.decimal, initial: open(i), helper: 'offen: ${formatQuantity(open(i))}'),
+          OnlineField(
+            i.id!,
+            i.description,
+            type: OnlineFieldType.decimal,
+            initial: open(i),
+            helper: 'offen: ${formatQuantity(open(i))}${_unitSuffix(i)}'
+                '${i.packQuantity == null ? '' : ' · je ${_unitLabel(i)} werden ${formatQuantity(i.packQuantity!)} Einheiten eingebucht'}',
+          ),
           if (withBins && i.articleId != null)
             OnlineField(
               'bin-${i.id}',
@@ -587,6 +594,8 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
                     quantity: Decimal.parse(i.quantity),
                     purchasePriceCents: i.purchasePriceCents,
                     supplierArticleNumber: i.supplierArticleNumber,
+                    unitLabel: i.packQuantity == null && i.orderUnit == null ? null : _unitLabel(i),
+                    priceIsGross: i.priceIsGross,
                   ),
               ],
             ));
@@ -693,8 +702,8 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
                           title: Text(i.description),
                           subtitle: Text([
                             order.isDraft
-                                ? 'Menge: ${formatQuantity(i.quantity)}'
-                                : 'Menge: ${formatQuantity(i.quantity)} · erhalten: ${formatQuantity(i.receivedQuantity)}',
+                                ? 'Menge: ${formatQuantity(i.quantity)}${_unitSuffix(i)}'
+                                : 'Menge: ${formatQuantity(i.quantity)}${_unitSuffix(i)} · erhalten: ${formatQuantity(i.receivedQuantity)}',
                             if (i.purchasePriceCents != null) 'je ${Money.fromCents(i.purchasePriceCents!)}',
                             if (i.supplierArticleNumber != null) 'Art.-Nr. Lieferant: ${i.supplierArticleNumber}',
                           ].join(' · ')),
@@ -784,3 +793,9 @@ Future<void> createPurchaseOrdersFromDocument(BuildContext context, OnlineSessio
     ));
   });
 }
+
+/// Bestelleinheit einer Position, z. B. „Karton (50)“ (A1/C5-Nachtrag).
+String _unitLabel(OnlinePurchaseOrderItem i) =>
+    orderUnitLabel(orderUnit: i.orderUnit, packQuantity: i.packQuantity == null ? null : Decimal.tryParse(i.packQuantity!));
+
+String _unitSuffix(OnlinePurchaseOrderItem i) => i.packQuantity == null && i.orderUnit == null ? '' : ' ${_unitLabel(i)}';

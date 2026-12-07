@@ -75,13 +75,28 @@ class OnlineArticlePrice {
     this.supplierName,
     required this.purchasePriceCents,
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    this.priceIsGross = false,
+    this.vatRatePercent = 19,
   });
   factory OnlineArticlePrice.fromJson(Map<String, Object?> j) => OnlineArticlePrice(
         supplierId: j['supplierId'] as String,
         supplierName: j['supplierName'] as String?,
         purchasePriceCents: j['purchasePriceCents'] as int,
         supplierArticleNumber: j['supplierArticleNumber'] as String?,
+        orderUnit: j['orderUnit'] as String?,
+        packQuantity: j['packQuantity'] as String?,
+        priceIsGross: j['priceIsGross'] as bool? ?? false,
+        vatRatePercent: (j['vatRatePercent'] as num?)?.toDouble() ?? 19,
       );
+
+  /// A1/C5-Nachtrag: Bestelleinheit, Inhalt (Dezimaltext, `null` = 1),
+  /// Preis netto/brutto mit Steuersatz.
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
   final String supplierId;
   final String? supplierName;
   final int purchasePriceCents;
@@ -137,10 +152,28 @@ extension CatalogApi on WerkkernApiClient {
   }
 
   /// [supplierArticleNumber]: `null` = unverändert lassen, `''` = entfernen.
-  Future<void> setArticlePrice(String articleId, String supplierId, int purchasePriceCents, {String? supplierArticleNumber}) =>
+  /// Packungsangaben (A1/C5-Nachtrag) nur mit [withPackaging] senden —
+  /// sonst bleiben sie unverändert.
+  Future<void> setArticlePrice(
+    String articleId,
+    String supplierId,
+    int purchasePriceCents, {
+    String? supplierArticleNumber,
+    bool withPackaging = false,
+    String? orderUnit,
+    String? packQuantity,
+    bool priceIsGross = false,
+    double vatRatePercent = 19,
+  }) =>
       request('PUT', '/articles/$articleId/prices/$supplierId', body: {
         'purchasePriceCents': purchasePriceCents,
         'supplierArticleNumber': ?supplierArticleNumber,
+        if (withPackaging) ...{
+          'orderUnit': orderUnit,
+          'packQuantity': packQuantity,
+          'priceIsGross': priceIsGross,
+          'vatRatePercent': vatRatePercent,
+        },
       });
 
   Future<void> removeArticlePrice(String articleId, String supplierId) =>

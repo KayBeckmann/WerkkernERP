@@ -445,6 +445,10 @@ class _Parser {
           supplierId: supplierId,
           purchasePriceCents: r.integer('purchasePriceCents'),
           supplierArticleNumber: r.optStr('supplierArticleNumber'),
+          orderUnit: r.optStr('orderUnit'),
+          packQuantity: r.optDecimal('packQuantity'),
+          priceIsGross: r.boolean('priceIsGross', fallback: false),
+          vatRatePercent: r.optNumber('vatRatePercent') ?? 19,
         ),
       );
     }
@@ -862,6 +866,10 @@ class _Parser {
             receivedQuantity: ir.optDecimal('receivedQuantity') ?? '0',
             sortOrder: ir.optInt('sortOrder') ?? j,
             supplierArticleNumber: ir.optStr('supplierArticleNumber'),
+            orderUnit: ir.optStr('orderUnit'),
+            packQuantity: ir.optDecimal('packQuantity'),
+            priceIsGross: ir.boolean('priceIsGross', fallback: false),
+            vatRatePercent: ir.optNumber('vatRatePercent') ?? 19,
           ),
         );
       }

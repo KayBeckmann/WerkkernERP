@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart' show Value;
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:werkkern_core/werkkern_core.dart' show orderUnitLabel;
 
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
@@ -14,6 +16,7 @@ import '../../domain/models/money.dart';
 import '../../domain/services/active_company_service.dart';
 import '../../domain/services/stock_change_notifier.dart';
 import '../widgets/storage_bin_picker.dart';
+import '../widgets/supplier_packaging_fields.dart';
 import 'articles_screen.dart' show ArticleFormDialog, ArticleFormResult, formatArticleQuantity;
 
 /// Lieferanten-Einkaufspreise eines Artikels verwalten (A1:
@@ -104,24 +107,35 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
       salePrice: salePrice,
       bins: bins,
       binStocks: binStocks,
+      smallBusinessExempt: _isSmallBusinessExempt,
     );
   }
 
   void _reload() => setState(() { _future = _load(); });
 
   Future<void> _setPrice(List<Supplier> suppliers, List<ArticleSupplierPrice> existing, {String? supplierId}) async {
-    final result = await showDialog<({String supplierId, int cents, String number})>(
+    final company = context.read<ActiveCompanyService>().active!;
+    final result = await showDialog<({String supplierId, int cents, String number, SupplierPackagingValues pack})>(
       context: context,
-      builder: (context) => _SetSupplierPriceDialog(suppliers: suppliers, existing: existing, initialSupplierId: supplierId),
+      builder: (context) => _SetSupplierPriceDialog(
+        suppliers: suppliers,
+        existing: existing,
+        initialSupplierId: supplierId,
+        articleUnit: _article.unit,
+        smallBusinessExempt: company.isSmallBusinessExempt,
+      ),
     );
     if (result == null || !mounted) return;
-    final companyId = context.read<ActiveCompanyService>().active!.id;
     await context.read<ArticleRepository>().setSupplierPrice(
-          companyId: companyId,
+          companyId: company.id,
           articleId: _article.id,
           supplierId: result.supplierId,
           purchasePriceCents: result.cents,
           supplierArticleNumber: Value(result.number),
+          orderUnit: Value(result.pack.orderUnit),
+          packQuantity: Value(result.pack.packQuantity),
+          priceIsGross: Value(result.pack.priceIsGross),
+          vatRatePercent: Value(result.pack.vatRatePercent),
         );
     _reload();
   }
@@ -401,12 +415,15 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                                 color: isDefault ? Colors.amber[700] : null,
                               ),
                               title: Text(supplierNames[price.supplierId] ?? '(unbekannt)'),
-                              subtitle: isDefault || price.supplierArticleNumber != null
-                                  ? Text([
-                                      if (isDefault) 'Standardlieferant',
-                                      if (price.supplierArticleNumber != null) 'Art.-Nr. ${price.supplierArticleNumber}',
-                                    ].join(' · '))
-                                  : null,
+                              subtitle: Text([
+                                if (isDefault) 'Standardlieferant',
+                                if (price.supplierArticleNumber != null) 'Art.-Nr. ${price.supplierArticleNumber}',
+                                // A1/C5-Nachtrag: Bestelleinheit und Stückkosten.
+                                'je ${orderUnitLabel(orderUnit: price.orderUnit, packQuantity: price.packQuantity == null ? null : Decimal.tryParse(price.packQuantity!), articleUnit: _article.unit)}'
+                                    '${price.priceIsGross ? ' brutto' : ' netto'}',
+                                if (price.packQuantity != null)
+                                  '≙ ${supplierPriceBasisOf(price).unitCost(smallBusinessExempt: data.smallBusinessExempt)}/${_article.unit ?? 'Einheit'}',
+                              ].join(' · ')),
                               onTap: () => _setPrice(data.suppliers, data.prices, supplierId: price.supplierId),
                               trailing: Text(Money.fromCents(price.purchasePriceCents).toString()),
                             ),
@@ -442,7 +459,9 @@ class _DetailData {
     required this.salePrice,
     this.bins = const [],
     this.binStocks = const [],
+    this.smallBusinessExempt = false,
   });
+  final bool smallBusinessExempt;
   final List<BinEntry> bins;
   final List<BinStock> binStocks;
   final List<ArticleSupplierPrice> prices;
@@ -452,8 +471,16 @@ class _DetailData {
 }
 
 class _SetSupplierPriceDialog extends StatefulWidget {
-  const _SetSupplierPriceDialog({required this.suppliers, required this.existing, this.initialSupplierId});
+  const _SetSupplierPriceDialog({
+    required this.suppliers,
+    required this.existing,
+    this.initialSupplierId,
+    this.articleUnit,
+    this.smallBusinessExempt = false,
+  });
 
+  final String? articleUnit;
+  final bool smallBusinessExempt;
   final List<Supplier> suppliers;
   final List<ArticleSupplierPrice> existing;
   final String? initialSupplierId;
@@ -466,6 +493,8 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
   String? _supplierId;
   final _priceCtrl = TextEditingController();
   final _numberCtrl = TextEditingController();
+  var _pack = SupplierPackagingController();
+  String? _packError;
 
   @override
   void initState() {
@@ -480,6 +509,13 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
     if (existing != null) {
       _priceCtrl.text = Money.fromCents(existing.purchasePriceCents).toString().replaceAll(RegExp(r'[^0-9,.-]'), '');
       _numberCtrl.text = existing.supplierArticleNumber ?? '';
+      _pack.dispose();
+      _pack = SupplierPackagingController(SupplierPackagingValues(
+        orderUnit: existing.orderUnit,
+        packQuantity: existing.packQuantity,
+        priceIsGross: existing.priceIsGross,
+        vatRatePercent: existing.vatRatePercent,
+      ));
     }
   }
 
@@ -487,6 +523,7 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
   void dispose() {
     _priceCtrl.dispose();
     _numberCtrl.dispose();
+    _pack.dispose();
     super.dispose();
   }
 
@@ -494,7 +531,7 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Einkaufspreis setzen'),
-      content: Column(
+      content: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           DropdownButtonFormField<String>(
@@ -508,9 +545,19 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
             onChanged: (value) => setState(() => _select(value)),
           ),
           TextField(
+            key: const Key('supplier-price'),
             controller: _priceCtrl,
-            decoration: const InputDecoration(labelText: 'Einkaufspreis (€)'),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Einkaufspreis je Bestelleinheit (€)'),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          ),
+          SupplierPackagingFields(
+            key: ObjectKey(_pack),
+            controller: _pack,
+            priceText: _priceCtrl.text,
+            articleUnit: widget.articleUnit,
+            smallBusinessExempt: widget.smallBusinessExempt,
+            error: _packError,
           ),
           TextField(
             key: const Key('supplier-article-number'),
@@ -522,7 +569,7 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
             ),
           ),
         ],
-      ),
+      )),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
@@ -530,7 +577,12 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
             final supplierId = _supplierId;
             if (supplierId == null || _priceCtrl.text.trim().isEmpty) return;
             final cents = Money.fromEuroString(_priceCtrl.text).cents;
-            Navigator.pop(context, (supplierId: supplierId, cents: cents, number: _numberCtrl.text));
+            final pack = _pack.read();
+            if (pack.values == null) {
+              setState(() => _packError = pack.error);
+              return;
+            }
+            Navigator.pop(context, (supplierId: supplierId, cents: cents, number: _numberCtrl.text, pack: pack.values!));
           },
           child: const Text('Speichern'),
         ),

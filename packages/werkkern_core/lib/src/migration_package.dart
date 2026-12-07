@@ -7,7 +7,9 @@ library;
 const migrationPackageFormat = 'werkkernerp-migration';
 /// Version 3 (Kay, 07.12.2026): Rechnungsanschrift und Standorte der
 /// Kunden, Standort an Kontaktpersonen, Belegen, Projekten und Vorlagen.
-const migrationPackageVersion = 3;
+/// Version 4 (Kay, 07.12.2026): Packungseinheit an Lieferantenpreisen und
+/// Bestellpositionen.
+const migrationPackageVersion = 4;
 
 /// Schlüssel in `roleAssignments` für Zeitbuchungen ohne Rolle.
 const migrationNoRoleKey = '-';
