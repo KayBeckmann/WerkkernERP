@@ -32,6 +32,9 @@ Future<InvoiceItemInputResult?> showInvoiceItemDialog({
   List<StaffRole> staffRoles = const [],
   // A1-Nachtrag: Artikelgruppen der Firma für den Filter der Auswahl.
   List<ArticleGroup> articleGroups = const [],
+  // A5/C15-Nachtrag (Kay 07.12.2026): eigene Stundensätze des Kunden je
+  // Rolle (roleId → Cent); haben Vorrang vor dem Satz der Rolle.
+  Map<String, int> customerRates = const {},
 }) {
   return showDialog<InvoiceItemInputResult>(
     context: context,
@@ -43,6 +46,7 @@ Future<InvoiceItemInputResult?> showInvoiceItemDialog({
       forceZeroVat: forceZeroVat,
       staffRoles: staffRoles,
       articleGroups: articleGroups,
+      customerRates: customerRates,
     ),
   );
 }
@@ -89,6 +93,7 @@ class _InvoiceItemDialog extends StatefulWidget {
     this.forceZeroVat = false,
     this.staffRoles = const [],
     this.articleGroups = const [],
+    this.customerRates = const {},
   });
   final List<Article> articles;
   final List<ArticleGroup> articleGroups;
@@ -105,6 +110,7 @@ class _InvoiceItemDialog extends StatefulWidget {
   /// `_vatRate` nicht aus Versehen auf einen anderen Satz ändern kann.
   final bool forceZeroVat;
   final List<StaffRole> staffRoles;
+  final Map<String, int> customerRates;
 
   bool get isEdit => existing != null;
 
@@ -174,7 +180,10 @@ class _InvoiceItemDialogState extends State<_InvoiceItemDialog> {
       if (role == null) return;
       final price = _priceCtrl.text.trim();
       if (price.isEmpty || price == _autoPrice) {
-        final rate = resolveHourlyBillingRateCents(roleBillingRateCents: role.hourlyBillingRateCents);
+        final rate = resolveHourlyBillingRateCents(
+          roleBillingRateCents: role.hourlyBillingRateCents,
+          customerRateCents: widget.customerRates[role.id],
+        );
         _autoPrice = rate == null ? '' : Money.fromCents(rate).formatEuro();
         _priceCtrl.text = _autoPrice!;
       }

@@ -2,6 +2,9 @@ part of '../repository_memory.dart';
 
 mixin _InMemoryStaffRoles implements StaffRoleStore {
   final List<StaffRole> _staffRoles = [];
+
+  /// (companyId, customerId, staffRoleId) → Cent.
+  final Map<(String, String, String), int> _customerHourlyRates = {};
   List<TimeEntry> get _timeEntries;
   List<DocumentItem> get _items;
 
@@ -30,6 +33,7 @@ mixin _InMemoryStaffRoles implements StaffRoleStore {
     final before = _staffRoles.length;
     _staffRoles.removeWhere((r) => r.companyId == companyId && r.id == id);
     if (_staffRoles.length == before) return false;
+    _customerHourlyRates.removeWhere((key, _) => key.$1 == companyId && key.$3 == id);
     for (var i = 0; i < _timeEntries.length; i++) {
       final t = _timeEntries[i];
       if (t.companyId == companyId && t.staffRoleId == id) {
@@ -69,5 +73,21 @@ mixin _InMemoryStaffRoles implements StaffRoleStore {
       );
     }
     return true;
+  }
+
+  @override
+  Future<Map<String, int>> customerHourlyRates(String companyId, String customerId) async => {
+        for (final e in _customerHourlyRates.entries)
+          if (e.key.$1 == companyId && e.key.$2 == customerId) e.key.$3: e.value,
+      };
+
+  @override
+  Future<void> setCustomerHourlyRate(String companyId, String customerId, String staffRoleId, int? billingRateCents) async {
+    final key = (companyId, customerId, staffRoleId);
+    if (billingRateCents == null || billingRateCents <= 0) {
+      _customerHourlyRates.remove(key);
+    } else {
+      _customerHourlyRates[key] = billingRateCents;
+    }
   }
 }

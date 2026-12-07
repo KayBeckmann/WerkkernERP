@@ -13,6 +13,7 @@ import 'package:werkkernerp/data/repositories/company_repository.dart';
 import 'package:werkkernerp/data/repositories/customer_repository.dart';
 import 'package:werkkernerp/data/repositories/invoice_repository.dart';
 import 'package:werkkernerp/data/repositories/number_sequence_repository.dart';
+import 'package:werkkernerp/data/repositories/staff_role_repository.dart';
 import 'package:werkkernerp/data/repositories/supplier_repository.dart';
 
 /// Migrationen dieser App (v1→v2 A5: Angebot/Auftrag; v2→v3: erweiterte
@@ -955,6 +956,30 @@ void main() {
       expect(doc.addressChoice, isNull);
       final site = await CustomerSiteRepository(db).create(companyId: company.id, customerId: customer.id, name: 'Objekt Hafen');
       expect(site.countryCode, 'DE');
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('Migration v51→v52: Kundenstundensätze als neue, leere Tabelle', () async {
+    final file = File(dbPath);
+    var db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    final company = await CompanyRepository(db).create(name: 'Firma vor Kundensätzen');
+    final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Meyer');
+    final role = await StaffRoleRepository(db).create(companyId: company.id, name: 'Monteur', hourlyBillingRateCents: 6500);
+    await db.close();
+
+    final raw = sqlite3.open(dbPath);
+    raw.execute('DROP TABLE customer_hourly_rates;');
+    raw.execute('PRAGMA user_version = 51;');
+    raw.close();
+
+    db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    try {
+      final rates = CustomerHourlyRateRepository(db);
+      expect(await rates.ratesFor(companyId: company.id, customerId: customer.id), isEmpty);
+      await rates.setRate(companyId: company.id, customerId: customer.id, staffRoleId: role.id, billingRateCents: 5900);
+      expect(await rates.ratesFor(companyId: company.id, customerId: customer.id), {role.id: 5900});
     } finally {
       await db.close();
     }

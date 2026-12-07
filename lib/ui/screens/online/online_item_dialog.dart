@@ -21,6 +21,8 @@ Future<OnlineDocumentItem?> showOnlineItemDialog(
   bool forceZeroVat = false,
   // C3.4: Rollen für Stunden-Positionen; leer = keine Rollenauswahl.
   List<OnlineStaffRole> staffRoles = const [],
+  // A5/C15-Nachtrag: eigene Stundensätze des Kunden (roleId → Cent).
+  Map<String, int> customerRates = const {},
 }) {
   return showDialog<OnlineDocumentItem>(
     context: context,
@@ -31,6 +33,7 @@ Future<OnlineDocumentItem?> showOnlineItemDialog(
       allowHours: allowHours,
       forceZeroVat: forceZeroVat,
       staffRoles: staffRoles,
+      customerRates: customerRates,
     ),
   );
 }
@@ -47,6 +50,7 @@ class _OnlineItemDialog extends StatefulWidget {
     required this.allowHours,
     required this.forceZeroVat,
     required this.staffRoles,
+    this.customerRates = const {},
   });
   final List<OnlineArticle> articles;
   final List<String> existingGroupLabels;
@@ -54,6 +58,7 @@ class _OnlineItemDialog extends StatefulWidget {
   final bool allowHours;
   final bool forceZeroVat;
   final List<OnlineStaffRole> staffRoles;
+  final Map<String, int> customerRates;
 
   bool get isEdit => existing != null;
 
@@ -109,7 +114,10 @@ class _OnlineItemDialogState extends State<_OnlineItemDialog> {
       if (role == null) return;
       final price = _price.text.trim();
       if (price.isEmpty || price == _autoPrice) {
-        final rate = resolveHourlyBillingRateCents(roleBillingRateCents: role.hourlyBillingCents);
+        final rate = resolveHourlyBillingRateCents(
+          roleBillingRateCents: role.hourlyBillingCents,
+          customerRateCents: widget.customerRates[role.id],
+        );
         _autoPrice = rate == null ? '' : Money.fromCents(rate).formatEuro();
         _price.text = _autoPrice!;
       }

@@ -278,3 +278,50 @@ class CustomerSiteRepository {
         return true;
       });
 }
+
+/// Eigene Stundensätze eines Kunden je Rolle (Kay, 07.12.2026) — wie die
+/// übrigen Kunden-Repositories zwingend firmengebunden.
+class CustomerHourlyRateRepository {
+  CustomerHourlyRateRepository(this._db);
+
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+
+  /// Rollen-ID → Satz in Cent.
+  Future<Map<String, int>> ratesFor({required String companyId, required String customerId}) async => {
+        for (final r in await (_db.select(_db.customerHourlyRates)
+              ..where((r) => r.companyId.equals(companyId) & r.customerId.equals(customerId)))
+            .get())
+          r.staffRoleId: r.billingRateCents,
+      };
+
+  /// Setzt den Satz; `null` oder 0 entfernt ihn (dann gilt der Rollensatz).
+  /// Wirft [StateError], wenn Kunde oder Rolle nicht zu [companyId] gehören.
+  Future<void> setRate({
+    required String companyId,
+    required String customerId,
+    required String staffRoleId,
+    required int? billingRateCents,
+  }) async {
+    final customer = await CustomerRepository(_db).findById(companyId: companyId, id: customerId);
+    final role = await (_db.select(_db.staffRoles)
+          ..where((r) => r.id.equals(staffRoleId) & r.companyId.equals(companyId)))
+        .getSingleOrNull();
+    if (customer == null || role == null) throw StateError('Kunde oder Rolle nicht gefunden.');
+    if (billingRateCents != null && billingRateCents < 0) throw ArgumentError('Stundensatz darf nicht negativ sein.');
+    await _db.transaction(() async {
+      await (_db.delete(_db.customerHourlyRates)
+            ..where((r) => r.customerId.equals(customerId) & r.staffRoleId.equals(staffRoleId)))
+          .go();
+      if (billingRateCents != null && billingRateCents > 0) {
+        await _db.into(_db.customerHourlyRates).insert(CustomerHourlyRatesCompanion.insert(
+              id: _uuid.v4(),
+              companyId: companyId,
+              customerId: customerId,
+              staffRoleId: staffRoleId,
+              billingRateCents: billingRateCents,
+            ));
+      }
+    });
+  }
+}

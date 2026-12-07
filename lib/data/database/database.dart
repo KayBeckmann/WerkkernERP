@@ -42,6 +42,7 @@ part 'database.g.dart';
     StaffRoles,
     TimeEntries,
     TimeSheets,
+    CustomerHourlyRates,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -54,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 51;
+  int get schemaVersion => 52;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -585,6 +586,10 @@ class AppDatabase extends _$AppDatabase {
                 if (!existing.contains(column.name)) await migrator.addColumn(table as TableInfo, column);
               }
             }
+          }
+          if (from < 52) {
+            // Kundenspezifische Stundensätze je Rolle (Kay, 07.12.2026).
+            await migrator.createTable(customerHourlyRates);
           }
         },
       );

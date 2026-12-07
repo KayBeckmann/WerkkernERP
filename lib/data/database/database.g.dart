@@ -27021,6 +27021,395 @@ class TimeEntriesCompanion extends UpdateCompanion<TimeEntry> {
   }
 }
 
+class $CustomerHourlyRatesTable extends CustomerHourlyRates
+    with TableInfo<$CustomerHourlyRatesTable, CustomerHourlyRate> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerHourlyRatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES companies (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _staffRoleIdMeta = const VerificationMeta(
+    'staffRoleId',
+  );
+  @override
+  late final GeneratedColumn<String> staffRoleId = GeneratedColumn<String>(
+    'staff_role_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES staff_roles (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _billingRateCentsMeta = const VerificationMeta(
+    'billingRateCents',
+  );
+  @override
+  late final GeneratedColumn<int> billingRateCents = GeneratedColumn<int>(
+    'billing_rate_cents',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    customerId,
+    staffRoleId,
+    billingRateCents,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_hourly_rates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerHourlyRate> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_companyIdMeta);
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('staff_role_id')) {
+      context.handle(
+        _staffRoleIdMeta,
+        staffRoleId.isAcceptableOrUnknown(
+          data['staff_role_id']!,
+          _staffRoleIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_staffRoleIdMeta);
+    }
+    if (data.containsKey('billing_rate_cents')) {
+      context.handle(
+        _billingRateCentsMeta,
+        billingRateCents.isAcceptableOrUnknown(
+          data['billing_rate_cents']!,
+          _billingRateCentsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_billingRateCentsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {customerId, staffRoleId},
+  ];
+  @override
+  CustomerHourlyRate map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerHourlyRate(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      staffRoleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}staff_role_id'],
+      )!,
+      billingRateCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}billing_rate_cents'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomerHourlyRatesTable createAlias(String alias) {
+    return $CustomerHourlyRatesTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerHourlyRate extends DataClass
+    implements Insertable<CustomerHourlyRate> {
+  final String id;
+  final String companyId;
+  final String customerId;
+  final String staffRoleId;
+  final int billingRateCents;
+  const CustomerHourlyRate({
+    required this.id,
+    required this.companyId,
+    required this.customerId,
+    required this.staffRoleId,
+    required this.billingRateCents,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['customer_id'] = Variable<String>(customerId);
+    map['staff_role_id'] = Variable<String>(staffRoleId);
+    map['billing_rate_cents'] = Variable<int>(billingRateCents);
+    return map;
+  }
+
+  CustomerHourlyRatesCompanion toCompanion(bool nullToAbsent) {
+    return CustomerHourlyRatesCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      customerId: Value(customerId),
+      staffRoleId: Value(staffRoleId),
+      billingRateCents: Value(billingRateCents),
+    );
+  }
+
+  factory CustomerHourlyRate.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerHourlyRate(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      staffRoleId: serializer.fromJson<String>(json['staffRoleId']),
+      billingRateCents: serializer.fromJson<int>(json['billingRateCents']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'customerId': serializer.toJson<String>(customerId),
+      'staffRoleId': serializer.toJson<String>(staffRoleId),
+      'billingRateCents': serializer.toJson<int>(billingRateCents),
+    };
+  }
+
+  CustomerHourlyRate copyWith({
+    String? id,
+    String? companyId,
+    String? customerId,
+    String? staffRoleId,
+    int? billingRateCents,
+  }) => CustomerHourlyRate(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    customerId: customerId ?? this.customerId,
+    staffRoleId: staffRoleId ?? this.staffRoleId,
+    billingRateCents: billingRateCents ?? this.billingRateCents,
+  );
+  CustomerHourlyRate copyWithCompanion(CustomerHourlyRatesCompanion data) {
+    return CustomerHourlyRate(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      staffRoleId: data.staffRoleId.present
+          ? data.staffRoleId.value
+          : this.staffRoleId,
+      billingRateCents: data.billingRateCents.present
+          ? data.billingRateCents.value
+          : this.billingRateCents,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHourlyRate(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('customerId: $customerId, ')
+          ..write('staffRoleId: $staffRoleId, ')
+          ..write('billingRateCents: $billingRateCents')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, companyId, customerId, staffRoleId, billingRateCents);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerHourlyRate &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.customerId == this.customerId &&
+          other.staffRoleId == this.staffRoleId &&
+          other.billingRateCents == this.billingRateCents);
+}
+
+class CustomerHourlyRatesCompanion extends UpdateCompanion<CustomerHourlyRate> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> customerId;
+  final Value<String> staffRoleId;
+  final Value<int> billingRateCents;
+  final Value<int> rowid;
+  const CustomerHourlyRatesCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.staffRoleId = const Value.absent(),
+    this.billingRateCents = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerHourlyRatesCompanion.insert({
+    required String id,
+    required String companyId,
+    required String customerId,
+    required String staffRoleId,
+    required int billingRateCents,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       companyId = Value(companyId),
+       customerId = Value(customerId),
+       staffRoleId = Value(staffRoleId),
+       billingRateCents = Value(billingRateCents);
+  static Insertable<CustomerHourlyRate> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? customerId,
+    Expression<String>? staffRoleId,
+    Expression<int>? billingRateCents,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (customerId != null) 'customer_id': customerId,
+      if (staffRoleId != null) 'staff_role_id': staffRoleId,
+      if (billingRateCents != null) 'billing_rate_cents': billingRateCents,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerHourlyRatesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? customerId,
+    Value<String>? staffRoleId,
+    Value<int>? billingRateCents,
+    Value<int>? rowid,
+  }) {
+    return CustomerHourlyRatesCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      customerId: customerId ?? this.customerId,
+      staffRoleId: staffRoleId ?? this.staffRoleId,
+      billingRateCents: billingRateCents ?? this.billingRateCents,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (staffRoleId.present) {
+      map['staff_role_id'] = Variable<String>(staffRoleId.value);
+    }
+    if (billingRateCents.present) {
+      map['billing_rate_cents'] = Variable<int>(billingRateCents.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerHourlyRatesCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('customerId: $customerId, ')
+          ..write('staffRoleId: $staffRoleId, ')
+          ..write('billingRateCents: $billingRateCents, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -27074,6 +27463,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $InventoryCountItemsTable(this);
   late final $TimeSheetsTable timeSheets = $TimeSheetsTable(this);
   late final $TimeEntriesTable timeEntries = $TimeEntriesTable(this);
+  late final $CustomerHourlyRatesTable customerHourlyRates =
+      $CustomerHourlyRatesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -27110,6 +27501,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     inventoryCountItems,
     timeSheets,
     timeEntries,
+    customerHourlyRates,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -27574,6 +27966,27 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('time_entries', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'companies',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('customer_hourly_rates', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'customers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('customer_hourly_rates', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'staff_roles',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('customer_hourly_rates', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -28238,6 +28651,30 @@ final class $$CompaniesTableReferences
     ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_timeEntriesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $CustomerHourlyRatesTable,
+    List<CustomerHourlyRate>
+  >
+  _customerHourlyRatesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.customerHourlyRates,
+        aliasName: 'companies__id__customer_hourly_rates__company_id',
+      );
+
+  $$CustomerHourlyRatesTableProcessedTableManager get customerHourlyRatesRefs {
+    final manager = $$CustomerHourlyRatesTableTableManager(
+      $_db,
+      $_db.customerHourlyRates,
+    ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _customerHourlyRatesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -29301,6 +29738,31 @@ class $$CompaniesTableFilterComposer
           }) => $$TimeEntriesTableFilterComposer(
             $db: $db,
             $table: $db.timeEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> customerHourlyRatesRefs(
+    Expression<bool> Function($$CustomerHourlyRatesTableFilterComposer f) f,
+  ) {
+    final $$CustomerHourlyRatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerHourlyRates,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerHourlyRatesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerHourlyRates,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -30788,6 +31250,32 @@ class $$CompaniesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> customerHourlyRatesRefs<T extends Object>(
+    Expression<T> Function($$CustomerHourlyRatesTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerHourlyRatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.customerHourlyRates,
+          getReferencedColumn: (t) => t.companyId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CustomerHourlyRatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.customerHourlyRates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CompaniesTableTableManager
@@ -30829,6 +31317,7 @@ class $$CompaniesTableTableManager
             bool inventoryCountsRefs,
             bool timeSheetsRefs,
             bool timeEntriesRefs,
+            bool customerHourlyRatesRefs,
           })
         > {
   $$CompaniesTableTableManager(_$AppDatabase db, $CompaniesTable table)
@@ -31243,6 +31732,7 @@ class $$CompaniesTableTableManager
                 inventoryCountsRefs = false,
                 timeSheetsRefs = false,
                 timeEntriesRefs = false,
+                customerHourlyRatesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -31273,6 +31763,7 @@ class $$CompaniesTableTableManager
                     if (inventoryCountsRefs) db.inventoryCounts,
                     if (timeSheetsRefs) db.timeSheets,
                     if (timeEntriesRefs) db.timeEntries,
+                    if (customerHourlyRatesRefs) db.customerHourlyRates,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -31802,6 +32293,27 @@ class $$CompaniesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (customerHourlyRatesRefs)
+                        await $_getPrefetchedData<
+                          Company,
+                          $CompaniesTable,
+                          CustomerHourlyRate
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CompaniesTableReferences
+                              ._customerHourlyRatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CompaniesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerHourlyRatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.companyId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -31848,6 +32360,7 @@ typedef $$CompaniesTableProcessedTableManager =
         bool inventoryCountsRefs,
         bool timeSheetsRefs,
         bool timeEntriesRefs,
+        bool customerHourlyRatesRefs,
       })
     >;
 typedef $$CustomersTableCreateCompanionBuilder =
@@ -32027,6 +32540,30 @@ final class $$CustomersTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _recurringInvoiceTemplatesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $CustomerHourlyRatesTable,
+    List<CustomerHourlyRate>
+  >
+  _customerHourlyRatesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.customerHourlyRates,
+        aliasName: 'customers__id__customer_hourly_rates__customer_id',
+      );
+
+  $$CustomerHourlyRatesTableProcessedTableManager get customerHourlyRatesRefs {
+    final manager = $$CustomerHourlyRatesTableTableManager(
+      $_db,
+      $_db.customerHourlyRates,
+    ).filter((f) => f.customerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _customerHourlyRatesRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -32315,6 +32852,31 @@ class $$CustomersTableFilterComposer
                     $removeJoinBuilderFromRootComposer,
               ),
         );
+    return f(composer);
+  }
+
+  Expression<bool> customerHourlyRatesRefs(
+    Expression<bool> Function($$CustomerHourlyRatesTableFilterComposer f) f,
+  ) {
+    final $$CustomerHourlyRatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerHourlyRates,
+      getReferencedColumn: (t) => t.customerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerHourlyRatesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerHourlyRates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
     return f(composer);
   }
 }
@@ -32738,6 +33300,32 @@ class $$CustomersTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> customerHourlyRatesRefs<T extends Object>(
+    Expression<T> Function($$CustomerHourlyRatesTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerHourlyRatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.customerHourlyRates,
+          getReferencedColumn: (t) => t.customerId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CustomerHourlyRatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.customerHourlyRates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CustomersTableTableManager
@@ -32760,6 +33348,7 @@ class $$CustomersTableTableManager
             bool projectsRefs,
             bool invoicesRefs,
             bool recurringInvoiceTemplatesRefs,
+            bool customerHourlyRatesRefs,
           })
         > {
   $$CustomersTableTableManager(_$AppDatabase db, $CustomersTable table)
@@ -32905,6 +33494,7 @@ class $$CustomersTableTableManager
                 projectsRefs = false,
                 invoicesRefs = false,
                 recurringInvoiceTemplatesRefs = false,
+                customerHourlyRatesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -32915,6 +33505,7 @@ class $$CustomersTableTableManager
                     if (invoicesRefs) db.invoices,
                     if (recurringInvoiceTemplatesRefs)
                       db.recurringInvoiceTemplates,
+                    if (customerHourlyRatesRefs) db.customerHourlyRates,
                   ],
                   addJoins:
                       <
@@ -33055,6 +33646,27 @@ class $$CustomersTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (customerHourlyRatesRefs)
+                        await $_getPrefetchedData<
+                          Customer,
+                          $CustomersTable,
+                          CustomerHourlyRate
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomersTableReferences
+                              ._customerHourlyRatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerHourlyRatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.customerId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -33082,6 +33694,7 @@ typedef $$CustomersTableProcessedTableManager =
         bool projectsRefs,
         bool invoicesRefs,
         bool recurringInvoiceTemplatesRefs,
+        bool customerHourlyRatesRefs,
       })
     >;
 typedef $$CustomerSitesTableCreateCompanionBuilder =
@@ -41627,6 +42240,30 @@ final class $$StaffRolesTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $CustomerHourlyRatesTable,
+    List<CustomerHourlyRate>
+  >
+  _customerHourlyRatesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.customerHourlyRates,
+        aliasName: 'staff_roles__id__customer_hourly_rates__staff_role_id',
+      );
+
+  $$CustomerHourlyRatesTableProcessedTableManager get customerHourlyRatesRefs {
+    final manager = $$CustomerHourlyRatesTableTableManager(
+      $_db,
+      $_db.customerHourlyRates,
+    ).filter((f) => f.staffRoleId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _customerHourlyRatesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StaffRolesTableFilterComposer
@@ -41727,6 +42364,31 @@ class $$StaffRolesTableFilterComposer
           }) => $$TimeEntriesTableFilterComposer(
             $db: $db,
             $table: $db.timeEntries,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> customerHourlyRatesRefs(
+    Expression<bool> Function($$CustomerHourlyRatesTableFilterComposer f) f,
+  ) {
+    final $$CustomerHourlyRatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerHourlyRates,
+      getReferencedColumn: (t) => t.staffRoleId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerHourlyRatesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerHourlyRates,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -41895,6 +42557,32 @@ class $$StaffRolesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> customerHourlyRatesRefs<T extends Object>(
+    Expression<T> Function($$CustomerHourlyRatesTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerHourlyRatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.customerHourlyRates,
+          getReferencedColumn: (t) => t.staffRoleId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$CustomerHourlyRatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.customerHourlyRates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$StaffRolesTableTableManager
@@ -41914,6 +42602,7 @@ class $$StaffRolesTableTableManager
             bool companyId,
             bool invoiceItemsRefs,
             bool timeEntriesRefs,
+            bool customerHourlyRatesRefs,
           })
         > {
   $$StaffRolesTableTableManager(_$AppDatabase db, $StaffRolesTable table)
@@ -41976,12 +42665,14 @@ class $$StaffRolesTableTableManager
                 companyId = false,
                 invoiceItemsRefs = false,
                 timeEntriesRefs = false,
+                customerHourlyRatesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (invoiceItemsRefs) db.invoiceItems,
                     if (timeEntriesRefs) db.timeEntries,
+                    if (customerHourlyRatesRefs) db.customerHourlyRates,
                   ],
                   addJoins:
                       <
@@ -42060,6 +42751,27 @@ class $$StaffRolesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (customerHourlyRatesRefs)
+                        await $_getPrefetchedData<
+                          StaffRole,
+                          $StaffRolesTable,
+                          CustomerHourlyRate
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StaffRolesTableReferences
+                              ._customerHourlyRatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StaffRolesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerHourlyRatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.staffRoleId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -42084,6 +42796,7 @@ typedef $$StaffRolesTableProcessedTableManager =
         bool companyId,
         bool invoiceItemsRefs,
         bool timeEntriesRefs,
+        bool customerHourlyRatesRefs,
       })
     >;
 typedef $$InvoiceItemsTableCreateCompanionBuilder =
@@ -53138,6 +53851,531 @@ typedef $$TimeEntriesTableProcessedTableManager =
         bool timeSheetId,
       })
     >;
+typedef $$CustomerHourlyRatesTableCreateCompanionBuilder =
+    CustomerHourlyRatesCompanion Function({
+      required String id,
+      required String companyId,
+      required String customerId,
+      required String staffRoleId,
+      required int billingRateCents,
+      Value<int> rowid,
+    });
+typedef $$CustomerHourlyRatesTableUpdateCompanionBuilder =
+    CustomerHourlyRatesCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> customerId,
+      Value<String> staffRoleId,
+      Value<int> billingRateCents,
+      Value<int> rowid,
+    });
+
+final class $$CustomerHourlyRatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $CustomerHourlyRatesTable,
+          CustomerHourlyRate
+        > {
+  $$CustomerHourlyRatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CompaniesTable _companyIdTable(_$AppDatabase db) => db.companies
+      .createAlias('customer_hourly_rates__company_id__companies__id');
+
+  $$CompaniesTableProcessedTableManager get companyId {
+    final $_column = $_itemColumn<String>('company_id')!;
+
+    final manager = $$CompaniesTableTableManager(
+      $_db,
+      $_db.companies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_companyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomersTable _customerIdTable(_$AppDatabase db) => db.customers
+      .createAlias('customer_hourly_rates__customer_id__customers__id');
+
+  $$CustomersTableProcessedTableManager get customerId {
+    final $_column = $_itemColumn<String>('customer_id')!;
+
+    final manager = $$CustomersTableTableManager(
+      $_db,
+      $_db.customers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $StaffRolesTable _staffRoleIdTable(_$AppDatabase db) => db.staffRoles
+      .createAlias('customer_hourly_rates__staff_role_id__staff_roles__id');
+
+  $$StaffRolesTableProcessedTableManager get staffRoleId {
+    final $_column = $_itemColumn<String>('staff_role_id')!;
+
+    final manager = $$StaffRolesTableTableManager(
+      $_db,
+      $_db.staffRoles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_staffRoleIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CustomerHourlyRatesTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerHourlyRatesTable> {
+  $$CustomerHourlyRatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get billingRateCents => $composableBuilder(
+    column: $table.billingRateCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CompaniesTableFilterComposer get companyId {
+    final $$CompaniesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableFilterComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableFilterComposer get customerId {
+    final $$CustomersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableFilterComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffRolesTableFilterComposer get staffRoleId {
+    final $$StaffRolesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffRoleId,
+      referencedTable: $db.staffRoles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffRolesTableFilterComposer(
+            $db: $db,
+            $table: $db.staffRoles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomerHourlyRatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerHourlyRatesTable> {
+  $$CustomerHourlyRatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get billingRateCents => $composableBuilder(
+    column: $table.billingRateCents,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CompaniesTableOrderingComposer get companyId {
+    final $$CompaniesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableOrderingComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableOrderingComposer get customerId {
+    final $$CustomersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableOrderingComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffRolesTableOrderingComposer get staffRoleId {
+    final $$StaffRolesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffRoleId,
+      referencedTable: $db.staffRoles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffRolesTableOrderingComposer(
+            $db: $db,
+            $table: $db.staffRoles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomerHourlyRatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerHourlyRatesTable> {
+  $$CustomerHourlyRatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get billingRateCents => $composableBuilder(
+    column: $table.billingRateCents,
+    builder: (column) => column,
+  );
+
+  $$CompaniesTableAnnotationComposer get companyId {
+    final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableAnnotationComposer get customerId {
+    final $$CustomersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StaffRolesTableAnnotationComposer get staffRoleId {
+    final $$StaffRolesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.staffRoleId,
+      referencedTable: $db.staffRoles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StaffRolesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.staffRoles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomerHourlyRatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerHourlyRatesTable,
+          CustomerHourlyRate,
+          $$CustomerHourlyRatesTableFilterComposer,
+          $$CustomerHourlyRatesTableOrderingComposer,
+          $$CustomerHourlyRatesTableAnnotationComposer,
+          $$CustomerHourlyRatesTableCreateCompanionBuilder,
+          $$CustomerHourlyRatesTableUpdateCompanionBuilder,
+          (CustomerHourlyRate, $$CustomerHourlyRatesTableReferences),
+          CustomerHourlyRate,
+          PrefetchHooks Function({
+            bool companyId,
+            bool customerId,
+            bool staffRoleId,
+          })
+        > {
+  $$CustomerHourlyRatesTableTableManager(
+    _$AppDatabase db,
+    $CustomerHourlyRatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerHourlyRatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomerHourlyRatesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$CustomerHourlyRatesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<String> staffRoleId = const Value.absent(),
+                Value<int> billingRateCents = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHourlyRatesCompanion(
+                id: id,
+                companyId: companyId,
+                customerId: customerId,
+                staffRoleId: staffRoleId,
+                billingRateCents: billingRateCents,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String companyId,
+                required String customerId,
+                required String staffRoleId,
+                required int billingRateCents,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerHourlyRatesCompanion.insert(
+                id: id,
+                companyId: companyId,
+                customerId: customerId,
+                staffRoleId: staffRoleId,
+                billingRateCents: billingRateCents,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomerHourlyRatesTable, CustomerHourlyRate>(
+                    table,
+                  ),
+                  $$CustomerHourlyRatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({companyId = false, customerId = false, staffRoleId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (companyId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.companyId,
+                                    referencedTable:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._companyIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._companyIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (customerId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.customerId,
+                                    referencedTable:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._customerIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._customerIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (staffRoleId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.staffRoleId,
+                                    referencedTable:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._staffRoleIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerHourlyRatesTableReferences
+                                            ._staffRoleIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$CustomerHourlyRatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerHourlyRatesTable,
+      CustomerHourlyRate,
+      $$CustomerHourlyRatesTableFilterComposer,
+      $$CustomerHourlyRatesTableOrderingComposer,
+      $$CustomerHourlyRatesTableAnnotationComposer,
+      $$CustomerHourlyRatesTableCreateCompanionBuilder,
+      $$CustomerHourlyRatesTableUpdateCompanionBuilder,
+      (CustomerHourlyRate, $$CustomerHourlyRatesTableReferences),
+      CustomerHourlyRate,
+      PrefetchHooks Function({
+        bool companyId,
+        bool customerId,
+        bool staffRoleId,
+      })
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -53211,4 +54449,6 @@ class $AppDatabaseManager {
       $$TimeSheetsTableTableManager(_db, _db.timeSheets);
   $$TimeEntriesTableTableManager get timeEntries =>
       $$TimeEntriesTableTableManager(_db, _db.timeEntries);
+  $$CustomerHourlyRatesTableTableManager get customerHourlyRates =>
+      $$CustomerHourlyRatesTableTableManager(_db, _db.customerHourlyRates);
 }

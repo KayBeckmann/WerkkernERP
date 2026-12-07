@@ -545,7 +545,15 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   List<String> get _existingGroupLabels =>
       {for (final item in _items) if (item.groupLabel != null) item.groupLabel!}.toList()..sort();
 
+  /// Eigene Stundensätze des aktuellen Kunden (A5/C15-Nachtrag) — beim
+  /// Öffnen des Dialogs gelesen, weil der Kunde im Beleg wechseln kann.
+  Future<Map<String, int>> _customerRates() => context
+      .read<CustomerHourlyRateRepository>()
+      .ratesFor(companyId: _customer.companyId, customerId: _customer.id);
+
   Future<void> _addItem() async {
+    final customerRates = await _customerRates();
+    if (!mounted) return;
     final result = await showInvoiceItemDialog(
       context: context,
       articles: _articles,
@@ -554,6 +562,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       allowHours: _kind != DocumentKind.deliveryNote,
       forceZeroVat: _isSmallBusinessExempt,
       staffRoles: _staffRoles,
+      customerRates: customerRates,
     );
     if (result == null) return;
     setState(() {
@@ -648,6 +657,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   /// können (Kay-Nachtrag 2026-10-16). `existingId` bleibt erhalten,
   /// damit `update()` dieselbe Zeile ersetzt statt eine neue anzulegen.
   Future<void> _editItem(_EditableItem item) async {
+    final customerRates = await _customerRates();
+    if (!mounted) return;
     final result = await showInvoiceItemDialog(
       context: context,
       articles: _articles,
@@ -657,6 +668,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       allowHours: _kind != DocumentKind.deliveryNote,
       forceZeroVat: _isSmallBusinessExempt,
       staffRoles: _staffRoles,
+      customerRates: customerRates,
     );
     if (result == null) return;
     setState(() {

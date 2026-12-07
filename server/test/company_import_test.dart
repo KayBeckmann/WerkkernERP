@@ -207,6 +207,14 @@ void runCompanyImportTests(RepositoryFactory create, {bool transactional = false
     expect(monteurRole['hourlyBillingCents'], 6800);
     expect(roles.firstWhere((r) => r['name'] == 'Meister')['hourlyBillingCents'], 0);
     expect(((order['items']! as List).single as Map)['staffRoleId'], monteurRole['id']);
+    // Format 5: Kundensatz mit neuen IDs für Kunde und Rolle.
+    expect(export['customerHourlyRates'], [
+      {
+        'customerId': ((export['customers']! as List).single as Map)['id'],
+        'staffRoleId': roles.firstWhere((r) => r['name'] == 'Meister')['id'],
+        'billingRateCents': 7900,
+      },
+    ]);
     final monteurUser = (await h.repository.findUserByEmail('monteur@example.com'))!.id;
     final chefUser = (await h.repository.findUserByEmail('chef@example.com'))!.id;
     final entries = (export['timeEntries']! as List).cast<Map<String, Object?>>();

@@ -200,6 +200,14 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'created_at': r.createdAt,
       });
     }
+    for (final r in data.customerHourlyRates) {
+      await insert('customer_hourly_rates', {
+        'company_id': companyId,
+        'customer_id': r.customerId,
+        'staff_role_id': r.staffRoleId,
+        'billing_rate_cents': r.billingRateCents,
+      });
+    }
     final byId = {for (final d in data.documents) d.id: d};
     Future<void> insertDocument(Document d) async {
       if (!inserted.add(d.id)) return;

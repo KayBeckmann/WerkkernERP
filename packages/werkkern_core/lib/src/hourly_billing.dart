@@ -11,20 +11,22 @@ const unassignedHoursDescription = 'Geleistete Stunden (Ist-Zeit)';
 
 /// Verrechnungssatz (Preis je Stunde für den Kunden) einer Rolle.
 ///
-/// Einzige Stelle, an der der Stundenpreis ermittelt wird. [customerId]
-/// und [workDate] sind für die vorgemerkten Erweiterungen da
-/// (kundenspezifische Sätze, Zuschläge für Nacht/Überstunden/Wochenende,
-/// Kay 2026-11-03: „Das kommt erst später.“) und werden heute nicht
-/// ausgewertet.
+/// Einzige Stelle, an der der Stundenpreis ermittelt wird. Ein eigener
+/// Satz des Kunden für diese Rolle ([customerRateCents], Kay 07.12.2026)
+/// hat Vorrang vor dem Satz der Rolle. [workDate] bleibt für die
+/// vorgemerkten Zuschläge (Nacht/Überstunden/Wochenende — vorerst
+/// manuell, Kay 07.12.2026) und wird heute nicht ausgewertet.
 ///
 /// `null` = kein Satz hinterlegt (0 €) — der Aufrufer lässt den Preis
 /// dann leer, statt still 0 € zu berechnen.
 int? resolveHourlyBillingRateCents({
   required int roleBillingRateCents,
-  String? customerId,
+  int? customerRateCents,
   DateTime? workDate,
-}) =>
-    roleBillingRateCents > 0 ? roleBillingRateCents : null;
+}) {
+  if (customerRateCents != null && customerRateCents > 0) return customerRateCents;
+  return roleBillingRateCents > 0 ? roleBillingRateCents : null;
+}
 
 /// Stunden-Position aus dem Auftrag (geplante Stunden), Preisquelle beim
 /// Umwandeln.
@@ -92,7 +94,8 @@ List<BookedHoursLine> billBookedHoursByRole({
   required Map<String?, Decimal> bookedHoursByRole,
   required List<PlannedHoursItem> plannedItems,
   required List<BillingRole> roles,
-  String? customerId,
+  // Eigene Sätze des Kunden je Rolle (Rollen-ID → Cent).
+  Map<String, int> customerRates = const {},
 }) {
   if (plannedItems.isEmpty) throw ArgumentError('Keine Stunden-Positionen im Auftrag.');
   final roleById = {for (final r in roles) r.id: r};
@@ -120,7 +123,7 @@ List<BookedHoursLine> billBookedHoursByRole({
   for (final roleId in ordered) {
     final role = roleById[roleId]!;
     final planned = plannedItems.where((i) => i.staffRoleId == roleId).firstOrNull;
-    final rate = resolveHourlyBillingRateCents(roleBillingRateCents: role.billingRateCents, customerId: customerId);
+    final rate = resolveHourlyBillingRateCents(roleBillingRateCents: role.billingRateCents, customerRateCents: customerRates[roleId]);
     final source = planned ?? fallback;
     lines.add(BookedHoursLine(
       staffRoleId: roleId,

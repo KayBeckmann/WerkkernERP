@@ -1658,3 +1658,26 @@ class TimeSheets extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Eigener Verrechnungssatz eines Kunden je Rolle (Kay, 07.12.2026:
+/// „kundenspezifische Abrechnungssätze“). Hat beim Anlegen von Stunden-
+/// Positionen und beim Abrechnen gebuchter Stunden Vorrang vor dem Satz
+/// der Rolle (`resolveHourlyBillingRateCents` in werkkern_core).
+class CustomerHourlyRates extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId =>
+      text().references(Companies, #id, onDelete: KeyAction.cascade)();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.cascade)();
+  TextColumn get staffRoleId =>
+      text().references(StaffRoles, #id, onDelete: KeyAction.cascade)();
+  IntColumn get billingRateCents => integer()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {customerId, staffRoleId},
+      ];
+}

@@ -285,5 +285,9 @@ void main() {
 
     final cleared = payload(await callTool(mcp, 'set_customer_billing_address', {'customerId': customer['id'], 'clear': true})) as Map;
     expect(cleared['billingStreet'], isNull);
+
+    // A5/C15-Nachtrag: Kundensätze lesen (pflegen nur der Admin in der App).
+    final rates = payload(await callTool(mcp, 'list_customer_hourly_rates', {'customerId': customer['id']})) as Map;
+    expect(rates['hourlyRates'], isEmpty);
   });
 }

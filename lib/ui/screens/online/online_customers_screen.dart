@@ -3,6 +3,7 @@ import 'package:werkkern_client/werkkern_client.dart';
 
 import '../../../domain/services/online_session.dart';
 import '../../widgets/customer_contacts.dart';
+import '../../widgets/customer_hourly_rates.dart';
 import '../../widgets/customer_sites.dart';
 import '../../widgets/site_overview.dart';
 import 'online_document_screen.dart';
@@ -223,9 +224,43 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
     return latest;
   }
 
+  /// A5/C15-Nachtrag: eigene Stundensätze je Rolle — nur mit Modul
+  /// Zeiterfassung und Leserecht auf die Rollen (wie der Server prüft).
+  Future<List<HourlyRateRow>> _hourlyRates(String customerId) async {
+    final session = widget.session;
+    if (!session.modules.contains('timeTracking') ||
+        !(session.isAdmin || session.can('timeTracking.read') || session.can('timeTracking.write'))) {
+      return const [];
+    }
+    try {
+      final roles = await session.client.staffRoles();
+      if (roles.isEmpty) return const [];
+      final rates = await session.client.customerHourlyRates(customerId);
+      return hourlyRateRows([for (final r in roles) (id: r.id, name: r.name, billingCents: r.hourlyBillingCents)], rates);
+    } on Exception {
+      return const [];
+    }
+  }
+
+  Future<List<HourlyRateRow>?> _saveHourlyRates(String customerId, Map<String, int?> rates) async {
+    try {
+      for (final e in rates.entries) {
+        await widget.session.client.setCustomerHourlyRate(customerId, e.key, e.value);
+      }
+    } on Exception catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Stundensätze nicht gespeichert: $e')));
+      }
+      return null;
+    }
+    return _hourlyRates(customerId);
+  }
+
   Future<void> _open(OnlineCustomer customer) async {
     var current = customer;
     final canWrite = widget.session.can('customers.write');
+    final hourlyRates = await _hourlyRates(customer.id);
+    if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CustomerDetailPage(
@@ -248,6 +283,9 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
           onSaveSite: canWrite ? (site) => _saveSite(current, site) : null,
           onDeleteSite: canWrite ? (site) => _deleteSite(current, site) : null,
           onOpenSite: (site) => _openSite(current, site),
+          hourlyRates: hourlyRates,
+          // Pflegen nur der Admin — wie die Rollensätze selbst.
+          onSaveHourlyRates: widget.session.isAdmin ? (rates) => _saveHourlyRates(customer.id, rates) : null,
         ),
       ),
     );

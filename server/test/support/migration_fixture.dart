@@ -384,6 +384,10 @@ Map<String, Object?> sampleMigrationPackage() {
       {'id': 'r1', 'name': 'Monteur', 'hourlyCostCents': 4500, 'hourlyBillingCents': 6800, 'createdAt': at},
       {'id': 'r2', 'name': 'Meister', 'hourlyCostCents': 6500, 'createdAt': at},
     ],
+    // Format 5: eigener Stundensatz des Kunden für den Meister.
+    'customerHourlyRates': [
+      {'customerId': 'c1', 'staffRoleId': 'r2', 'billingRateCents': 7900},
+    ],
     'timeEntries': [
       {
         'date': '$year-01-18',

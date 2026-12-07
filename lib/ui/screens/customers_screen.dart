@@ -7,10 +7,12 @@ import '../../data/database/database.dart';
 import '../../data/database/tables.dart' show InvoiceStatus;
 import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/payment_term_repository.dart';
+import '../../data/repositories/staff_role_repository.dart';
 import '../../domain/services/active_company_service.dart';
 import '../widgets/customer_contacts.dart';
 import '../../data/repositories/invoice_repository.dart';
 import '../../data/repositories/project_repository.dart';
+import '../widgets/customer_hourly_rates.dart';
 import '../widgets/customer_sites.dart';
 import '../widgets/site_overview.dart';
 import 'invoice_editor_screen.dart';
@@ -343,9 +345,33 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return [for (final t in terms) (id: t.id, label: t.label)];
   }
 
+  /// A5/C15-Nachtrag: eigene Stundensätze je Rolle (leer ohne Rollen).
+  Future<List<HourlyRateRow>> _hourlyRates(Customer customer) async {
+    final roles = await context.read<StaffRoleRepository>().listForCompany(customer.companyId);
+    if (roles.isEmpty || !mounted) return const [];
+    final rates = await context
+        .read<CustomerHourlyRateRepository>()
+        .ratesFor(companyId: customer.companyId, customerId: customer.id);
+    return hourlyRateRows([for (final r in roles) (id: r.id, name: r.name, billingCents: r.hourlyBillingRateCents)], rates);
+  }
+
+  Future<List<HourlyRateRow>?> _saveHourlyRates(Customer customer, Map<String, int?> rates) async {
+    final repository = context.read<CustomerHourlyRateRepository>();
+    for (final e in rates.entries) {
+      await repository.setRate(
+        companyId: customer.companyId,
+        customerId: customer.id,
+        staffRoleId: e.key,
+        billingRateCents: e.value,
+      );
+    }
+    return mounted ? _hourlyRates(customer) : null;
+  }
+
   Future<void> _open(Customer customer) async {
     final data = await _formData(customer);
     final sites = await _sites(customer);
+    final hourlyRates = await _hourlyRates(customer);
     if (!mounted) return;
     final siteRepository = context.read<CustomerSiteRepository>();
     await Navigator.of(context).push(
@@ -357,6 +383,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
           onSaveSite: (site) => _saveSite(customer, site),
           onDeleteSite: (site) => siteRepository.deleteOrArchive(companyId: customer.companyId, id: site.id!),
           onOpenSite: (site) => _openSite(customer, site),
+          hourlyRates: hourlyRates,
+          onSaveHourlyRates: (rates) => _saveHourlyRates(customer, rates),
         ),
       ),
     );

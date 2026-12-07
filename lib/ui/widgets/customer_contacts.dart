@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:werkkern_core/werkkern_core.dart' show EInvoiceFormat, billingAddressFromFields, parsePostalAddress;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'customer_hourly_rates.dart';
 import 'customer_sites.dart';
 import 'section_label.dart';
 
@@ -638,8 +639,16 @@ class CustomerDetailPage extends StatefulWidget {
     this.onSaveSite,
     this.onDeleteSite,
     this.onOpenSite,
+    this.hourlyRates = const [],
+    this.onSaveHourlyRates,
   });
   final CustomerFormResult customer;
+
+  /// A5/C15-Nachtrag: eigene Stundensätze je Rolle (leer = keine Rollen,
+  /// Abschnitt verborgen). [onSaveHourlyRates] `null` = nur lesen; liefert
+  /// den gespeicherten Stand.
+  final List<HourlyRateRow> hourlyRates;
+  final Future<List<HourlyRateRow>?> Function(Map<String, int?> rates)? onSaveHourlyRates;
   final Future<CustomerFormResult?> Function(CustomerFormResult current)? onEdit;
   final List<SiteData> sites;
   final Future<SiteData?> Function(SiteData site)? onSaveSite;
@@ -655,6 +664,17 @@ class CustomerDetailPage extends StatefulWidget {
 class _CustomerDetailPageState extends State<CustomerDetailPage> {
   late CustomerFormResult _customer = widget.customer;
   late List<SiteData> _sites = [...widget.sites];
+  late List<HourlyRateRow> _hourlyRates = widget.hourlyRates;
+
+  Future<void> _editHourlyRates() async {
+    final rates = await showDialog<Map<String, int?>>(
+      context: context,
+      builder: (_) => CustomerHourlyRatesDialog(rows: _hourlyRates),
+    );
+    if (rates == null) return;
+    final saved = await widget.onSaveHourlyRates!(rates);
+    if (saved != null && mounted) setState(() => _hourlyRates = saved);
+  }
 
   Future<void> _edit() async {
     final updated = await widget.onEdit!(_customer);
@@ -809,6 +829,13 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
                 ),
               ),
             ),
+          if (_hourlyRates.isNotEmpty) ...[
+            const SectionLabel('Eigene Stundensätze'),
+            CustomerHourlyRatesSection(
+              rows: _hourlyRates,
+              onEdit: widget.onSaveHourlyRates == null ? null : _editHourlyRates,
+            ),
+          ],
           const SectionLabel('Kontaktpersonen'),
           if (c.contacts.isEmpty)
             const ListTile(title: Text('Keine Kontaktpersonen hinterlegt.')),

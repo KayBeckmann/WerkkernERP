@@ -1425,7 +1425,7 @@ class BusinessRoutes {
           for (final r in await business.listStaffRoles(companyId))
             BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingCents),
         ],
-        customerId: source.customerId,
+        customerRates: await business.customerHourlyRates(companyId, source.customerId),
       );
     }
     var sortOrder = 0;
