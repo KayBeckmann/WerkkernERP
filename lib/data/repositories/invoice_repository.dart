@@ -16,6 +16,7 @@ import 'number_sequence_repository.dart';
 import 'payment_term_repository.dart';
 import 'stock_ledger.dart';
 import 'time_entry_repository.dart';
+import '../../domain/services/company_address.dart';
 
 /// Eine einzugebende Rechnungsposition (noch ohne ID — die vergibt das
 /// Repository beim Speichern).
@@ -686,7 +687,7 @@ class InvoiceRepository {
           customerSnapshotVatId: Value(customer.vatId),
           siteSnapshot: Value(addressing.site?.encode()),
           companySnapshotName: Value(company.name),
-          companySnapshotAddress: Value(company.address),
+          companySnapshotAddress: Value(companyAddressOf(company)),
           companySnapshotTaxNumber: Value(company.taxNumber),
           companySnapshotVatId: Value(company.vatId),
           companySnapshotIban: Value(company.iban),

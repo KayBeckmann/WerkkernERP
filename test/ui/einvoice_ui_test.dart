@@ -64,14 +64,14 @@ void main() {
     await tester.tap(find.text('Anlegen'));
     await tester.pumpAndSettle();
 
-    // Einstellungen → Firmendaten (neu offline), Freitext zerlegen lassen.
+    // Einstellungen → Firmendaten: Straße/PLZ/Ort sind die einzige Anschrift.
     await _tapSidebar(tester, 'Einstellungen');
     await tester.tap(find.text('Firmendaten'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Anschrift (Freitext, fürs PDF)'), 'Musterstraße 1, 23966 Wismar');
-    await tester.tap(find.byTooltip('Aus der Anschrift übernehmen'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, 'Musterstraße 1'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Anschrift (Freitext, fürs PDF)'), findsNothing);
+    await tester.enterText(find.byKey(const Key('company-street')), 'Musterstraße 1');
+    await tester.enterText(find.byKey(const Key('company-postal-code')), '23966');
+    await tester.enterText(find.byKey(const Key('company-city')), 'Wismar');
     await tester.enterText(find.widgetWithText(TextField, 'Steuernummer'), '079/123/45678');
     await tester.enterText(find.widgetWithText(TextField, 'IBAN'), 'DE02 1203 0000 0000 2020 51');
     await tester.enterText(find.widgetWithText(TextField, 'E-Mail'), 'info@elektro.example');

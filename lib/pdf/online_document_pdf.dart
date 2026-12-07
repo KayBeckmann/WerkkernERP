@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:werkkern_client/werkkern_client.dart';
 import 'package:werkkern_core/werkkern_core.dart' show DocumentPaymentTerms, SiteSnapshot, quoteValidityText;
 
+import '../domain/services/company_address.dart';
 import '../data/database/tables.dart' show DocumentKind;
 import '../data/repositories/invoice_repository.dart' show AdvancePaymentEntry;
 import '../domain/models/money.dart';
@@ -62,7 +63,7 @@ PdfDocumentData onlineDocumentPdfData(
     serviceDate: document.serviceDate,
     serviceDateEnd: document.serviceDateEnd,
     companySnapshotName: company?.name,
-    companySnapshotAddress: company?.address,
+    companySnapshotAddress: company?.displayAddress,
     companySnapshotTaxNumber: company?.taxNumber,
     companySnapshotVatId: company?.vatId,
     companySnapshotIban: company?.iban,

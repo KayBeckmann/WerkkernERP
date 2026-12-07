@@ -22,6 +22,7 @@ import 'package:werkkern_core/werkkern_core.dart'
         eInvoiceXmlFileName,
         formatHours,
         normalizeServicePeriod,
+        missingCompanyAddressFields,
         SiteSnapshot;
 
 import '../widgets/invoice_cancellation_dialog.dart';
@@ -1289,12 +1290,18 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     final invoice = _currentInvoice;
     if (invoice == null) return;
 
+    // Eindeutige Firmenanschrift (A5/C15-Nachtrag): fehlende Teile vor dem
+    // Einfrieren konkret benennen.
+    final company = context.read<ActiveCompanyService>().active!;
+    final missing = missingCompanyAddressFields(street: company.street, postalCode: company.postalCode, city: company.city);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('${DocumentLabels.title(_kind)} finalisieren?'),
         content: Text(
-          '${DocumentLabels.finalizeConfirmSentence(_kind)} Diese Aktion ist nicht umkehrbar.',
+          '${DocumentLabels.finalizeConfirmSentence(_kind)} Diese Aktion ist nicht umkehrbar.'
+          '${missing.isEmpty ? '' : '\n\nHinweis: In den Firmendaten fehlt ${missing.join(', ')} — '
+              'die Anschrift auf dem Beleg ist damit unvollständig (Einstellungen → Firmendaten).'}',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),

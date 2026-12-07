@@ -2,6 +2,8 @@
 /// Siehe Roadmap-Abschnitt B1 und [[Decisions/ADR-0001-phase-b-architektur]].
 library;
 
+import 'package:werkkern_core/werkkern_core.dart' show companyAddressDisplay;
+
 /// Globale Nutzeridentität — **nicht** firmengebunden (anders als die
 /// Offline-App, die companyId-isolierte Stammdaten je Firma hält).
 /// Ein Nutzer kann über [Membership] zu mehreren Firmen gehören
@@ -201,7 +203,39 @@ class CompanyProfile {
   /// A2-Nachtrag: optionale Skonto-Vorgabe der Firma (beide oder keins).
   final double? skontoPercent;
   final int? skontoDays;
+
+  /// Seit dem A5/C15-Nachtrag nur noch die aus Straße/PLZ/Ort abgeleitete
+  /// Anzeige; der alte Freitext zählt nur, solange diese Felder leer sind
+  /// ([displayAddress]).
   final String? address;
+
+  CompanyProfile copyWithAddress(String? value) => CompanyProfile(
+        companyId: companyId,
+        address: value,
+        taxNumber: taxNumber,
+        vatId: vatId,
+        iban: iban,
+        email: email,
+        phone: phone,
+        footerText: footerText,
+        footerColumns: footerColumns,
+        documentTexts: documentTexts,
+        smallBusinessExempt: smallBusinessExempt,
+        street: street,
+        postalCode: postalCode,
+        city: city,
+        countryCode: countryCode,
+        bic: bic,
+        skontoPercent: skontoPercent,
+        skontoDays: skontoDays,
+        quoteValidityDays: quoteValidityDays,
+        pdfLayout: pdfLayout,
+        pdfLogoBase64: pdfLogoBase64,
+      );
+
+  /// Eindeutige Firmenanschrift fürs PDF (siehe `companyAddressDisplay`).
+  String? get displayAddress =>
+      companyAddressDisplay(street: street, postalCode: postalCode, city: city, countryCode: countryCode, legacy: address);
 
   /// C15 E-Rechnung: strukturierte Anschrift (BG-5) und BIC (BT-86).
   final String? street;

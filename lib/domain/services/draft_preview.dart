@@ -2,6 +2,7 @@ import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
 import '../../data/repositories/invoice_repository.dart' show DocumentTermsInput;
 import 'document_addressing.dart';
+import 'company_address.dart';
 
 /// Unverbindlicher Beleg für die Entwurfsvorschau (`buildDraftPreviewPdf`)
 /// aus dem aktuellen Editorstand und den Live-Stammdaten — vor der
@@ -51,7 +52,7 @@ Invoice draftPreviewInvoice({
       customerSnapshotAddress: addressing == null ? customer.address : addressing.customerAddress,
       customerSnapshotVatId: customer.vatId,
       companySnapshotName: company.name,
-      companySnapshotAddress: company.address,
+      companySnapshotAddress: companyAddressOf(company),
       companySnapshotTaxNumber: company.taxNumber,
       companySnapshotVatId: company.vatId,
       companySnapshotIban: company.iban,
