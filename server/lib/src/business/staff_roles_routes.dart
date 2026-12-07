@@ -25,6 +25,8 @@ class StaffRoleRoutes {
     router.post('/staff-roles', _create);
     router.put('/staff-roles/<id>', _update);
     router.delete('/staff-roles/<id>', _delete);
+    router.get('/customers/<id>/hourly-rates', _listCustomerRates);
+    router.put('/customers/<id>/hourly-rates/<roleId>', _setCustomerRate);
   }
 
   Future<bool> _moduleEnabled(AuthContext ctx) async =>
@@ -129,5 +131,40 @@ class StaffRoleRoutes {
     }
     await auth.audit(admin.auth!, 'staffRole.delete', 'staffRole', id);
     return Response(204);
+  }
+
+  /// Eigene Stundensätze eines Kunden (A5/C15-Nachtrag). Lesen darf jedes
+  /// Mitglied — der Positionsdialog schlägt damit den Preis vor.
+  Future<Response> _listCustomerRates(Request request, String customerId) async {
+    final ctx = await auth.requireSession(request);
+    if (ctx == null) return jsonError('Nicht angemeldet.', status: 401);
+    final companyId = ctx.session.companyId;
+    if (await business.findCustomer(companyId, customerId) == null) {
+      return jsonError('Kunde nicht gefunden.', status: 404);
+    }
+    final rates = await business.customerHourlyRates(companyId, customerId);
+    return jsonOk({
+      'hourlyRates': [
+        for (final e in rates.entries) {'staffRoleId': e.key, 'billingRateCents': e.value},
+      ],
+    });
+  }
+
+  /// Body `{"billingRateCents": 6500}`; `null`/0 entfernt den Satz.
+  Future<Response> _setCustomerRate(Request request, String customerId, String roleId) async {
+    final admin = await _admin(request);
+    if (admin.error != null) return admin.error!;
+    final companyId = admin.auth!.session.companyId;
+    if (await business.findCustomer(companyId, customerId) == null) {
+      return jsonError('Kunde nicht gefunden.', status: 404);
+    }
+    if (await business.findStaffRole(companyId, roleId) == null) {
+      return jsonError('Rolle nicht gefunden.', status: 404);
+    }
+    final raw = (await readJsonBody(request))['billingRateCents'];
+    if (raw != null && (raw is! int || raw < 0)) return jsonError('billingRateCents (Cent, ≥ 0) erwartet.');
+    await business.setCustomerHourlyRate(companyId, customerId, roleId, raw as int?);
+    await auth.audit(admin.auth!, 'customer.hourlyRate', 'customer', customerId);
+    return jsonOk({'staffRoleId': roleId, 'billingRateCents': (raw ?? 0) > 0 ? raw : null});
   }
 }

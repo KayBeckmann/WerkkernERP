@@ -990,8 +990,20 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     }
   }
 
+  /// Eigene Stundensätze des Kunden (A5/C15-Nachtrag) — nur mit Rollen
+  /// relevant; ohne Antwort gilt der Rollensatz.
+  Future<Map<String, int>> _loadCustomerRates() async {
+    if (_staffRoles.isEmpty || widget.session.offlineOnly) return const {};
+    try {
+      return await _client.customerHourlyRates(_document!.customerId);
+    } on Exception {
+      return const {};
+    }
+  }
+
   Future<void> _addItem() async {
     final articles = await _loadArticles();
+    final customerRates = await _loadCustomerRates();
     if (!mounted) return;
     final item = await showOnlineItemDialog(
       context,
@@ -1000,6 +1012,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
       allowHours: _document!.kind != 'deliveryNote',
       forceZeroVat: _smallBusiness,
       staffRoles: _staffRoles,
+      customerRates: customerRates,
     );
     if (item == null) return;
     setState(() {
@@ -1079,6 +1092,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
   /// offline).
   Future<void> _editItem(int index) async {
     final articles = await _loadArticles();
+    final customerRates = await _loadCustomerRates();
     if (!mounted) return;
     final item = await showOnlineItemDialog(
       context,
@@ -1088,6 +1102,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
       allowHours: _document!.kind != 'deliveryNote',
       forceZeroVat: _smallBusiness,
       staffRoles: _staffRoles,
+      customerRates: customerRates,
     );
     if (item == null) return;
     setState(() {

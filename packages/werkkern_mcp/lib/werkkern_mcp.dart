@@ -315,6 +315,13 @@ final List<_Tool> _tools = [
     (c, a) => c.request('GET', '/time-entries', query: _query(a, ['documentId', 'projectId', 'from', 'to', 'mine'])),
   ),
   _Tool(
+    'list_customer_hourly_rates',
+    'Eigene Stundensätze eines Kunden je Rolle (staffRoleId → billingRateCents). Für Stunden-Positionen gilt: '
+        'Kundensatz vor dem Verrechnungssatz der Rolle. Pflegen nur der Admin in der App.',
+    _object({'customerId': _string}, ['customerId']),
+    (c, a) => c.request('GET', '/customers/${a['customerId']}/hourly-rates'),
+  ),
+  _Tool(
     'create_time_entry',
     'Eigene Arbeitszeit buchen — auf einen Auftrag/eine Rechnung (documentId) oder ein Projekt (projectId).',
     _object({

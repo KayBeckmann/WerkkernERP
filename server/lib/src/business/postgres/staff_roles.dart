@@ -65,4 +65,33 @@ mixin _PostgresStaffRoles implements StaffRoleStore {
     });
     return result.affectedRows > 0;
   }
+
+  @override
+  Future<Map<String, int>> customerHourlyRates(String companyId, String customerId) async {
+    final result = await _q(
+      'SELECT staff_role_id, billing_rate_cents FROM customer_hourly_rates '
+      'WHERE company_id = @companyId AND customer_id = @customerId',
+      {'companyId': companyId, 'customerId': customerId},
+    );
+    return {for (final r in result) r[0] as String: r[1] as int};
+  }
+
+  @override
+  Future<void> setCustomerHourlyRate(String companyId, String customerId, String staffRoleId, int? billingRateCents) async {
+    final key = {'companyId': companyId, 'customerId': customerId, 'roleId': staffRoleId};
+    if (billingRateCents == null || billingRateCents <= 0) {
+      await _q(
+        'DELETE FROM customer_hourly_rates WHERE company_id = @companyId AND customer_id = @customerId '
+        'AND staff_role_id = @roleId',
+        key,
+      );
+      return;
+    }
+    await _q(
+      'INSERT INTO customer_hourly_rates (company_id, customer_id, staff_role_id, billing_rate_cents) '
+      'VALUES (@companyId, @customerId, @roleId, @rate) '
+      'ON CONFLICT (customer_id, staff_role_id) DO UPDATE SET billing_rate_cents = EXCLUDED.billing_rate_cents',
+      {...key, 'rate': billingRateCents},
+    );
+  }
 }

@@ -53,6 +53,9 @@ class CompanyImportData {
   final binStocks = <ArticleBinStock>[];
   final defaultBins = <String, String>{};
   final staffRoles = <StaffRole>[];
+
+  /// Eigene Stundensätze je Kunde und Rolle (Format 5).
+  final customerHourlyRates = <({String customerId, String staffRoleId, int billingRateCents})>[];
   final paymentTerms = <PaymentTerm>[];
   final timeEntries = <TimeEntry>[];
   final timeSheets = <TimeSheet>[];
@@ -87,6 +90,7 @@ class CompanyImportData {
     'inventoryCounts': inventoryCounts.length,
     'storageLocations': storageLocations.length,
     'staffRoles': staffRoles.length,
+    'customerHourlyRates': customerHourlyRates.length,
     'timeEntries': timeEntries.length,
     'timeSheets': timeSheets.length,
   };
@@ -455,6 +459,7 @@ class _Parser {
     _projects(_list(p, 'projects'));
     // Rollen vor den Dokumenten: Stunden-Positionen verweisen auf sie.
     _roles(_list(p, 'staffRoles'));
+    _customerRates(_list(p, 'customerHourlyRates'));
     _documents(_list(p, 'documents'));
     _fleet(_list(p, 'vehicles'), _list(p, 'vehicleCosts'));
     _recurring(_list(p, 'recurringTemplates'));
@@ -1038,6 +1043,17 @@ class _Parser {
       data.staffRoles.add(role);
       _roleRates[oldId] = role.hourlyCostCents;
       _roleNames[oldId] = role.name;
+    }
+  }
+
+  void _customerRates(List<(int, Map<String, Object?>)> rates) {
+    for (final (i, ro) in rates) {
+      final r = _R(ro, 'customerHourlyRates[$i]');
+      final customerId = _ref('customer', r.str('customerId'), r.path);
+      final roleId = _ref('staffRole', r.str('staffRoleId'), r.path);
+      final cents = r.optInt('billingRateCents') ?? 0;
+      if (customerId == null || roleId == null || cents <= 0) continue;
+      data.customerHourlyRates.add((customerId: customerId, staffRoleId: roleId, billingRateCents: cents));
     }
   }
 

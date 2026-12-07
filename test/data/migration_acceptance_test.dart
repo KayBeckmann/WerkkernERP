@@ -101,6 +101,9 @@ void main() {
     final monteur = await StaffRoleRepository(
       db,
     ).create(companyId: companyId, name: 'Monteur', hourlyCostRateCents: 4500, hourlyBillingRateCents: 7000);
+    // Format 5: eigener Stundensatz des Kunden.
+    await CustomerHourlyRateRepository(db)
+        .setRate(companyId: companyId, customerId: customer.id, staffRoleId: monteur.id, billingRateCents: 6400);
 
     // Bestellung mit Wareneingang → Bestand 50 m.
     final orders = PurchaseOrderRepository(db, numbers);
@@ -287,6 +290,7 @@ void main() {
     }
     final monteurOnline = onlineRoleList.singleWhere((r) => r.name == 'Monteur');
     expect((monteurOnline.hourlyCostCents, monteurOnline.hourlyBillingCents), (4500, 7000));
+    expect(await client.customerHourlyRates((await client.customers()).single.id), {monteurOnline.id: 6400});
 
     // Offene Posten nach derselben Regel wie der Offline-Bildschirm
     // (überfällige Rechnung + noch offene Abschlagsrechnung).

@@ -45,4 +45,17 @@ extension StaffRoleApi on WerkkernApiClient {
   }
 
   Future<void> deleteStaffRole(String id) => request('DELETE', '/staff-roles/$id');
+
+  /// Eigene Stundensätze eines Kunden (A5/C15-Nachtrag): Rollen-ID → Cent.
+  Future<Map<String, int>> customerHourlyRates(String customerId) async {
+    final j = await request('GET', '/customers/$customerId/hourly-rates') as Map<String, Object?>;
+    return {
+      for (final r in (j['hourlyRates'] as List).cast<Map<String, Object?>>())
+        r['staffRoleId'] as String: r['billingRateCents'] as int,
+    };
+  }
+
+  /// `null` oder 0 entfernt den Satz — dann gilt wieder der Rollensatz.
+  Future<void> setCustomerHourlyRate(String customerId, String staffRoleId, int? billingRateCents) =>
+      request('PUT', '/customers/$customerId/hourly-rates/$staffRoleId', body: {'billingRateCents': billingRateCents});
 }

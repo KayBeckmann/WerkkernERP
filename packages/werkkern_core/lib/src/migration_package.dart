@@ -9,7 +9,9 @@ const migrationPackageFormat = 'werkkernerp-migration';
 /// Kunden, Standort an Kontaktpersonen, Belegen, Projekten und Vorlagen.
 /// Version 4 (Kay, 07.12.2026): Packungseinheit an Lieferantenpreisen und
 /// Bestellpositionen.
-const migrationPackageVersion = 4;
+/// Version 5 (Kay, 07.12.2026): eigene Stundensätze je Kunde und Rolle
+/// (`customerHourlyRates`).
+const migrationPackageVersion = 5;
 
 /// Schlüssel in `roleAssignments` für Zeitbuchungen ohne Rolle.
 const migrationNoRoleKey = '-';

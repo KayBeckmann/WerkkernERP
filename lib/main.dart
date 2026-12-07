@@ -129,6 +129,9 @@ class WerkkernErpApp extends StatelessWidget {
         Provider<CustomerSiteRepository>(
           create: (context) => CustomerSiteRepository(context.read<AppDatabase>()),
         ),
+        Provider<CustomerHourlyRateRepository>(
+          create: (context) => CustomerHourlyRateRepository(context.read<AppDatabase>()),
+        ),
         Provider<SupplierRepository>(
           create: (context) => SupplierRepository(context.read<AppDatabase>()),
         ),

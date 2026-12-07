@@ -12,6 +12,7 @@ import '../../domain/services/invoice_totals_service.dart';
 import '../../domain/services/stock_booking_service.dart';
 import '../database/database.dart';
 import '../database/tables.dart';
+import 'customer_repository.dart' show CustomerHourlyRateRepository;
 import 'number_sequence_repository.dart';
 import 'payment_term_repository.dart';
 import 'stock_ledger.dart';
@@ -1012,7 +1013,8 @@ class InvoiceRepository {
           roles: [
             for (final r in roles) BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingRateCents),
           ],
-          customerId: source.customerId,
+          // Eigene Sätze des Kunden haben Vorrang (Kay, 07.12.2026).
+          customerRates: await CustomerHourlyRateRepository(_db).ratesFor(companyId: companyId, customerId: source.customerId),
         );
         for (final line in lines) {
           newItems.add(

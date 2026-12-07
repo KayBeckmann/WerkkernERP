@@ -109,6 +109,11 @@ class ExportRoutes {
       'recurringTemplates': recurring,
       'projects': [for (final p in await business.listProjects(companyId, includeArchived: true)) p.toJson()],
       'staffRoles': [for (final r in await business.listStaffRoles(companyId)) r.toJson()],
+      'customerHourlyRates': [
+        for (final c in await business.listCustomers(companyId))
+          for (final e in (await business.customerHourlyRates(companyId, c.id)).entries)
+            {'customerId': c.id, 'staffRoleId': e.key, 'billingRateCents': e.value},
+      ],
       'timeEntries': [for (final t in await business.listTimeEntries(companyId)) t.toJson()],
       'timeSheets': timeSheets,
       'vehicles': [for (final v in await business.listVehicles(companyId, includeInactive: true)) v.toJson()],

@@ -52,7 +52,23 @@ final List<Future<void> Function(Session db)> _steps = [
   _step37ServicePeriod,
   _step38CustomerSites,
   _step39PackagingUnits,
+  _step40CustomerHourlyRates,
 ];
+
+/// Eigene Stundensätze je Kunde und Rolle (A5/C15-Nachtrag, Kay
+/// 07.12.2026): Vorrang vor dem Verrechnungssatz der Rolle; ohne Eintrag
+/// gilt der Rollensatz wie bisher.
+Future<void> _step40CustomerHourlyRates(Session db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS customer_hourly_rates (
+      company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      staff_role_id TEXT NOT NULL REFERENCES staff_roles(id) ON DELETE CASCADE,
+      billing_rate_cents INTEGER NOT NULL,
+      PRIMARY KEY (customer_id, staff_role_id)
+    );
+  ''');
+}
 
 /// Packungs- und Verbrauchseinheit (A1/C5-Nachtrag, Kay 07.12.2026):
 /// Bestelleinheit und Inhalt je Lieferantenpreis, Preis netto/brutto mit

@@ -34,6 +34,8 @@ Gerätetests auf echtem Android stehen für alle Zeilen noch aus.
 | Mahnwesen (Fristen, Gebühren, Zins, Texte, Schonfrist für „sofort“) | ja | ja | gleich | getestet (Schonfrist), sonst Code |
 | Versand (SMTP), Mailvorlagen | ja | ja | Transport unterschiedlich, siehe Abschnitt 4 | Code |
 | Rollen & Stundensätze | ja | ja | gleich | Code |
+| **Eigene Stundensätze je Kunde und Rolle** (07.12.2026) | neu | neu (Pflege nur Admin) | gleich | getestet (Vorschlag in der Position, Ist-Stunden aus Auftrag, In-Memory und PostgreSQL) |
+| **Firmenanschrift nur strukturiert** (07.12.2026) | neu | neu | gleich; Warnung beim Finalisieren bei fehlenden Angaben | getestet |
 | Daten & Sicherung | Backup/Restore der SQLite-Datei | Datenexport; Sicherung durch den Betreiber | bewusst verschieden (Infrastruktur) | Code |
 | Datenbank-Verschlüsselung | ja | – | nur lokal sinnvoll | – |
 | Mitglieder, Gruppen & Rechte, Einladungen, Protokoll | – | ja | bewusst online (Mehrbenutzer) | – |
@@ -58,6 +60,8 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | **Entwurfsvorschau: Zahlungsbedingung, Skonto, Bindefrist** | **behoben** (fehlten in der Vorschau) | ja | getestet |
 | **Belegdatum änderbar, Leistungsdatum oder -zeitraum** (02.12.2026) | neu | neu | getestet (Speichern, Umwandlung, PDF beide Layouts, E-Rechnung KoSIT/Mustang) |
 | **Rechnungsanschrift und Standort/Leistungsort** (07.12.2026) | neu | neu | getestet (Schnappschuss, PDF beide Layouts, Auftrag mit Ansprechpartner vor Ort, E-Rechnung KoSIT/Mustang, Umzug mit byte-gleichem PDF) |
+| **Kapitel und Zusammenstellung im Nord-Briefbogen** (07.12.2026) | neu | neu (gleicher PDF-Baustein) | getestet (Nummerierung, Kapitelsumme, Zusammenstellung); klassisches Layout unverändert |
+| **Packungseinheit beim Lieferanten** (07.12.2026): Bestellung in Packungen, Bestand und Kundenbeleg in Stück, Preis netto/brutto | neu | neu | getestet (Kalkulation, Wareneingang, Beleg je Steuersatz, Bestellvorschlag; In-Memory und PostgreSQL) |
 | E-Rechnung (ZUGFeRD/XRechnung) | ja | ja | Code; das Logo ändert nur die Ansicht, nicht die XML |
 | Teilen/Download, Mailanhang | ja | ja | Code |
 
@@ -70,6 +74,8 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | Umzugspaket Offline → Online | Layout, Logo und Fußzeilenspalten der Firma sowie Beleg-Schnappschüsse werden übertragen. Der Server prüft das Logo und weist kaputte Logos oder unbekannte Layouts ab. | getestet (App und Server, In-Memory) |
 | App-Update (Drift-Schema 49 → 50) | Rechnungsanschrift, Kundenstandorte, Standort an Kontakten/Belegen/Projekten/Vorlagen; Altdaten unverändert | getestet |
 | Umzugspaket Format 3 | Rechnungsanschrift, Standorte (neue IDs), Ansprechpartner vor Ort, Standort und Standort-Schnappschuss an Belegen, Projekten und Vorlagen; Format 1/2 weiter lesbar | getestet (App und Server, In-Memory und PostgreSQL) |
+| App-Update (Drift-Schema 50 → 52) | Packungsfelder an Lieferantenpreisen/Bestellpositionen (ohne Inhalt 1:1), neue Tabelle für Kundenstundensätze; Altdaten unverändert | getestet |
+| Umzugspaket Format 4/5 | Packungseinheit an Lieferantenpreisen und Bestellpositionen (4), eigene Stundensätze je Kunde und Rolle mit neuen IDs (5); ältere Formate weiter lesbar | getestet (App und Server, In-Memory und PostgreSQL) |
 
 ## 4. SMTP
 

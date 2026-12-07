@@ -44,4 +44,11 @@ abstract interface class StaffRoleStore {
   /// Gebuchte Zeiten behalten ihren eingefrorenen Satz, verlieren nur
   /// den Rollenbezug.
   Future<bool> deleteStaffRole(String companyId, String id);
+
+  /// Eigene Stundensätze eines Kunden (A5/C15-Nachtrag): Rollen-ID →
+  /// Cent je Stunde. Vorrang vor [StaffRole.hourlyBillingCents].
+  Future<Map<String, int>> customerHourlyRates(String companyId, String customerId);
+
+  /// `null` oder 0 entfernt den Eintrag (dann gilt wieder der Rollensatz).
+  Future<void> setCustomerHourlyRate(String companyId, String customerId, String staffRoleId, int? billingRateCents);
 }

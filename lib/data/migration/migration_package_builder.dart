@@ -501,6 +501,10 @@ class MigrationPackageBuilder {
             'createdAt': _ts(r.createdAt),
           },
       ],
+      'customerHourlyRates': [
+        for (final r in await (db.select(db.customerHourlyRates)..where((r) => r.companyId.equals(companyId))).get())
+          {'customerId': r.customerId, 'staffRoleId': r.staffRoleId, 'billingRateCents': r.billingRateCents},
+      ],
       'timeEntries': [
         for (final t in await (db.select(db.timeEntries)..where((t) => t.companyId.equals(companyId))).get())
           {

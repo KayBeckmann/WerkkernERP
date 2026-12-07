@@ -229,6 +229,7 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     _customers.removeWhere((c) => c.companyId == companyId && c.id == id);
     _contacts.removeWhere((x) => x.companyId == companyId && x.customerId == id);
     _sites.removeWhere((x) => x.companyId == companyId && x.customerId == id);
+    _customerHourlyRates.removeWhere((key, _) => key.$1 == companyId && key.$2 == id);
     return true;
   }
 
@@ -790,6 +791,9 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     }
     _defaultBin.addAll(data.defaultBins);
     _staffRoles.addAll(data.staffRoles);
+    for (final r in data.customerHourlyRates) {
+      _customerHourlyRates[(companyId, r.customerId, r.staffRoleId)] = r.billingRateCents;
+    }
     if (data.paymentTerms.isNotEmpty) _paymentTerms.removeWhere((t) => t.companyId == companyId);
     _paymentTerms.addAll(data.paymentTerms);
     _timeEntries.addAll(data.timeEntries);

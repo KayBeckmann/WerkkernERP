@@ -11,7 +11,25 @@ void main() {
 
   test('Verrechnungssatz 0 € gilt als nicht hinterlegt', () {
     expect(resolveHourlyBillingRateCents(roleBillingRateCents: 0), isNull);
-    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 6500, customerId: 'c'), 6500);
+    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 6500), 6500);
+  });
+
+  test('eigener Kundensatz hat Vorrang vor dem Rollensatz, 0/null fällt zurück', () {
+    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 6500, customerRateCents: 5900), 5900);
+    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 0, customerRateCents: 5900), 5900);
+    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 6500, customerRateCents: 0), 6500);
+    expect(resolveHourlyBillingRateCents(roleBillingRateCents: 6500, customerRateCents: null), 6500);
+  });
+
+  test('Ist-Stunden: Auftrags-Position vor Kundensatz vor Rollensatz', () {
+    final lines = billBookedHoursByRole(
+      bookedHoursByRole: {'m': d('2'), 'x': d('1')},
+      plannedItems: const [PlannedHoursItem(staffRoleId: 'm', unitPriceCents: 6000, vatRatePercent: 19)],
+      roles: const [monteur, meister],
+      customerRates: const {'m': 5500, 'x': 7900},
+    );
+    expect(lines[0].unitPriceCents, 6000, reason: 'im Auftrag vereinbart');
+    expect(lines[1].unitPriceCents, 7900, reason: 'Kundensatz statt 85 € Rollensatz');
   });
 
   test('eine Position je Rolle, Preis aus Auftrags-Position derselben Rolle vor Verrechnungssatz', () {
