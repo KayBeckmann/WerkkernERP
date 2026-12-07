@@ -64,6 +64,8 @@ EInvoiceData _sample(
   String? referenced,
   DocumentPaymentTerms? terms,
   DateTime? serviceDateEnd,
+  EInvoiceParty? buyer,
+  EInvoiceShipTo? shipTo,
 }) =>
     EInvoiceData(
       profile: profile,
@@ -75,7 +77,8 @@ EInvoiceData _sample(
       dueDate: DateTime(2026, 11, 30),
       paymentTerms: 'Zahlbar innerhalb 14 Tagen ohne Abzug.',
       seller: _seller,
-      buyer: _buyer,
+      buyer: buyer ?? _buyer,
+      shipTo: shipTo,
       smallBusinessExempt: exempt,
       priorPayments: prior,
       referencedInvoiceNumber: referenced,
@@ -95,6 +98,32 @@ Map<String, EInvoiceData> _samples(EInvoiceProfile p) => {
         number: 'R-26006',
         exempt: true,
         terms: const DocumentPaymentTerms(label: '30 Tage', netDays: 30, skontoPercent: 3, skontoDays: 10),
+      ),
+      // Rechnungsanschrift mit Empfängerzeile und Standort als
+      // Lieferanschrift (BG-13/BG-15), Kay 07.12.2026.
+      'standort': _sample(
+        p,
+        number: 'R-26009',
+        buyer: EInvoiceParty(
+          name: _buyer.name,
+          address: billingAddressFromFields(
+            recipient: 'c/o Hausverwaltung Ostsee',
+            street: 'Postfach 12',
+            postalCode: '24103',
+            city: 'Kiel',
+          )!,
+          email: _buyer.email,
+          leitwegId: _buyer.leitwegId,
+          contactName: _buyer.contactName,
+        ),
+        shipTo: siteSnapshotFrom(
+          name: 'MFH Hauptstraße 5',
+          reference: 'O-12',
+          street: 'Hauptstraße 5',
+          postalCode: '24103',
+          city: 'Kiel',
+          detail: 'Whg. 3',
+        )!.shipTo,
       ),
       // Leistungszeitraum (BG-14), Kay 02.12.2026.
       'leistungszeitraum': _sample(p, number: 'R-26008', serviceDateEnd: DateTime(2026, 11, 14)),
