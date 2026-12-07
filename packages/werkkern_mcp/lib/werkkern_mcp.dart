@@ -34,8 +34,48 @@ const _string = {'type': 'string'};
 /// Kontaktperson eines Kunden.
 const _contact = {
   'type': 'object',
-  'properties': {'name': _string, 'role': _string, 'email': _string, 'phone': _string},
+  'properties': {
+    'name': _string,
+    'role': _string,
+    'email': _string,
+    'phone': _string,
+    'siteId': {'type': 'string', 'description': 'Ansprechpartner vor Ort an diesem Standort (aus list_sites)'},
+  },
   'required': ['name'],
+};
+
+/// Abweichende Rechnungsanschrift (Kay, 07.12.2026): ganz oder gar nicht.
+const _billing = {
+  'billingRecipient': {
+    'type': 'string',
+    'description': 'Empfängerzeile unter dem Kundennamen, z. B. "Buchhaltung" oder "c/o Hausverwaltung X"',
+  },
+  'billingStreet': _string,
+  'billingPostalCode': _string,
+  'billingCity': _string,
+  'billingCountryCode': {'type': 'string', 'description': 'ISO-Ländercode, Standard DE'},
+};
+
+/// Standortfelder (Niederlassung, Objekt, Baustelle …).
+const _siteFields = {
+  'name': {'type': 'string', 'description': 'Bezeichnung, z. B. "Niederlassung Kiel" oder "MFH Hauptstraße 5"'},
+  'reference': {'type': 'string', 'description': 'Standort-/Kostenstellennummer des Kunden'},
+  'street': _string,
+  'postalCode': _string,
+  'city': _string,
+  'countryCode': _string,
+  'notes': _string,
+};
+
+/// Standort am Beleg.
+const _documentSite = {
+  'siteId': {'type': 'string', 'description': 'Standort des Kunden (aus list_sites) = Leistungsort'},
+  'siteDetail': {'type': 'string', 'description': 'Bereich am Standort, z. B. "Whg. 3, 2. OG" oder "Halle 4"'},
+  'addressChoice': {
+    'type': 'string',
+    'enum': ['auto', 'main', 'billing'],
+    'description': 'auto: Rechnungen an die Rechnungsanschrift, Angebote/Aufträge an die Hauptanschrift',
+  },
 };
 
 final _item = {
@@ -79,14 +119,16 @@ Map<String, Object?> _withoutId(Map<String, Object?> args) => {
 final List<_Tool> _tools = [
   _Tool(
     'list_customers',
-    'Kunden der Firma auflisten, optional nach Namen filtern.',
+    'Kunden der Firma mit Kontaktpersonen, Rechnungsanschrift und Standorten auflisten. query findet Name '
+        'sowie Standortname, -nummer und -anschrift (z. B. "Hauptstraße 5" findet den Vermieter).',
     _object({'query': _string}),
     (c, a) => c.request('GET', '/customers', query: {if (a['query'] != null) 'q': a['query'] as String}),
   ),
   _Tool(
     'create_customer',
     'Neuen Kunden anlegen. invoiceEmail = eigene Adresse für Rechnungen/Mahnungen; contacts = Kontaktpersonen '
-        '(Name, Funktion wie "Buchhaltung", E-Mail, Telefon).',
+        '(Name, Funktion wie "Buchhaltung", E-Mail, Telefon). billing* = abweichende Rechnungsanschrift '
+        '(Straße, PLZ und Ort zusammen); Standorte danach mit create_site.',
     _object({
       'name': _string,
       'address': _string,
@@ -96,8 +138,48 @@ final List<_Tool> _tools = [
       'invoiceEmail': _string,
       'contacts': {'type': 'array', 'items': _contact},
       'notes': _string,
+      ..._billing,
     }, ['name']),
     (c, a) => c.request('POST', '/customers', body: a),
+  ),
+  _Tool(
+    'set_customer_billing_address',
+    'Abweichende Rechnungsanschrift eines Kunden setzen (Straße, PLZ und Ort zusammen) oder mit clear=true '
+        'entfernen. Rechnungen, Gutschriften und Mahnungen gehen dann dorthin, Angebote/Aufträge an die Hauptanschrift.',
+    _object({'customerId': _string, 'clear': {'type': 'boolean'}, ..._billing}, ['customerId']),
+    (c, a) async {
+      final customer = await c.request('GET', '/customers/${a['customerId']}') as Map<String, Object?>;
+      final clear = a['clear'] == true;
+      return c.request('PUT', '/customers/${a['customerId']}', body: {
+        // Der Server verlangt den Namen; übrige Felder bleiben erhalten.
+        for (final key in ['name', 'address', 'email', 'phone', 'vatId', 'notes']) key: customer[key],
+        for (final key in _billing.keys) key: clear ? null : a[key],
+      });
+    },
+  ),
+  _Tool(
+    'list_sites',
+    'Standorte (Niederlassungen, Objekte, Baustellen) auflisten — eines Kunden oder ohne customerId alle der Firma.',
+    _object({'customerId': _string}),
+    (c, a) => c.request('GET', a['customerId'] == null ? '/sites' : '/customers/${a['customerId']}/sites'),
+  ),
+  _Tool(
+    'create_site',
+    'Standort eines Kunden anlegen (Niederlassung, Mietobjekt, Baustelle, Werk). Erscheint als Leistungsort auf den Belegen.',
+    _object({'customerId': _string, ..._siteFields}, ['customerId', 'name']),
+    (c, a) => c.request('POST', '/customers/${a['customerId']}/sites', body: {
+      for (final e in a.entries)
+        if (e.key != 'customerId') e.key: e.value,
+    }),
+  ),
+  _Tool(
+    'update_site',
+    'Standort ändern oder archivieren (archived=true). Nicht genannte Felder bleiben unverändert.',
+    _object({'customerId': _string, 'id': _string, ..._siteFields, 'archived': {'type': 'boolean'}}, ['customerId', 'id', 'name']),
+    (c, a) => c.request('PUT', '/customers/${a['customerId']}/sites/${a['id']}', body: {
+      for (final e in a.entries)
+        if (e.key != 'customerId' && e.key != 'id') e.key: e.value,
+    }),
   ),
   _Tool(
     'list_articles',
@@ -107,7 +189,8 @@ final List<_Tool> _tools = [
   ),
   _Tool(
     'list_documents',
-    'Dokumente (Rechnungen, Angebote, ...) auflisten. Filter: kind, status (draft|finalized), query (Nummer/Kunde).',
+    'Dokumente (Rechnungen, Angebote, ...) auflisten. Filter: kind, status (draft|finalized), query '
+        '(Nummer/Kunde/Standort), siteId (nur Belege dieses Standorts).',
     _object({
       'kind': {'type': 'string', 'enum': _kinds},
       'status': {
@@ -115,11 +198,13 @@ final List<_Tool> _tools = [
         'enum': ['draft', 'finalized'],
       },
       'query': _string,
+      'siteId': _string,
     }),
     (c, a) => c.request('GET', '/documents', query: {
       if (a['kind'] != null) 'kind': a['kind'] as String,
       if (a['status'] != null) 'status': a['status'] as String,
       if (a['query'] != null) 'q': a['query'] as String,
+      if (a['siteId'] != null) 'siteId': a['siteId'] as String,
     }),
   ),
   _Tool(
@@ -131,7 +216,7 @@ final List<_Tool> _tools = [
   _Tool(
     'create_document_draft',
     'Neuen Dokument-ENTWURF anlegen (wird nie automatisch finalisiert). kind Standard: invoice. '
-        'contactId = Kontaktperson des Kunden (aus list_customers).',
+        'contactId = Kontaktperson des Kunden (aus list_customers); siteId/siteDetail = Leistungsort.',
     _object({
       'customerId': _string,
       'contactId': _string,
@@ -139,6 +224,7 @@ final List<_Tool> _tools = [
       'items': {'type': 'array', 'items': _item},
       'notes': _string,
       'paymentTerms': _string,
+      ..._documentSite,
     }, ['customerId']),
     (c, a) => c.request('POST', '/documents', body: a),
   ),
@@ -151,11 +237,14 @@ final List<_Tool> _tools = [
       'version': {'type': 'integer'},
       'items': {'type': 'array', 'items': _item},
       'notes': _string,
+      ..._documentSite,
     }, ['id', 'version', 'items']),
     (c, a) => c.request('PUT', '/documents/${a['id']}', body: {
       'version': a['version'],
       'items': a['items'],
       if (a.containsKey('notes')) 'notes': a['notes'],
+      for (final key in _documentSite.keys)
+        if (a.containsKey(key)) key: a[key],
     }),
   ),
   _Tool(
@@ -208,8 +297,9 @@ final List<_Tool> _tools = [
   ),
   _Tool(
     'create_project',
-    'Neues Projekt anlegen; die Projektnummer vergibt der Server.',
-    _object({'name': _string, 'customerId': _string}, ['name']),
+    'Neues Projekt anlegen; die Projektnummer vergibt der Server. siteId = Standort des Kunden, neue Belege '
+        'im Projekt übernehmen ihn.',
+    _object({'name': _string, 'customerId': _string, 'siteId': _string}, ['name']),
     (c, a) => c.request('POST', '/projects', body: a),
   ),
   _Tool(
