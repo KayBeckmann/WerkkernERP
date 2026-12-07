@@ -1,8 +1,11 @@
+import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
+import 'package:werkkern_core/werkkern_core.dart' show SupplierPriceBasis, packsForUnits, unitsForPacks;
 
 import '../database/database.dart';
 import '../database/tables.dart';
+import 'article_repository.dart' show supplierPriceBasisOf;
 import 'stock_ledger.dart';
 import 'number_sequence_repository.dart';
 
@@ -15,14 +18,58 @@ class PurchaseOrderItemInput {
     required this.description,
     required this.quantity,
     this.purchasePriceCents,
+    this.orderUnit,
+    this.packQuantity,
+    this.priceIsGross,
+    this.vatRatePercent,
   });
 
   final String? id;
   final String? articleId;
   final String description;
+
+  /// Menge in Bestelleinheiten (bei Packungen: Anzahl Packungen).
   final double quantity;
+
+  /// Preis je Bestelleinheit.
   final int? purchasePriceCents;
+
+  /// Packungseinheit (A1/C5-Nachtrag). Alle `null` bei einer Artikel-
+  /// Position: aus der Zuordnung Artikel × Lieferant der Bestellung
+  /// übernehmen.
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool? priceIsGross;
+  final double? vatRatePercent;
+
+  bool get _packUnset => orderUnit == null && packQuantity == null && priceIsGross == null && vatRatePercent == null;
+
+  /// Position aus einer Lieferantenzuordnung: [units] Verbrauchseinheiten
+  /// werden in (aufgerundete) Bestelleinheiten umgerechnet.
+  factory PurchaseOrderItemInput.fromSupplierPrice({
+    required String articleId,
+    required String description,
+    required double units,
+    required ArticleSupplierPrice price,
+  }) {
+    final basis = supplierPriceBasisOf(price);
+    final packs = packsForUnits(Decimal.parse(units.toString()), basis.packSize);
+    return PurchaseOrderItemInput(
+      articleId: articleId,
+      description: description,
+      quantity: packs.toDouble(),
+      purchasePriceCents: price.purchasePriceCents,
+      orderUnit: price.orderUnit,
+      packQuantity: price.packQuantity,
+      priceIsGross: price.priceIsGross,
+      vatRatePercent: price.vatRatePercent,
+    );
+  }
 }
+
+/// Stückkosten einer Zuordnung für den Vergleich „günstigster Lieferant“
+/// — Packungen mit unterschiedlichem Inhalt werden so vergleichbar.
+Decimal _unitCost(ArticleSupplierPrice p) => supplierPriceBasisOf(p).unitCostCents(smallBusinessExempt: false);
 
 /// Ein Artikel, der beim automatischen Erzeugen aus einem Auftrag oder
 /// einer Mindestbestand-Meldung keinem Lieferanten/Preis zugeordnet
@@ -132,7 +179,15 @@ class PurchaseOrderRepository {
     await (_db.delete(_db.purchaseOrderItems)
           ..where((i) => i.purchaseOrderId.equals(purchaseOrderId)))
         .go();
+    final order = await (_db.select(_db.purchaseOrders)..where((p) => p.id.equals(purchaseOrderId))).getSingle();
     for (final item in items) {
+      // Packungsangaben ohne ausdrückliche Eingabe aus der Zuordnung des
+      // Bestell-Lieferanten übernehmen.
+      final price = item.articleId == null || !item._packUnset
+          ? null
+          : await (_db.select(_db.articleSupplierPrices)
+                ..where((p) => p.articleId.equals(item.articleId!) & p.supplierId.equals(order.supplierId)))
+              .getSingleOrNull();
       await _db.into(_db.purchaseOrderItems).insert(
             PurchaseOrderItemsCompanion.insert(
               id: item.id ?? _uuid.v4(),
@@ -141,6 +196,10 @@ class PurchaseOrderRepository {
               description: item.description,
               quantity: item.quantity,
               purchasePriceCents: Value(item.purchasePriceCents),
+              orderUnit: Value(item.orderUnit ?? price?.orderUnit),
+              packQuantity: Value(item.packQuantity ?? price?.packQuantity),
+              priceIsGross: Value(item.priceIsGross ?? price?.priceIsGross ?? false),
+              vatRatePercent: Value(item.vatRatePercent ?? price?.vatRatePercent ?? 19),
             ),
           );
     }
@@ -352,7 +411,9 @@ class PurchaseOrderRepository {
 
       final items = await itemsFor(id);
       final itemsById = {for (final item in items) item.id: item};
-      var receivedValueCents = 0;
+      final company = await (_db.select(_db.companies)..where((c) => c.id.equals(companyId))).getSingle();
+      // Beleg je Steuersatz, brutto — bei § 19 UStG ohne Vorsteuer (0 %).
+      final grossByVat = <double, Decimal>{};
       final now = DateTime.now();
 
       for (final entry in receipts.entries) {
@@ -371,8 +432,20 @@ class PurchaseOrderRepository {
         await (_db.update(_db.purchaseOrderItems)..where((i) => i.id.equals(item.id)))
             .write(PurchaseOrderItemsCompanion(receivedQuantity: Value(newReceived)));
         if (item.purchasePriceCents != null) {
-          receivedValueCents += (item.purchasePriceCents! * entry.value).round();
+          final basis = SupplierPriceBasis(
+            priceCents: item.purchasePriceCents!,
+            isGross: item.priceIsGross,
+            vatRatePercent: item.vatRatePercent,
+          );
+          final rate = company.isSmallBusinessExempt ? 0.0 : item.vatRatePercent;
+          grossByVat[rate] = (grossByVat[rate] ?? Decimal.zero) +
+              basis.packGrossCents * Decimal.parse(entry.value.toString());
         }
+        // A1/C5-Nachtrag: Bestelleinheiten × Inhalt = Verbrauchseinheiten.
+        final units = unitsForPacks(
+          Decimal.parse(entry.value.toString()),
+          item.packQuantity == null ? null : Decimal.tryParse(item.packQuantity!),
+        ).toDouble();
 
         if (item.articleId != null) {
           // C5.4: Zielplatz je Position ([targetBins], Schlüssel =
@@ -381,7 +454,7 @@ class PurchaseOrderRepository {
           await ledger.book(
             companyId: companyId,
             articleId: item.articleId!,
-            delta: entry.value,
+            delta: units,
             type: StockMovementType.purchaseOrderReceipt,
             binKey: targetBins[item.id] ?? await ledger.defaultReceiptBin(companyId: companyId, articleId: item.articleId!),
             referenceLabel: order.orderNumber,
@@ -390,15 +463,17 @@ class PurchaseOrderRepository {
         }
       }
 
-      if (receivedValueCents > 0) {
+      for (final e in grossByVat.entries) {
+        final cents = e.value.round().toBigInt().toInt();
+        if (cents <= 0) continue;
         await _db.into(_db.expenses).insert(
               ExpensesCompanion.insert(
                 id: _uuid.v4(),
                 companyId: companyId,
                 date: now,
                 description: 'Wareneingang zu Bestellung ${order.orderNumber ?? order.id}',
-                amountGrossCents: receivedValueCents,
-                vatRatePercent: 0,
+                amountGrossCents: cents,
+                vatRatePercent: e.key,
                 categoryId: Value(order.expenseCategoryId),
                 supplierReference: Value(order.orderNumber),
                 projectId: Value(order.projectId),
@@ -483,11 +558,11 @@ class PurchaseOrderRepository {
             continue;
           }
           itemInputs.add(
-            PurchaseOrderItemInput(
+            PurchaseOrderItemInput.fromSupplierPrice(
               articleId: entry.key,
               description: article.name,
-              quantity: entry.value,
-              purchasePriceCents: price.purchasePriceCents,
+              units: entry.value,
+              price: price,
             ),
           );
         }
@@ -518,15 +593,13 @@ class PurchaseOrderRepository {
             );
             continue;
           }
-          final cheapest = prices.reduce(
-            (a, b) => a.purchasePriceCents <= b.purchasePriceCents ? a : b,
-          );
+          final cheapest = prices.reduce((a, b) => _unitCost(a) <= _unitCost(b) ? a : b);
           itemsBySupplier.putIfAbsent(cheapest.supplierId, () => []).add(
-            PurchaseOrderItemInput(
+            PurchaseOrderItemInput.fromSupplierPrice(
               articleId: entry.key,
               description: article.name,
-              quantity: entry.value,
-              purchasePriceCents: cheapest.purchasePriceCents,
+              units: entry.value,
+              price: cheapest,
             ),
           );
         }
@@ -585,7 +658,7 @@ class PurchaseOrderRepository {
               ..where((p) => p.articleId.equals(article.id)))
             .get();
         if (prices.isNotEmpty) {
-          chosenPrice = prices.reduce((a, b) => a.purchasePriceCents <= b.purchasePriceCents ? a : b);
+          chosenPrice = prices.reduce((a, b) => _unitCost(a) <= _unitCost(b) ? a : b);
         }
       }
       if (chosenPrice == null) {
@@ -596,11 +669,11 @@ class PurchaseOrderRepository {
       }
 
       itemsBySupplier.putIfAbsent(chosenPrice.supplierId, () => []).add(
-            PurchaseOrderItemInput(
+            PurchaseOrderItemInput.fromSupplierPrice(
               articleId: article.id,
               description: article.name,
-              quantity: shortfall,
-              purchasePriceCents: chosenPrice.purchasePriceCents,
+              units: shortfall,
+              price: chosenPrice,
             ),
           );
     }

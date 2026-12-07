@@ -4,6 +4,7 @@
 library;
 
 import 'package:decimal/decimal.dart';
+import 'package:werkkern_core/werkkern_core.dart' show SupplierPriceBasis, unitsForPacks;
 
 import 'request_util.dart';
 
@@ -96,11 +97,43 @@ class PurchaseOrderItem {
     this.receivedQuantity = '0',
     required this.sortOrder,
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    this.priceIsGross = false,
+    this.vatRatePercent = 19,
   });
 
   /// C5.2-Nachtrag: beim Finalisieren aus der Zuordnung Artikel ×
   /// Lieferant eingefroren.
   final String? supplierArticleNumber;
+
+  /// Packungseinheit als Schnappschuss (A1/C5-Nachtrag): [quantity] und
+  /// [receivedQuantity] zählen Bestelleinheiten, der Wareneingang bucht
+  /// Bestelleinheiten × Inhalt in den Bestand.
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
+
+  /// Verbrauchseinheiten für [packs] Bestelleinheiten.
+  Decimal unitsFor(Decimal packs) =>
+      unitsForPacks(packs, packQuantity == null ? null : Decimal.tryParse(packQuantity!));
+
+  PurchaseOrderItem withReceived(String received) => PurchaseOrderItem(
+        id: id,
+        purchaseOrderId: purchaseOrderId,
+        articleId: articleId,
+        description: description,
+        quantity: quantity,
+        purchasePriceCents: purchasePriceCents,
+        receivedQuantity: received,
+        sortOrder: sortOrder,
+        supplierArticleNumber: supplierArticleNumber,
+        orderUnit: orderUnit,
+        packQuantity: packQuantity,
+        priceIsGross: priceIsGross,
+        vatRatePercent: vatRatePercent,
+      );
 
   PurchaseOrderItem withSupplierArticleNumber(String? number) => PurchaseOrderItem(
         id: id,
@@ -112,6 +145,10 @@ class PurchaseOrderItem {
         receivedQuantity: receivedQuantity,
         sortOrder: sortOrder,
         supplierArticleNumber: number,
+        orderUnit: orderUnit,
+        packQuantity: packQuantity,
+        priceIsGross: priceIsGross,
+        vatRatePercent: vatRatePercent,
       );
   final String id;
   final String purchaseOrderId;
@@ -136,7 +173,37 @@ class PurchaseOrderItem {
         'purchasePriceCents': purchasePriceCents,
         'receivedQuantity': receivedQuantity,
         'supplierArticleNumber': supplierArticleNumber,
+        'orderUnit': orderUnit,
+        'packQuantity': packQuantity,
+        'priceIsGross': priceIsGross,
+        'vatRatePercent': vatRatePercent,
       };
+}
+
+/// Beleg eines Wareneingangs je Steuersatz, brutto in Cent (A1/C5-
+/// Nachtrag): Preise je Bestelleinheit netto oder brutto; bei § 19 UStG
+/// ohne Vorsteuer (Satz 0). Offline wie online.
+Map<double, int> receiptGrossByVat(
+  Map<String, Decimal> receipts,
+  Map<String, PurchaseOrderItem> items, {
+  required bool smallBusinessExempt,
+}) {
+  final sums = <double, Decimal>{};
+  for (final entry in receipts.entries) {
+    final item = items[entry.key];
+    if (item == null || item.purchasePriceCents == null || entry.value <= Decimal.zero) continue;
+    final basis = SupplierPriceBasis(
+      priceCents: item.purchasePriceCents!,
+      isGross: item.priceIsGross,
+      vatRatePercent: item.vatRatePercent,
+    );
+    final rate = smallBusinessExempt ? 0.0 : item.vatRatePercent;
+    sums[rate] = (sums[rate] ?? Decimal.zero) + basis.packGrossCents * entry.value;
+  }
+  return {
+    for (final e in sums.entries)
+      if (e.value.round().toBigInt().toInt() > 0) e.key: e.value.round().toBigInt().toInt(),
+  };
 }
 
 abstract interface class PurchasingStore {
@@ -168,5 +235,6 @@ abstract interface class PurchasingStore {
     Map<String, String> targetBins = const {},
     required String userId,
     required DateTime now,
+    bool smallBusinessExempt = false,
   });
 }

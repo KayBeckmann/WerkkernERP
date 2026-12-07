@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 import 'package:uuid/uuid.dart';
@@ -14,8 +15,11 @@ import 'suppliers.dart';
 /// `articles.read`, Pflege mit `articles.write` (Stammdaten des
 /// Artikelbereichs, wie offline unter „Artikel“).
 class SupplierRoutes {
-  SupplierRoutes({required this.business, required this.auth});
+  SupplierRoutes({required this.business, required this.auth, Future<bool> Function(String companyId)? smallBusinessOf})
+      : smallBusinessOf = smallBusinessOf ?? ((_) async => false);
 
+  /// § 19 UStG der Firma: Bruttopreise sind dann die Kostenbasis.
+  final Future<bool> Function(String companyId) smallBusinessOf;
   final BusinessRepository business;
   final SessionAuthenticator auth;
   static const _uuid = Uuid();
@@ -46,15 +50,17 @@ class SupplierRoutes {
   Future<List<Map<String, Object?>>> articlesJson(String companyId, List<Article> articles) async {
     final groups = {for (final g in await business.listArticleGroups(companyId)) g.id: g};
     final prices = {
-      for (final p in await business.listArticlePrices(companyId)) '${p.articleId}|${p.supplierId}': p.purchasePriceCents,
+      for (final p in await business.listArticlePrices(companyId)) '${p.articleId}|${p.supplierId}': p,
     };
+    final smallBusiness = await smallBusinessOf(companyId);
     return [
       for (final a in articles)
         () {
-          final calculated = calculateSalePrice(
-            defaultSupplierPurchasePriceCents:
-                a.defaultSupplierId == null ? null : prices['${a.id}|${a.defaultSupplierId}'],
+          // A1/C5-Nachtrag: je Verbrauchseinheit aus dem Packungspreis.
+          final calculated = calculateUnitSalePrice(
+            basis: a.defaultSupplierId == null ? null : prices['${a.id}|${a.defaultSupplierId}']?.basis,
             articleGroupMarkupPercent: a.articleGroupId == null ? null : groups[a.articleGroupId]?.markupPercent,
+            smallBusinessExempt: smallBusiness,
           );
           return {
             ...a.toJson(),
@@ -278,11 +284,28 @@ class SupplierRoutes {
           .firstOrNull
           ?.supplierArticleNumber;
     }
+    // A1/C5-Nachtrag: Packungsangaben; fehlende Felder bleiben (ältere Clients).
+    final existing =
+        (await business.listArticlePrices(companyId, articleId: id)).where((p) => p.supplierId == supplierId).firstOrNull;
+    String? packQuantity = existing?.packQuantity;
+    if (body.containsKey('packQuantity')) {
+      final raw = decimalOrNull(body['packQuantity']);
+      if (body['packQuantity'] != null && (raw == null || Decimal.parse(raw) <= Decimal.zero)) {
+        return jsonError('packQuantity muss größer 0 sein (oder leer).');
+      }
+      packQuantity = raw == null || Decimal.parse(raw) == Decimal.one ? null : raw;
+    }
+    final vat = body.containsKey('vatRatePercent') ? (body['vatRatePercent'] as num?)?.toDouble() : existing?.vatRatePercent;
+    if (vat != null && (vat < 0 || vat >= 100)) return jsonError('vatRatePercent 0 bis 99.');
     final price = ArticleSupplierPrice(
       articleId: id,
       supplierId: supplierId,
       purchasePriceCents: cents,
       supplierArticleNumber: number,
+      orderUnit: body.containsKey('orderUnit') ? trimmedOrNull(body['orderUnit']) : existing?.orderUnit,
+      packQuantity: packQuantity,
+      priceIsGross: body.containsKey('priceIsGross') ? body['priceIsGross'] == true : existing?.priceIsGross ?? false,
+      vatRatePercent: vat ?? 19,
     );
     await business.setArticlePrice(companyId, price);
     await auth.audit(check.auth!, 'article.price.set', 'article', id);

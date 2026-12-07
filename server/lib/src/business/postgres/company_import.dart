@@ -157,6 +157,10 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'supplier_id': p.supplierId,
         'purchase_price_cents': p.purchasePriceCents,
         'supplier_article_number': p.supplierArticleNumber,
+        'order_unit': p.orderUnit,
+        'pack_quantity': p.packQuantity,
+        'price_is_gross': p.priceIsGross,
+        'vat_rate_percent': TypedValue(Type.double, p.vatRatePercent),
       });
     }
     for (final p in data.projects) {
@@ -404,6 +408,10 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'received_quantity': i.receivedQuantity,
         'sort_order': i.sortOrder,
         'supplier_article_number': i.supplierArticleNumber,
+        'order_unit': i.orderUnit,
+        'pack_quantity': i.packQuantity,
+        'price_is_gross': i.priceIsGross,
+        'vat_rate_percent': TypedValue(Type.double, i.vatRatePercent),
       });
     }
     for (final m in data.stockMovements) {

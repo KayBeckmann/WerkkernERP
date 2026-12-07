@@ -103,7 +103,17 @@ Map<String, Object?> sampleMigrationPackage() {
       {'id': 'a2', 'name': 'Alte Dose', 'active': false, 'createdAt': at},
     ],
     'articlePrices': [
-      {'articleId': 'a1', 'supplierId': 's1', 'purchasePriceCents': 120, 'supplierArticleNumber': '0060903'},
+      {
+        'articleId': 'a1',
+        'supplierId': 's1',
+        'purchasePriceCents': 12000,
+        'supplierArticleNumber': '0060903',
+        // Formatversion 4: Ring à 100 m, Preis netto.
+        'orderUnit': 'Ring',
+        'packQuantity': '100',
+        'priceIsGross': false,
+        'vatRatePercent': 19,
+      },
     ],
     'projects': [
       {

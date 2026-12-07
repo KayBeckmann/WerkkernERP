@@ -149,6 +149,7 @@ mixin _InMemoryPurchasing implements PurchasingStore {
     Map<String, String> targetBins = const {},
     required String userId,
     required DateTime now,
+    bool smallBusinessExempt = false,
   }) async {
     final index = _purchaseOrders.indexWhere((o) => o.companyId == companyId && o.id == id);
     if (index == -1) return null;
@@ -163,42 +164,30 @@ mixin _InMemoryPurchasing implements PurchasingStore {
         throw BusinessConflict('Wareneingang für "${item.description}" übersteigt die offene Menge (${item.open}).');
       }
     }
-    var valueCents = 0;
+    final grossByVat = receiptGrossByVat(receipts, items, smallBusinessExempt: smallBusinessExempt);
     final deltas = <StockDelta>[];
     for (final entry in receipts.entries) {
       if (entry.value <= Decimal.zero) continue;
       final item = items[entry.key]!;
-      final updated = PurchaseOrderItem(
-        id: item.id,
-        purchaseOrderId: id,
-        articleId: item.articleId,
-        description: item.description,
-        quantity: item.quantity,
-        purchasePriceCents: item.purchasePriceCents,
-        receivedQuantity: (Decimal.parse(item.receivedQuantity) + entry.value).toString(),
-        sortOrder: item.sortOrder,
-        supplierArticleNumber: item.supplierArticleNumber,
-      );
+      final updated = item.withReceived((Decimal.parse(item.receivedQuantity) + entry.value).toString());
       _purchaseOrderItems[_purchaseOrderItems.indexWhere((i) => i.id == item.id)] = updated;
       items[item.id] = updated;
-      if (item.purchasePriceCents != null) {
-        valueCents += Money.fromCents(item.purchasePriceCents!).multiplyByQuantity(entry.value).cents;
-      }
-      if (item.articleId != null) deltas.add(StockDelta(item.articleId!, entry.value, binKey: targetBins[item.id]));
+      // A1/C5-Nachtrag: Bestelleinheiten × Inhalt.
+      if (item.articleId != null) deltas.add(StockDelta(item.articleId!, item.unitsFor(entry.value), binKey: targetBins[item.id]));
     }
     _bookStockSync(
       companyId,
       deltas,
       StockBookingContext(type: 'purchaseOrderReceipt', userId: userId, now: now, referenceLabel: order.number),
     );
-    if (valueCents > 0) {
+    for (final e in grossByVat.entries) {
       _expenses.add(Expense(
         id: _purchaseUuid.v4(),
         companyId: companyId,
         date: DateTime.utc(now.year, now.month, now.day),
         description: 'Wareneingang zu Bestellung ${order.number ?? order.id}',
-        amountGrossCents: valueCents,
-        vatRatePercent: 0,
+        amountGrossCents: e.value,
+        vatRatePercent: e.key,
         categoryId: order.expenseCategoryId,
         supplierReference: order.number,
         projectId: order.projectId,

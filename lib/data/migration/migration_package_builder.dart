@@ -234,6 +234,11 @@ class MigrationPackageBuilder {
             'supplierId': p.supplierId,
             'purchasePriceCents': p.purchasePriceCents,
             'supplierArticleNumber': p.supplierArticleNumber,
+            // Formatversion 4: Packungseinheit (A1/C5-Nachtrag).
+            'orderUnit': p.orderUnit,
+            'packQuantity': p.packQuantity,
+            'priceIsGross': p.priceIsGross,
+            'vatRatePercent': p.vatRatePercent,
           },
       ],
       'projects': [
@@ -415,6 +420,11 @@ class MigrationPackageBuilder {
                   'receivedQuantity': _dec(i.receivedQuantity),
                   'supplierArticleNumber': i.supplierArticleNumber,
                   'sortOrder': index,
+                  // Formatversion 4: Packungseinheit (A1/C5-Nachtrag).
+                  'orderUnit': i.orderUnit,
+                  'packQuantity': i.packQuantity,
+                  'priceIsGross': i.priceIsGross,
+                  'vatRatePercent': i.vatRatePercent,
                 },
             ],
           },

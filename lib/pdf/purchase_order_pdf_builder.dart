@@ -5,7 +5,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:werkkern_core/werkkern_core.dart' show decodeFooterColumns;
+import 'package:werkkern_core/werkkern_core.dart' show decodeFooterColumns, orderUnitLabel;
 
 import '../data/database/database.dart';
 import '../data/database/tables.dart';
@@ -62,17 +62,29 @@ Future<Uint8List> buildPurchaseOrderPdf({
             quantity: Decimal.parse(i.quantity.toString()),
             purchasePriceCents: i.purchasePriceCents,
             supplierArticleNumber: i.supplierArticleNumber,
+            // A1/C5-Nachtrag: Menge in Bestelleinheiten.
+            unitLabel: i.packQuantity == null && i.orderUnit == null
+                ? null
+                : orderUnitLabel(
+                    orderUnit: i.orderUnit,
+                    packQuantity: i.packQuantity == null ? null : Decimal.tryParse(i.packQuantity!),
+                  ),
+            priceIsGross: i.priceIsGross,
           ),
       ],
     ),
   );
 }
 
+/// [unitLabel] = Bestelleinheit (z. B. „Karton (50)“), `null` = Artikel-
+/// einheit; [priceIsGross] kennzeichnet Bruttopreise des Lieferanten.
 typedef PurchaseOrderPdfItem = ({
   String description,
   Decimal quantity,
   int? purchasePriceCents,
   String? supplierArticleNumber,
+  String? unitLabel,
+  bool priceIsGross,
 });
 
 /// Neutrales Datenmodell des Bestellungs-PDFs — Offline-App und
@@ -384,11 +396,16 @@ Future<Uint8List> buildPurchaseOrderPdfFromData(
                             ],
                           ),
                         ),
-                  _cell(_formatQuantity(item.quantity), alignRight: true),
+                  _cell(
+                    item.unitLabel == null
+                        ? _formatQuantity(item.quantity)
+                        : '${_formatQuantity(item.quantity)} ${item.unitLabel}',
+                    alignRight: true,
+                  ),
                   _cell(
                     item.purchasePriceCents == null
                         ? '–'
-                        : Money.fromCents(item.purchasePriceCents!).toString(),
+                        : '${Money.fromCents(item.purchasePriceCents!)}${item.priceIsGross ? ' brutto' : ''}',
                     alignRight: true,
                   ),
                   _cell(

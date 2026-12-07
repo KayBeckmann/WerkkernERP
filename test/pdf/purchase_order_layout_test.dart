@@ -132,6 +132,8 @@ void main() {
               quantity: Decimal.one,
               purchasePriceCents: 100,
               supplierArticleNumber: i == 0 ? 'SUP-1' : null,
+              unitLabel: null,
+              priceIsGross: false,
             ),
         ],
         ourCustomerNumber: 'CUST-7',

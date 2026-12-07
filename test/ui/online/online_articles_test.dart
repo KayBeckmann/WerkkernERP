@@ -90,7 +90,7 @@ void main() {
     await fill('price', '100');
     await tester.tap(find.text('Speichern'));
     await tester.pumpAndSettle();
-    expect(find.text('Standardlieferant'), findsOneWidget);
+    expect(find.textContaining('Standardlieferant'), findsOneWidget);
     expect(find.text('Kalkulierter Netto-Verkaufspreis: 130,00 €'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();

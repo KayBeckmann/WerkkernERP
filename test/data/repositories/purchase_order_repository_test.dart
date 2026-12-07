@@ -425,16 +425,18 @@ void main() {
       final finalized = (await purchaseOrders.finalize(companyId: company.id, id: draft.id))!;
       final itemId = (await purchaseOrders.itemsFor(finalized.id)).single.id;
 
-      // Erste Teillieferung: 60 Stück -> 6,00 €.
+      // Erste Teillieferung: 60 Stück -> 6,00 € netto. Seit dem A1/C5-
+      // Nachtrag (07.12.2026) bucht der Beleg brutto mit dem Steuersatz der
+      // Zuordnung (Standard 19 %), damit die Vorsteuer stimmt: 7,14 €.
       await purchaseOrders.receiveGoods(companyId: company.id, id: finalized.id, receipts: {itemId: 60});
 
       final expensesAfterFirst = await expenses.listForCompany(company.id);
       expect(expensesAfterFirst, hasLength(1));
-      expect(expensesAfterFirst.single.amountGrossCents, 600);
+      expect(expensesAfterFirst.single.amountGrossCents, 714);
       expect(expensesAfterFirst.single.categoryId, category.id);
       expect(expensesAfterFirst.single.projectId, project.id);
       expect(expensesAfterFirst.single.supplierReference, finalized.orderNumber);
-      expect(expensesAfterFirst.single.vatRatePercent, 0);
+      expect(expensesAfterFirst.single.vatRatePercent, 19);
 
       // Zweite Teillieferung: restliche 40 Stück -> ein ZWEITER,
       // eigenständiger Beleg über 4,00 € (nicht der gesamte Auftragswert
@@ -444,8 +446,8 @@ void main() {
       expect(expensesAfterSecond, hasLength(2));
       expect(
         expensesAfterSecond.fold(0, (sum, e) => sum + e.amountGrossCents),
-        1000,
-        reason: 'Beide Teillieferungen zusammen ergeben den vollen Bestellwert',
+        1190,
+        reason: 'Beide Teillieferungen zusammen ergeben den vollen Bestellwert (brutto)',
       );
 
       final movements = await db.select(db.stockMovements).get();

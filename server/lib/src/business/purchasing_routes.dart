@@ -10,12 +10,16 @@ import 'models.dart';
 import 'purchasing.dart';
 import 'repository.dart';
 import 'request_util.dart';
+import 'suppliers.dart' show ArticleSupplierPrice;
 
 /// Bestellwesen (C5.2) — `purchaseOrders.read`/`purchaseOrders.write`,
 /// Modul `bestellwesen`.
 class PurchasingRoutes {
-  PurchasingRoutes({required this.business, required this.auth});
+  PurchasingRoutes({required this.business, required this.auth, Future<bool> Function(String companyId)? smallBusinessOf})
+      : smallBusinessOf = smallBusinessOf ?? ((_) async => false);
 
+  /// § 19 UStG der Firma — Belege beim Wareneingang ohne Vorsteuer.
+  final Future<bool> Function(String companyId) smallBusinessOf;
   final BusinessRepository business;
   final SessionAuthenticator auth;
   static const _uuid = Uuid();
@@ -78,10 +82,21 @@ class PurchasingRoutes {
     return 'Bestellung ${order.number ?? '(Entwurf)'} bei ${supplier?.name ?? 'unbekanntem Lieferanten'} über $total netto';
   }
 
-  /// Positionen aus dem Body; Artikel müssen zur Firma gehören.
-  Future<({List<PurchaseOrderItem>? items, Response? error})> _items(Object? raw, String companyId, String orderId) async {
+  /// Positionen aus dem Body; Artikel müssen zur Firma gehören. Packungs-
+  /// angaben ohne ausdrückliche Eingabe aus der Zuordnung Artikel ×
+  /// [supplierId] (A1/C5-Nachtrag).
+  Future<({List<PurchaseOrderItem>? items, Response? error})> _items(
+    Object? raw,
+    String companyId,
+    String orderId, {
+    required String supplierId,
+  }) async {
     if (raw is! List) return (items: null, error: jsonError('items (Liste) ist Pflicht.'));
     final items = <PurchaseOrderItem>[];
+    final prices = {
+      for (final p in await business.listArticlePrices(companyId))
+        if (p.supplierId == supplierId) p.articleId: p,
+    };
     for (final (index, entry) in raw.indexed) {
       if (entry is! Map) return (items: null, error: jsonError('Position ${index + 1}: Objekt erwartet.'));
       final description = trimmedOrNull(entry['description']);
@@ -97,6 +112,12 @@ class PurchasingRoutes {
       if (articleId != null && await business.findArticle(companyId, articleId) == null) {
         return (items: null, error: jsonError('Artikel nicht gefunden.', status: 404));
       }
+      final packGiven = ['orderUnit', 'packQuantity', 'priceIsGross', 'vatRatePercent'].any(entry.containsKey);
+      final supplierPrice = packGiven || articleId == null ? null : prices[articleId];
+      final packRaw = decimalOrNull(entry['packQuantity']);
+      if (entry['packQuantity'] != null && (packRaw == null || Decimal.parse(packRaw) <= Decimal.zero)) {
+        return (items: null, error: jsonError('Position ${index + 1}: packQuantity muss größer 0 sein.'));
+      }
       items.add(PurchaseOrderItem(
         id: _uuid.v4(),
         purchaseOrderId: orderId,
@@ -105,6 +126,12 @@ class PurchasingRoutes {
         quantity: quantity,
         purchasePriceCents: price as int?,
         sortOrder: index,
+        orderUnit: packGiven ? trimmedOrNull(entry['orderUnit']) : supplierPrice?.orderUnit,
+        packQuantity: packGiven ? packRaw : supplierPrice?.packQuantity,
+        priceIsGross: packGiven ? entry['priceIsGross'] == true : supplierPrice?.priceIsGross ?? false,
+        vatRatePercent: packGiven
+            ? (entry['vatRatePercent'] as num?)?.toDouble() ?? 19
+            : supplierPrice?.vatRatePercent ?? 19,
       ));
     }
     return (items: items, error: null);
@@ -174,13 +201,13 @@ class PurchasingRoutes {
     final invalidDocument = await _validateDocument(companyId, documentId);
     if (invalidDocument != null) return invalidDocument;
     final id = _uuid.v4();
-    final parsed = await _items(body['items'] ?? const [], companyId, id);
+    final parsed = await _items(body['items'] ?? const [], companyId, id, supplierId: supplierId!);
     if (parsed.error != null) return parsed.error!;
     final now = DateTime.now().toUtc();
     final order = PurchaseOrder(
       id: id,
       companyId: companyId,
-      supplierId: supplierId!,
+      supplierId: supplierId,
       status: 'draft',
       issueDate: dateOrNull(body['issueDate']) ?? DateTime.utc(now.year, now.month, now.day),
       notes: trimmedOrNull(body['notes']),
@@ -218,7 +245,7 @@ class PurchasingRoutes {
       final invalidDocument = await _validateDocument(companyId, documentId);
       if (invalidDocument != null) return invalidDocument;
     }
-    final parsed = await _items(body['items'], companyId, id);
+    final parsed = await _items(body['items'], companyId, id, supplierId: supplierId);
     if (parsed.error != null) return parsed.error!;
     try {
       final updated = await business.updatePurchaseOrderDraft(
@@ -348,6 +375,7 @@ class PurchasingRoutes {
         targetBins: targetBins,
         userId: check.auth!.session.userId,
         now: DateTime.now().toUtc(),
+        smallBusinessExempt: await smallBusinessOf(companyId),
       );
       if (order == null) return jsonError('Bestellung nicht gefunden.', status: 404);
       await auth.audit(check.auth!, 'purchaseOrder.receive', 'purchaseOrder', id);
@@ -384,7 +412,7 @@ class PurchasingRoutes {
       }
     }
     final prices = await business.listArticlePrices(companyId);
-    final bySupplier = <String, List<({String articleId, String name, Decimal quantity, int price})>>{};
+    final bySupplier = <String, List<_Line>>{};
     final unassignable = <Map<String, Object?>>[];
     for (final entry in quantities.entries) {
       final article = await business.findArticle(companyId, entry.key);
@@ -394,9 +422,10 @@ class PurchasingRoutes {
         unassignable.add({'articleId': article.id, 'articleName': article.name, 'quantity': entry.value.toString()});
         continue;
       }
-      final chosen = candidates.reduce((a, b) => a.purchasePriceCents <= b.purchasePriceCents ? a : b);
+      // Günstigster je Stück — Packungen mit anderem Inhalt vergleichbar.
+      final chosen = candidates.reduce((a, b) => _unitCost(a) <= _unitCost(b) ? a : b);
       bySupplier.putIfAbsent(chosen.supplierId, () => []).add(
-            (articleId: article.id, name: article.name, quantity: entry.value, price: chosen.purchasePriceCents),
+            (articleId: article.id, name: article.name, units: entry.value, price: chosen),
           );
     }
     final created = <String>[];
@@ -417,7 +446,7 @@ class PurchasingRoutes {
   Future<String> _draft(
     AuthContext ctx, {
     required String supplierId,
-    required List<({String articleId, String name, Decimal quantity, int price})> lines,
+    required List<_Line> lines,
     required DateTime now,
     String? sourceOrderId,
     String? projectId,
@@ -444,9 +473,14 @@ class PurchasingRoutes {
             purchaseOrderId: id,
             articleId: l.articleId,
             description: l.name,
-            quantity: l.quantity.toString(),
-            purchasePriceCents: l.price,
+            // A1/C5-Nachtrag: Bedarf in Stück → ganze Bestelleinheiten.
+            quantity: packsForUnits(l.units, l.price.basis.packSize).toString(),
+            purchasePriceCents: l.price.purchasePriceCents,
             sortOrder: index,
+            orderUnit: l.price.orderUnit,
+            packQuantity: l.price.packQuantity,
+            priceIsGross: l.price.priceIsGross,
+            vatRatePercent: l.price.vatRatePercent,
           ),
       ],
     );
@@ -469,7 +503,7 @@ class PurchasingRoutes {
       if (shortfall <= Decimal.zero) continue;
       final own = prices.where((p) => p.articleId == a.id).toList();
       final preferred = own.where((p) => p.supplierId == a.defaultSupplierId).firstOrNull ??
-          (own.isEmpty ? null : own.reduce((x, y) => x.purchasePriceCents <= y.purchasePriceCents ? x : y));
+          (own.isEmpty ? null : own.reduce((x, y) => _unitCost(x) <= _unitCost(y) ? x : y));
       if (preferred == null) {
         unassignable.add({'articleId': a.id, 'articleName': a.name, 'quantity': shortfall.toString()});
         continue;
@@ -477,8 +511,14 @@ class PurchasingRoutes {
       bySupplier.putIfAbsent(preferred.supplierId, () => []).add({
         'articleId': a.id,
         'description': a.name,
-        'quantity': shortfall.toString(),
+        // A1/C5-Nachtrag: Fehlmenge in Stück → ganze Bestelleinheiten.
+        'quantity': packsForUnits(shortfall, preferred.basis.packSize).toString(),
+        'units': shortfall.toString(),
         'purchasePriceCents': preferred.purchasePriceCents,
+        'orderUnit': preferred.orderUnit,
+        'packQuantity': preferred.packQuantity,
+        'priceIsGross': preferred.priceIsGross,
+        'vatRatePercent': preferred.vatRatePercent,
       });
     }
     return (
@@ -516,6 +556,7 @@ class PurchasingRoutes {
     if (check.error != null) return check.error!;
     final companyId = check.auth!.session.companyId;
     final supplierId = trimmedOrNull((await readJsonBody(request))['supplierId']);
+    final prices = await business.listArticlePrices(companyId);
     final suggestion =
         (await _computeSuggestions(companyId)).suggestions.where((s) => s['supplierId'] == supplierId).firstOrNull;
     if (suggestion == null) return jsonError('Kein Bestellvorschlag für diesen Lieferanten.', status: 404);
@@ -527,8 +568,8 @@ class PurchasingRoutes {
           (
             articleId: i['articleId'] as String,
             name: i['description'] as String,
-            quantity: Decimal.parse(i['quantity'] as String),
-            price: i['purchasePriceCents'] as int,
+            units: Decimal.parse(i['units'] as String),
+            price: prices.firstWhere((p) => p.articleId == i['articleId'] && p.supplierId == supplierId),
           ),
       ],
       now: DateTime.now().toUtc(),
@@ -536,3 +577,8 @@ class PurchasingRoutes {
     return _response(companyId, (await business.findPurchaseOrder(companyId, id))!, status: 201);
   }
 }
+
+/// Bedarf in Verbrauchseinheiten samt gewählter Lieferantenzuordnung.
+typedef _Line = ({String articleId, String name, Decimal units, ArticleSupplierPrice price});
+
+Decimal _unitCost(ArticleSupplierPrice p) => p.basis.unitCostCents(smallBusinessExempt: false);

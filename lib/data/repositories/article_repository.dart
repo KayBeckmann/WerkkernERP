@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
@@ -182,7 +183,18 @@ class ArticleRepository {
     required int purchasePriceCents,
     // C5.2-Nachtrag: absent = unverändert, leer = entfernen.
     Value<String?> supplierArticleNumber = const Value.absent(),
+    // A1/C5-Nachtrag: Bestelleinheit, Inhalt (Dezimaltext, `null` = 1),
+    // Preis netto/brutto mit Steuersatz — absent = unverändert.
+    Value<String?> orderUnit = const Value.absent(),
+    Value<String?> packQuantity = const Value.absent(),
+    Value<bool> priceIsGross = const Value.absent(),
+    Value<double> vatRatePercent = const Value.absent(),
   }) async {
+    if (packQuantity.present && packQuantity.value != null) {
+      final q = Decimal.tryParse(packQuantity.value!.replaceAll(',', '.'));
+      if (q == null || q <= Decimal.zero) throw ArgumentError('Inhalt der Bestelleinheit muss größer 0 sein.');
+      packQuantity = Value(q.toString());
+    }
     final number = supplierArticleNumber.present
         ? Value(normalizeSupplierArticleNumber(supplierArticleNumber.value))
         : const Value<String?>.absent();
@@ -197,7 +209,14 @@ class ArticleRepository {
 
     if (existing != null) {
       await (_db.update(_db.articleSupplierPrices)..where((p) => p.id.equals(existing.id)))
-          .write(ArticleSupplierPricesCompanion(purchasePriceCents: Value(purchasePriceCents), supplierArticleNumber: number));
+          .write(ArticleSupplierPricesCompanion(
+            purchasePriceCents: Value(purchasePriceCents),
+            supplierArticleNumber: number,
+            orderUnit: orderUnit,
+            packQuantity: packQuantity,
+            priceIsGross: priceIsGross,
+            vatRatePercent: vatRatePercent,
+          ));
     } else {
       await _db.into(_db.articleSupplierPrices).insert(
             ArticleSupplierPricesCompanion.insert(
@@ -207,6 +226,10 @@ class ArticleRepository {
               purchasePriceCents: purchasePriceCents,
               createdAt: DateTime.now(),
               supplierArticleNumber: number,
+              orderUnit: orderUnit,
+              packQuantity: packQuantity,
+              priceIsGross: priceIsGross,
+              vatRatePercent: vatRatePercent,
             ),
           );
     }
@@ -226,7 +249,9 @@ class ArticleRepository {
       return Money.fromCents(article.manualSalePriceCents!);
     }
 
-    int? defaultSupplierPurchasePriceCents;
+    // A1/C5-Nachtrag: Kalkulation je Verbrauchseinheit aus dem Preis der
+    // Bestelleinheit (Packung ÷ Inhalt), bei § 19 UStG brutto als Kosten.
+    SupplierPriceBasis? basis;
     if (article.defaultSupplierId != null) {
       final price = await (_db.select(_db.articleSupplierPrices)
             ..where(
@@ -234,8 +259,9 @@ class ArticleRepository {
                   p.articleId.equals(articleId) & p.supplierId.equals(article.defaultSupplierId!),
             ))
           .getSingleOrNull();
-      defaultSupplierPurchasePriceCents = price?.purchasePriceCents;
+      basis = price == null ? null : supplierPriceBasisOf(price);
     }
+    final company = await (_db.select(_db.companies)..where((c) => c.id.equals(companyId))).getSingleOrNull();
 
     double? markupPercent;
     if (article.articleGroupId != null) {
@@ -245,9 +271,10 @@ class ArticleRepository {
       markupPercent = group?.markupPercent;
     }
 
-    return calculateSalePrice(
-      defaultSupplierPurchasePriceCents: defaultSupplierPurchasePriceCents,
+    return calculateUnitSalePrice(
+      basis: basis,
       articleGroupMarkupPercent: markupPercent,
+      smallBusinessExempt: company?.isSmallBusinessExempt ?? false,
     );
   }
 }
@@ -267,3 +294,12 @@ class BarcodeInUseException implements Exception {
   @override
   String toString() => 'Barcode $barcode ist bereits dem Artikel „$articleName“ zugeordnet.';
 }
+
+/// Einkaufspreis einer Zuordnung Artikel × Lieferant als Kalkulationsbasis
+/// (A1/C5-Nachtrag).
+SupplierPriceBasis supplierPriceBasisOf(ArticleSupplierPrice price) => SupplierPriceBasis(
+      priceCents: price.purchasePriceCents,
+      packQuantity: price.packQuantity == null ? null : Decimal.tryParse(price.packQuantity!),
+      isGross: price.priceIsGross,
+      vatRatePercent: price.vatRatePercent,
+    );

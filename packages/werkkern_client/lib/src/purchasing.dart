@@ -11,6 +11,10 @@ class OnlinePurchaseOrderItem {
     this.purchasePriceCents,
     this.receivedQuantity = '0',
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    this.priceIsGross = false,
+    this.vatRatePercent = 19,
   });
   factory OnlinePurchaseOrderItem.fromJson(Map<String, Object?> j) => OnlinePurchaseOrderItem(
         supplierArticleNumber: j['supplierArticleNumber'] as String?,
@@ -20,6 +24,10 @@ class OnlinePurchaseOrderItem {
         quantity: j['quantity'] as String,
         purchasePriceCents: j['purchasePriceCents'] as int?,
         receivedQuantity: j['receivedQuantity'] as String? ?? '0',
+        orderUnit: j['orderUnit'] as String?,
+        packQuantity: j['packQuantity'] as String?,
+        priceIsGross: j['priceIsGross'] as bool? ?? false,
+        vatRatePercent: (j['vatRatePercent'] as num?)?.toDouble() ?? 19,
       );
   final String? id;
   final String? articleId;
@@ -31,11 +39,27 @@ class OnlinePurchaseOrderItem {
   /// C5.2-Nachtrag: Entwurf = aktuelle Zuordnung, finalisiert = Schnappschuss.
   final String? supplierArticleNumber;
 
+  /// Packungseinheit (A1/C5-Nachtrag): [quantity] zählt Bestelleinheiten.
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
+
+  bool get _hasPackaging => orderUnit != null || packQuantity != null || priceIsGross;
+
+  /// Ohne Packungsangaben übernimmt der Server sie aus der Lieferanten-
+  /// zuordnung.
   Map<String, Object?> toWriteJson() => {
         'articleId': articleId,
         'description': description,
         'quantity': quantity,
         'purchasePriceCents': purchasePriceCents,
+        if (_hasPackaging) ...{
+          'orderUnit': orderUnit,
+          'packQuantity': packQuantity,
+          'priceIsGross': priceIsGross,
+          'vatRatePercent': vatRatePercent,
+        },
       };
 }
 

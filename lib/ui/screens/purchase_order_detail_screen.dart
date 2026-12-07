@@ -1,7 +1,9 @@
+import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
+import 'package:werkkern_core/werkkern_core.dart' show orderUnitLabel;
 
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
@@ -101,6 +103,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
               description: item.description,
               quantity: item.quantity,
               purchasePriceCents: item.purchasePriceCents,
+              // Packungsangaben bleiben beim Bearbeiten erhalten.
+              orderUnit: item.orderUnit,
+              packQuantity: item.packQuantity,
+              priceIsGross: item.priceIsGross,
+              vatRatePercent: item.vatRatePercent,
             ),
         ],
       ),
@@ -374,8 +381,8 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                     title: Text(item.description),
                     subtitle: Text(
                       (isDraft
-                              ? 'Menge: ${_formatQuantity(item.quantity)}'
-                              : 'Menge: ${_formatQuantity(item.quantity)} · erhalten: '
+                              ? 'Menge: ${_formatQuantity(item.quantity)}${_unitSuffix(item)}'
+                              : 'Menge: ${_formatQuantity(item.quantity)}${_unitSuffix(item)} · erhalten: '
                                   '${_formatQuantity(item.receivedQuantity)}') +
                           (snapshot.data!.supplierArticleNumbers[item.id] == null
                               ? ''
@@ -497,7 +504,10 @@ class _ReceiveGoodsDialogState extends State<_ReceiveGoodsDialog> {
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: InputDecoration(
                             labelText: item.description,
-                            hintText: 'offen: ${_formatQuantity(item.quantity - item.receivedQuantity)}',
+                            hintText: 'offen: ${_formatQuantity(item.quantity - item.receivedQuantity)}${_unitSuffix(item)}',
+                            helperText: item.packQuantity == null
+                                ? null
+                                : 'Je ${_unitSuffix(item).trim()} werden ${item.packQuantity!.replaceAll('.', ',')} Einheiten eingebucht.',
                           ),
                         ),
                         if (item.articleId != null && widget.bins.isNotEmpty)
@@ -654,6 +664,9 @@ class _PurchaseOrderItemDialogState extends State<_PurchaseOrderItemDialog> {
   final _quantityCtrl = TextEditingController(text: '1');
   final _priceCtrl = TextEditingController();
 
+  /// Bestelleinheit der Zuordnung beim Bestell-Lieferanten (A1/C5-Nachtrag).
+  ArticleSupplierPrice? _supplierPrice;
+
   @override
   void dispose() {
     _descriptionCtrl.dispose();
@@ -668,6 +681,7 @@ class _PurchaseOrderItemDialogState extends State<_PurchaseOrderItemDialog> {
     _descriptionCtrl.text = article.name;
     final prices = await widget.articleRepository.supplierPricesFor(article.id);
     final match = prices.where((p) => p.supplierId == widget.supplierId).toList();
+    if (mounted) setState(() => _supplierPrice = match.firstOrNull);
     if (match.isNotEmpty && mounted) {
       setState(() => _priceCtrl.text = (match.first.purchasePriceCents / 100).toStringAsFixed(2));
     }
@@ -699,12 +713,24 @@ class _PurchaseOrderItemDialogState extends State<_PurchaseOrderItemDialog> {
             ),
             TextField(
               controller: _quantityCtrl,
-              decoration: const InputDecoration(labelText: 'Menge *'),
+              decoration: InputDecoration(
+                labelText: 'Menge *',
+                suffixText: _supplierPrice == null || (_supplierPrice!.packQuantity == null && _supplierPrice!.orderUnit == null)
+                    ? null
+                    : orderUnitLabel(
+                        orderUnit: _supplierPrice!.orderUnit,
+                        packQuantity: _supplierPrice!.packQuantity == null ? null : Decimal.tryParse(_supplierPrice!.packQuantity!),
+                        articleUnit: _article?.unit,
+                      ),
+              ),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
             TextField(
               controller: _priceCtrl,
-              decoration: const InputDecoration(labelText: 'Einkaufspreis je Einheit (€)'),
+              decoration: InputDecoration(
+                labelText: 'Einkaufspreis je Bestelleinheit (€)',
+                helperText: _supplierPrice?.priceIsGross == true ? 'Brutto laut Lieferantenpreis' : null,
+              ),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
             ),
           ],
@@ -848,3 +874,9 @@ class _AssignmentDialogState extends State<_AssignmentDialog> {
     );
   }
 }
+
+/// Bestelleinheit hinter der Menge, z. B. „ Karton (50)“ (A1/C5-Nachtrag);
+/// leer ohne Packungsangabe.
+String _unitSuffix(PurchaseOrderItem item) => item.packQuantity == null && item.orderUnit == null
+    ? ''
+    : ' ${orderUnitLabel(orderUnit: item.orderUnit, packQuantity: item.packQuantity == null ? null : Decimal.tryParse(item.packQuantity!))}';

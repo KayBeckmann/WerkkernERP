@@ -43,14 +43,18 @@ class BusinessRoutes {
   final BusinessRepository business;
   final SessionAuthenticator auth;
   static const _uuid = Uuid();
-  late final SupplierRoutes _suppliers = SupplierRoutes(business: business, auth: auth);
+  late final SupplierRoutes _suppliers = SupplierRoutes(business: business, auth: auth, smallBusinessOf: _smallBusinessOf);
+
+  /// § 19 UStG der Firma — Kostenbasis der Einkaufspreise (A1/C5-Nachtrag).
+  Future<bool> _smallBusinessOf(String companyId) async =>
+      (await repository.getCompanyProfile(companyId)).smallBusinessExempt;
 
   void mount(Router router) {
     _suppliers.mount(router);
     FleetRoutes(business: business, auth: auth).mount(router);
     StockRoutes(repository: repository, business: business, auth: auth).mount(router);
     AccountingRoutes(repository: repository, business: business, auth: auth).mount(router);
-    PurchasingRoutes(business: business, auth: auth).mount(router);
+    PurchasingRoutes(business: business, auth: auth, smallBusinessOf: _smallBusinessOf).mount(router);
     final dunning = DunningRoutes(business: business, auth: auth)..mount(router);
     DashboardRoutes(repository: repository, business: business, auth: auth, dunning: dunning).mount(router);
     RecurringRoutes(repository: repository, business: business, auth: auth, parseItems: _parseItems).mount(router);

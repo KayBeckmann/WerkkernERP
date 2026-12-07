@@ -381,7 +381,9 @@ final List<_Tool> _tools = [
   ),
   _Tool(
     'create_purchase_order_draft',
-    'Neuen Bestell-ENTWURF bei einem Lieferanten anlegen (Einkaufspreise netto in Cent).',
+    'Neuen Bestell-ENTWURF bei einem Lieferanten anlegen. quantity zählt Bestelleinheiten (z. B. Packungen), '
+        'purchasePriceCents ist der Preis je Bestelleinheit; Bestelleinheit, Inhalt und netto/brutto übernimmt der '
+        'Server aus dem Lieferantenpreis des Artikels.',
     _object({
       'supplierId': _string,
       'items': {
@@ -403,6 +405,26 @@ final List<_Tool> _tools = [
       'notes': _string,
     }, ['supplierId', 'items']),
     (c, a) => c.request('POST', '/purchase-orders', body: a),
+  ),
+  _Tool(
+    'set_article_supplier_price',
+    'Einkaufspreis eines Lieferanten für einen Artikel setzen: Preis je Bestelleinheit in Cent, optional Bestelleinheit '
+        '(z. B. "Packung"), Inhalt in Artikeleinheiten (z. B. "100"), ob der Preis brutto ist und der USt-Satz. Lager und '
+        'Kundenbelege zählen in Artikeleinheiten; der Verkaufspreis wird je Artikeleinheit kalkuliert.',
+    _object({
+      'articleId': _string,
+      'supplierId': _string,
+      'purchasePriceCents': _cents,
+      'supplierArticleNumber': _string,
+      'orderUnit': _string,
+      'packQuantity': _decimal,
+      'priceIsGross': {'type': 'boolean'},
+      'vatRatePercent': {'type': 'number'},
+    }, ['articleId', 'supplierId', 'purchasePriceCents']),
+    (c, a) => c.request('PUT', '/articles/${a['articleId']}/prices/${a['supplierId']}', body: {
+      for (final e in a.entries)
+        if (e.key != 'articleId' && e.key != 'supplierId') e.key: e.value,
+    }),
   ),
   _Tool(
     'finalize_purchase_order',
