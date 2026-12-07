@@ -69,6 +69,23 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   Rechnungen, Gutschriften, Proforma-Rechnungen und Mahnungen gehen an
   die Rechnungs-E-Mail, sonst an die Kontaktperson des Dokuments, sonst
   an die allgemeine E-Mail des Kunden (offline und online gleich).
+- **Abweichende Rechnungsanschrift und Standorte** (Kay, 07.12.2026):
+  je Kunde höchstens eine Rechnungsanschrift (mit optionaler
+  Empfängerzeile wie „c/o Hausverwaltung …“ oder „Buchhaltung“) und
+  beliebig viele Standorte (Niederlassung, Mietobjekt, Baustelle, Werk)
+  mit Standortnummer, Anschrift und Ansprechpartnern vor Ort. Rechnungen,
+  Gutschriften, Proforma und Mahnungen gehen automatisch an die
+  Rechnungsanschrift, Angebote/Aufträge/Lieferscheine an die
+  Hauptanschrift; je Beleg umschaltbar. Belege, Projekte und
+  wiederkehrende Rechnungen tragen einen Standort plus Bereich
+  („Whg. 3“, „Halle 4“); das PDF zeigt „Leistungsort: …“ (Auftrag,
+  Lieferschein und Stundenzettel zusätzlich den Ansprechpartner vor Ort),
+  die E-Rechnung den Standort als Lieferanschrift (BG-13/BG-15, KoSIT und
+  Mustang geprüft). Beim Finalisieren eingefroren; ein benutzter Standort
+  wird archiviert statt gelöscht. Die Kundensuche findet auch
+  Standortname, -nummer und -anschrift; je Standort gibt es eine
+  Übersicht mit Belegen, Projekten und Umsatz. Offline, online, im
+  Umzugspaket (Format 3) und über MCP gleich.
 - Geldbeträge durchgängig als Integer-Cent mit kaufmännischer Rundung
   (`package:decimal`), nie als Fließkommazahl.
 - Lokale, schema-versionierte SQLite-Datenbank mit automatischer
