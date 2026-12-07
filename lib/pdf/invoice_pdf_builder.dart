@@ -385,6 +385,11 @@ Future<Uint8List> renderDocumentPdf(
       ..addAll([for (final key in keys) (label: key, lines: oldGroups[key]!) ]);
   }
 
+  // A5/C15-Nachtrag: Kapitel- und Positionsnummern im Nord-Briefbogen
+  // (1, 1.1, 1.2 …) aus der tatsächlichen Reihenfolge, nie aus der
+  // Bezeichnung geraten. Positionen ohne Kapitel zählen fortlaufend.
+  final numbering = chapterNumbering(chapters.map((c) => (label: c.label, count: c.lines.length)).toList());
+
   // Eigene Schrift statt der PDF-Basisschriften (Helvetica & Co.) laden —
   // die haben kein Eurozeichen und keine volle Umlaut-Abdeckung ("Unable
   // to find a font to draw '€'"), was auf einer Rechnung nicht
@@ -503,11 +508,16 @@ Future<Uint8List> renderDocumentPdf(
           pw.SizedBox(height: 12),
         ],
         pw.SizedBox(height: 16),
-        for (final chapter in chapters)
+        for (final (index, chapter) in chapters.indexed)
           ..._buildGroup(chapter.label, chapter.lines,
               showPrices: invoice.kind != DocumentKind.deliveryNote,
               isSmallBusinessExempt: data.isSmallBusinessExempt,
-              letterhead: layout == PdfLayout.nordLetterhead),
+              letterhead: layout == PdfLayout.nordLetterhead,
+              numbering: layout == PdfLayout.nordLetterhead ? numbering[index] : null),
+        // A5/C15-Nachtrag (Nord-Briefbogen): Zusammenstellung der
+        // Kapitelsummen vor der Gesamtsumme, ab zwei Kapiteln.
+        if (layout == PdfLayout.nordLetterhead && invoice.kind != DocumentKind.deliveryNote)
+          ..._buildChapterSummary(chapters, numbering),
         pw.SizedBox(height: 16),
         if (invoice.kind != DocumentKind.deliveryNote && layout == PdfLayout.nordLetterhead)
           pw.Inseparable(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -847,13 +857,62 @@ pw.Widget _buildHeader(
   );
 }
 
-List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
-    {required bool showPrices, required bool isSmallBusinessExempt, bool letterhead = false}) {
+/// Nummern eines Kapitels: Kapitelnummer (`null` ohne Bezeichnung) und
+/// die Positionsnummern seiner Zeilen.
+typedef ChapterNumbers = ({int? chapter, List<String> positions});
+
+/// Kapitel mit Bezeichnung werden 1, 2, 3 …, ihre Positionen 1.1, 1.2 …;
+/// Positionen ohne Kapitel laufen fortlaufend 1, 2, 3 … (A5/C15-Nachtrag).
+List<ChapterNumbers> chapterNumbering(List<({String? label, int count})> chapters) {
+  var chapterNo = 0;
+  var loose = 0;
   return [
-    if (groupLabel != null)
+    for (final c in chapters)
+      if (c.label != null)
+        () {
+          chapterNo++;
+          final number = chapterNo;
+          return (chapter: number, positions: [for (var i = 1; i <= c.count; i++) '$number.$i']);
+        }()
+      else
+        (chapter: null, positions: [for (var i = 0; i < c.count; i++) '${++loose}']),
+  ];
+}
+
+/// Zusammenstellung der Kapitelsummen (ab zwei Kapiteln mit Bezeichnung).
+List<pw.Widget> _buildChapterSummary(List<({String? label, List<PdfLine> lines})> chapters, List<ChapterNumbers> numbering) {
+  final labeled = [
+    for (final (i, c) in chapters.indexed)
+      if (c.label != null) (number: numbering[i].chapter!, label: c.label!, total: _groupTotal(c.lines)),
+  ];
+  if (labeled.length < 2) return const [];
+  return [
+    pw.SizedBox(height: 12),
+    pw.Text('Zusammenstellung', style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+    pw.Table(
+      columnWidths: const {0: pw.FixedColumnWidth(30), 1: pw.FlexColumnWidth(5), 2: pw.FlexColumnWidth(1.5)},
+      border: const pw.TableBorder(horizontalInside: pw.BorderSide(width: 0.3, color: PdfColors.grey400)),
+      children: [
+        for (final c in labeled)
+          pw.TableRow(children: [
+            _cell('${c.number}'),
+            _cell(c.label),
+            _cell(c.total.toString(), alignRight: true),
+          ]),
+      ],
+    ),
+  ];
+}
+
+List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
+    {required bool showPrices, required bool isSmallBusinessExempt, bool letterhead = false, ChapterNumbers? numbering}) {
+  final withPos = numbering != null;
+  final title = groupLabel == null ? null : (numbering?.chapter == null ? groupLabel : '${numbering!.chapter}  $groupLabel');
+  return [
+    if (title != null)
       pw.Padding(
         padding: const pw.EdgeInsets.only(top: 8, bottom: 4),
-        child: pw.Text(groupLabel, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+        child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
       ),
     pw.Table(
       border: null,
@@ -861,22 +920,24 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
       // Preise/Steuersätze — nur Beschreibung und Menge, wie bei einem
       // Lieferschein üblich (Kunde bekommt keinen Preis auf dem Beleg,
       // mit dem die Ware/Leistung übergeben wird).
-      columnWidths: showPrices && isSmallBusinessExempt
-          ? const {
-              0: pw.FlexColumnWidth(4),
-              1: pw.FlexColumnWidth(1.2),
-              2: pw.FlexColumnWidth(1.5),
-              3: pw.FlexColumnWidth(1.5),
-            }
-          : showPrices
-          ? const {
-              0: pw.FlexColumnWidth(4),
-              1: pw.FlexColumnWidth(1.2),
-              2: pw.FlexColumnWidth(1.5),
-              3: pw.FlexColumnWidth(1),
-              4: pw.FlexColumnWidth(1.5),
-            }
-          : const {0: pw.FlexColumnWidth(5), 1: pw.FlexColumnWidth(1.2)},
+      columnWidths: _withPosColumn(
+          withPos,
+          showPrices && isSmallBusinessExempt
+              ? const {
+                  0: pw.FlexColumnWidth(4),
+                  1: pw.FlexColumnWidth(1.2),
+                  2: pw.FlexColumnWidth(1.5),
+                  3: pw.FlexColumnWidth(1.5),
+                }
+              : showPrices
+              ? const {
+                  0: pw.FlexColumnWidth(4),
+                  1: pw.FlexColumnWidth(1.2),
+                  2: pw.FlexColumnWidth(1.5),
+                  3: pw.FlexColumnWidth(1),
+                  4: pw.FlexColumnWidth(1.5),
+                }
+              : const {0: pw.FlexColumnWidth(5), 1: pw.FlexColumnWidth(1.2)}),
       children: [
         pw.TableRow(
           repeat: letterhead,
@@ -885,7 +946,9 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
             border: pw.Border(
               top: letterhead ? const pw.BorderSide(width: 0.7) : pw.BorderSide.none,
               bottom: const pw.BorderSide(width: 0.5))),
-          children: showPrices
+          children: [
+            if (withPos) _cell('Pos.', bold: true),
+            ...(showPrices
               ? [
                   _cell('Beschreibung', bold: true),
                   _cell('Menge', bold: true, alignRight: true),
@@ -893,10 +956,14 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
                   if (!isSmallBusinessExempt) _cell('MwSt.', bold: true, alignRight: true),
                   _cell('Gesamt', bold: true, alignRight: true),
                 ]
-              : [_cell('Beschreibung', bold: true), _cell('Menge', bold: true, alignRight: true)],
+              : [_cell('Beschreibung', bold: true), _cell('Menge', bold: true, alignRight: true)]),
+          ],
         ),
-        for (final item in items)
-          ..._buildItemRows(item, showPrices: showPrices, isSmallBusinessExempt: isSmallBusinessExempt),
+        for (final (i, item) in items.indexed)
+          ..._buildItemRows(item,
+              showPrices: showPrices,
+              isSmallBusinessExempt: isSmallBusinessExempt,
+              position: withPos ? numbering.positions[i] : null),
       ],
     ),
     // Gruppensumme (Kay-Nachtrag 2026-10-16) — derselbe Rechenkern wie
@@ -908,7 +975,9 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
         child: pw.Padding(
           padding: const pw.EdgeInsets.only(top: 2, bottom: 4),
           child: pw.Text(
-            'Gruppensumme: ${_groupTotal(items)}',
+            withPos && numbering.chapter != null
+                ? 'Summe ${numbering.chapter} $groupLabel: ${_groupTotal(items)}'
+                : 'Gruppensumme: ${_groupTotal(items)}',
             style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
           ),
         ),
@@ -921,8 +990,13 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
 /// keine Code-/Text-Übernahme). Menge und Einheit werden in einer
 /// Zelle zusammengefasst ("10 Stk"), um keine zusätzliche, auf A4 eng
 /// werdende Spalte zu brauchen.
+/// Setzt eine schmale „Pos.“-Spalte vor die übrigen Spalten.
+Map<int, pw.TableColumnWidth> _withPosColumn(bool withPos, Map<int, pw.TableColumnWidth> widths) => !withPos
+    ? widths
+    : {0: const pw.FixedColumnWidth(30), for (final e in widths.entries) e.key + 1: e.value};
+
 List<pw.TableRow> _buildItemRows(PdfLine item,
-    {required bool showPrices, required bool isSmallBusinessExempt}) {
+    {required bool showPrices, required bool isSmallBusinessExempt, String? position}) {
   final quantityLabel = item.unit == null ? item.quantity : '${item.quantity} ${item.unit}';
   final grossBeforeDiscount =
       Money.fromCents(item.unitPriceCents).multiplyByQuantity(Decimal.parse(item.quantity));
@@ -933,7 +1007,9 @@ List<pw.TableRow> _buildItemRows(PdfLine item,
 
   return [
     pw.TableRow(
-      children: showPrices
+      children: [
+        if (position != null) _cell(position),
+        ...(showPrices
           ? [
               _cell(item.description),
               _cell(quantityLabel, alignRight: true),
@@ -941,13 +1017,15 @@ List<pw.TableRow> _buildItemRows(PdfLine item,
               if (!isSmallBusinessExempt) _cell('${item.vatRatePercent.toStringAsFixed(0)} %', alignRight: true),
               _cell(lineGrossWithTax.toString(), alignRight: true),
             ]
-          : [_cell(item.description), _cell(quantityLabel, alignRight: true)],
+          : [_cell(item.description), _cell(quantityLabel, alignRight: true)]),
+      ],
     ),
     // Rabatt-Detailzeile (Kay-Nachtrag 2026-10-16) — nur wenn gesetzt,
     // zeigt Prozentsatz und den tatsächlich abgezogenen Betrag.
     if (showPrices && item.discountPercent > 0)
       pw.TableRow(
         children: [
+          if (position != null) pw.Container(),
           pw.Padding(
             padding: const pw.EdgeInsets.only(left: 8, bottom: 3),
             child: pw.Text(

@@ -48,6 +48,7 @@ PdfDocumentData fixture({DocumentKind kind = DocumentKind.quote, int count = 2, 
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  angebotsgliederung();
 
   test('Order PDF says Auftragsbestätigung in both layouts while date stays Auftragsdatum', () async {
     for (final layout in [PdfLayout.classic, PdfLayout.nordLetterhead]) {
@@ -85,7 +86,9 @@ void main() {
   test('Nord letterhead preserves input chapter order rather than sorting labels', () async {
     final text = (await pages(await renderDocumentPdf(fixture(), isPreview: false, layout: PdfLayout.nordLetterhead), 'quote-short')).join(' ');
     expect(text.indexOf('Zuerst'), lessThan(text.indexOf('Danach')));
-    expect(text, contains('Gruppensumme'));
+    // Seit der Angebotsgliederung (07.12.2026) heißt die Kapitelsumme
+    // „Summe <Nr> <Kapitel>“ statt „Gruppensumme“.
+    expect(text, contains('Summe 1 Zuerst'));
   });
 
   test('Classic fallback retains its established alphabetical group order', () async {
@@ -243,4 +246,41 @@ void main() {
     expect(text, isNot(contains('Netto 0 %')));
   });
 
+}
+
+/// A5/C15-Nachtrag (Kay, 07.12.2026): Angebotsgliederung im Nord-Briefbogen —
+/// Kapitel- und Positionsnummern, Kapitelsummen, Zusammenstellung; das
+/// klassische Layout bleibt unverändert.
+void angebotsgliederung() {
+  test('Nord-Briefbogen nummeriert Kapitel und Positionen und stellt die Kapitelsummen zusammen', () async {
+    final text = (await pages(
+      await renderDocumentPdf(fixture(count: 4), isPreview: false, layout: PdfLayout.nordLetterhead),
+      'gliederung-nord',
+    )).join(' ');
+    expect(text, contains('Pos.'));
+    expect(text, contains('1.1'));
+    expect(text, contains('2.2'));
+    expect(text, contains('Summe 1 Zuerst'));
+    expect(text, contains('Summe 2 Danach'));
+    expect(text, contains('Zusammenstellung'));
+
+    final classic = (await pages(
+      await renderDocumentPdf(fixture(count: 4), isPreview: false),
+      'gliederung-klassisch',
+    )).join(' ');
+    expect(classic, isNot(contains('Zusammenstellung')));
+    expect(classic, isNot(contains('Pos.')));
+    expect(classic, contains('Gruppensumme'));
+  });
+
+  test('Nummern: Kapitel 1.1 …, Positionen ohne Kapitel fortlaufend', () {
+    final n = chapterNumbering([(label: null, count: 2), (label: 'A', count: 2), (label: null, count: 1), (label: 'B', count: 1)]);
+    expect(n.map((c) => c.positions), [
+      ['1', '2'],
+      ['1.1', '1.2'],
+      ['3'],
+      ['2.1'],
+    ]);
+    expect(n.map((c) => c.chapter), [null, 1, null, 2]);
+  });
 }
