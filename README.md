@@ -62,6 +62,17 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   steht nur auf Bestellungen an genau diesen Lieferanten („Ihre
   Art.-Nr.“), wird beim Finalisieren je Position eingefroren und
   erscheint nie auf Angeboten, Aufträgen oder Rechnungen.
+- **Packungs- und Verbrauchseinheit** (Kay, 07.12.2026): je Artikel und
+  Lieferant eine Bestelleinheit („Packung“, „Karton“) mit Inhalt in
+  Artikeleinheiten (z. B. 100 Stk) und ein Preis je Bestelleinheit, als
+  netto oder brutto mit USt-Satz gekennzeichnet. Bestellt wird in
+  Packungen, der Wareneingang bucht Packungen × Inhalt in den Bestand,
+  Lager und Kundenbelege zählen in Stück. Der Verkaufspreis wird je
+  Stück kalkuliert (brutto → netto, bei § 19 brutto als Kostenbasis,
+  gerundet erst am Ende); Bestellvorschläge nehmen den günstigsten
+  Lieferanten je Stück und runden auf ganze Packungen auf. Der
+  Wareneingangsbeleg wird je Steuersatz brutto gebucht. Ohne Inhalt
+  gilt 1:1 wie bisher (Umzugspaket Format 4).
 - Kunden mit mehreren **Kontaktpersonen** (Name, Funktion, E-Mail,
   Telefon) und eigener **Rechnungs-E-Mail**; Telefonnummern lassen sich
   aus der Kundenansicht direkt anrufen. Angebote, Aufträge und Rechnungen
@@ -165,6 +176,16 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   nach 19/7/0 % und einem bei Finalisierung eingefrorenen Text-
   Schnappschuss (eine spätere Änderung der Firmentexte verändert kein
   bereits finalisiertes PDF mehr).
+- **Kapitel im Nord-Briefbogen** (Kay, 07.12.2026): Positionsgruppen
+  werden nummerierte Kapitel („1 Küche“) mit Positionsnummern 1.1, 1.2 …
+  und einer Zeile „Summe 1 Küche“; ab zwei Kapiteln folgt eine
+  „Zusammenstellung“ aller Kapitelsummen. Positionen ohne Gruppe werden
+  fortlaufend nummeriert. Das klassische Layout bleibt unverändert.
+- **Firmenanschrift nur strukturiert** (Kay, 07.12.2026): Straße, PLZ,
+  Ort und Land statt eines Freitextfelds; die Anzeige wird daraus
+  abgeleitet. Für Altdaten mit Freitext schlagen die Einstellungen eine
+  Aufteilung vor. Beim Finalisieren warnt die App, wenn Pflichtangaben
+  der Anschrift fehlen.
 
 **Weitere Module (pro Firma einzeln aktivierbar)**
 - **Projekte**: Dokumente aller Arten einem Projekt zuordnen, einfache
@@ -178,9 +199,15 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   vorgeschlagen wird. Sobald es Rollen gibt, braucht jede Zeitbuchung eine.
   Auftrag und Rechnung zeigen geplant/gebucht je Rolle; aus einem Auftrag
   ohne Festpreis wird je Rolle eine Ist-Stunden-Position (Preis aus der
-  Auftrags-Position dieser Rolle, sonst Verrechnungssatz). Zuschläge
-  (Nacht/Überstunden/Wochenende) und Sätze je Kunde sind vorgemerkt,
-  aber noch nicht umgesetzt.
+  Auftrags-Position dieser Rolle, sonst Verrechnungssatz).
+- **Eigene Stundensätze je Kunde** (Kay, 07.12.2026): in der
+  Kundenansicht je Rolle ein eigener Satz, der Vorrang vor dem
+  Verrechnungssatz der Rolle hat — bei der Stunden-Position als
+  Preisvorschlag und bei den Ist-Stunden aus einem Auftrag (Reihenfolge:
+  Preis der Auftrags-Position, Kundensatz, Rollensatz). Pflegen darf
+  online nur der Admin; offline, online, im Umzugspaket (Format 5) und
+  lesend über MCP gleich. Zuschläge (Nacht/Überstunden/Wochenende)
+  bleiben vorerst manuell.
 - **Lagerbestand, Inventur, Bewegungsprotokoll und Bestellwesen**
   (Mindestbestand, Mindestbestellmenge, Wareneingang, SKR03-Beleg).
 - **Lagerorte und Lagerplätze**: frei benannte Lagerorte (Lager, Halle,
