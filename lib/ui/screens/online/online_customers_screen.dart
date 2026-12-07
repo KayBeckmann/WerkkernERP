@@ -4,6 +4,8 @@ import 'package:werkkern_client/werkkern_client.dart';
 import '../../../domain/services/online_session.dart';
 import '../../widgets/customer_contacts.dart';
 import '../../widgets/customer_sites.dart';
+import '../../widgets/site_overview.dart';
+import 'online_document_screen.dart';
 
 /// Kunden der Online-Firma — Liste mit Suche und Detailansicht
 /// (Kontaktpersonen, Anrufen); Anlegen/Bearbeiten nur mit `customers.write`.
@@ -164,6 +166,63 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
     }
   }
 
+  /// Standortübersicht (Kay, 07.12.2026): Belege über den Standortfilter
+  /// des Servers, Projekte mit diesem Standort, Ansprechpartner vor Ort.
+  Future<SiteData?> _openSite(OnlineCustomer customer, SiteData site) async {
+    var latest = site;
+    final session = widget.session;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SiteOverviewPage(
+          site: site,
+          onEdit: session.can('customers.write')
+              ? (data) async {
+                  final saved = await _saveSite(customer, data);
+                  if (saved != null) latest = saved;
+                  return saved;
+                }
+              : null,
+          load: () async {
+            final documents = session.can('invoices.read')
+                ? await session.client.documents(siteId: site.id)
+                : const <OnlineDocument>[];
+            var projects = const <OnlineProject>[];
+            if (session.can('projects.read') && session.modules.contains('projects')) {
+              try {
+                projects = await session.client.projects(includeArchived: true);
+              } on Exception {
+                // Ohne Projekte bleibt der Abschnitt leer.
+              }
+            }
+            return SiteOverviewData(
+              documents: [
+                for (final d in documents)
+                  SiteDocumentRow(
+                    id: d.id,
+                    kind: d.kind,
+                    kindLabel: d.isCancellation ? 'Storno' : onlineDocumentKindLabels[d.kind] ?? d.kind,
+                    number: d.number,
+                    date: d.issueDate,
+                    grossCents: d.grossCents ?? 0,
+                    isDraft: d.isDraft,
+                  ),
+              ],
+              projects: [for (final p in projects) if (p.siteId == site.id) '${p.displayNumber} · ${p.name}'],
+              contacts: [
+                for (final c in customer.contacts)
+                  if (c.siteId == site.id) [c.name, ?c.phone].join(', '),
+              ],
+            );
+          },
+          onOpenDocument: (row) => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => OnlineDocumentScreen(session: session, documentId: row.id)),
+          ),
+        ),
+      ),
+    );
+    return latest;
+  }
+
   Future<void> _open(OnlineCustomer customer) async {
     var current = customer;
     final canWrite = widget.session.can('customers.write');
@@ -188,6 +247,7 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
               : null,
           onSaveSite: canWrite ? (site) => _saveSite(current, site) : null,
           onDeleteSite: canWrite ? (site) => _deleteSite(current, site) : null,
+          onOpenSite: (site) => _openSite(current, site),
         ),
       ),
     );

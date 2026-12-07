@@ -1076,6 +1076,13 @@ class InvoiceRepository {
   Future<List<Invoice>> listConvertedFrom(String sourceId) =>
       (_db.select(_db.invoices)..where((i) => i.convertedFromId.equals(sourceId))).get();
 
+  /// Alle Belege eines Standorts (Kay, 07.12.2026), neueste zuerst.
+  Future<List<Invoice>> listForSite({required String companyId, required String siteId}) =>
+      (_db.select(_db.invoices)
+            ..where((i) => i.companyId.equals(companyId) & i.siteId.equals(siteId))
+            ..orderBy([(i) => OrderingTerm.desc(i.issueDate)]))
+          .get();
+
   /// Alle einem Projekt zugeordneten Dokumente, **über alle
   /// [DocumentKind]s hinweg** (C1) — die Projektansicht zeigt bewusst
   /// Angebot/Auftrag/Rechnung/Lieferschein/Proforma gemeinsam, nicht nur

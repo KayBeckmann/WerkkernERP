@@ -645,8 +645,8 @@ class CustomerDetailPage extends StatefulWidget {
   final Future<SiteData?> Function(SiteData site)? onSaveSite;
   final Future<bool?> Function(SiteData site)? onDeleteSite;
 
-  /// Belege und Projekte eines Standorts zeigen (M3).
-  final void Function(SiteData site)? onOpenSite;
+  /// Standortübersicht öffnen; liefert den danach aktuellen Stand.
+  final Future<SiteData?> Function(SiteData site)? onOpenSite;
 
   @override
   State<CustomerDetailPage> createState() => _CustomerDetailPageState();
@@ -730,7 +730,11 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
       subtitle: Text([?site.addressLine, if (contacts.isNotEmpty) 'vor Ort: ${contacts.join(', ')}', ?site.notes].join('\n')),
       isThreeLine: contacts.isNotEmpty && site.addressLine != null,
       onTap: widget.onOpenSite != null
-          ? () => widget.onOpenSite!(site)
+          ? () async {
+              final latest = await widget.onOpenSite!(site);
+              if (latest == null || !mounted) return;
+              setState(() => _sites = _sortedSites([for (final s in _sites) s.id == latest.id ? latest : s]));
+            }
           : canWrite
               ? () => _editSite(site)
               : null,

@@ -3,6 +3,7 @@ import 'package:werkkern_client/werkkern_client.dart';
 import 'package:werkkern_core/werkkern_core.dart' show Money;
 
 import '../../../domain/services/online_session.dart';
+import '../../widgets/customer_sites.dart';
 import 'online_document_screen.dart';
 
 /// Projekte online (C1): Liste "JJ/PP · Name", anlegen, Detail mit
@@ -23,7 +24,12 @@ class _OnlineProjectsScreenState extends State<OnlineProjectsScreen> {
     final projects = await widget.session.client.projects(includeArchived: _showArchived);
     if (widget.session.can('customers.read')) {
       try {
-        _customerNames = {for (final c in await widget.session.client.customers()) c.id: c.name};
+        final customers = await widget.session.client.customers();
+        _customerNames = {for (final c in customers) c.id: c.name};
+        _siteNames = {
+          for (final c in customers)
+            for (final s in c.sites) s.id!: s.name,
+        };
       } on Exception {
         // Ohne Kundenliste bleibt der Untertitel leer.
       }
@@ -36,17 +42,23 @@ class _OnlineProjectsScreenState extends State<OnlineProjectsScreen> {
       });
 
   Map<String, String> _customerNames = const {};
+  Map<String, String> _siteNames = const {};
 
   Future<void> _create() async {
     final customers = widget.session.can('customers.read') ? await widget.session.client.customers() : const <OnlineCustomer>[];
     if (!mounted) return;
-    final result = await showDialog<({String name, String? customerId, String? notes})>(
+    final result = await showDialog<OnlineProjectFormResult>(
       context: context,
       builder: (_) => OnlineProjectFormDialog(customers: customers),
     );
     if (result == null || !mounted) return;
     try {
-      await widget.session.client.createProject(result.name, customerId: result.customerId, notes: result.notes);
+      await widget.session.client.createProject(
+        result.name,
+        customerId: result.customerId,
+        notes: result.notes,
+        siteId: result.siteId,
+      );
       _reload();
     } on Exception catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeOnlineError(e))));
@@ -82,6 +94,7 @@ class _OnlineProjectsScreenState extends State<OnlineProjectsScreen> {
                     // Wie offline: Kunde bzw. „Ohne Kundenbezug“.
                     subtitle: Text([
                       p.customerId == null ? 'Ohne Kundenbezug' : _customerNames[p.customerId] ?? '–',
+                      if (_siteNames[p.siteId] != null) 'Standort: ${_siteNames[p.siteId]}',
                       if (p.isArchived) 'archiviert',
                     ].join(' · ')),
                     trailing: const Icon(Icons.chevron_right),
@@ -141,7 +154,7 @@ class _OnlineProjectScreenState extends State<OnlineProjectScreen> {
   Future<void> _edit(OnlineProject project) async {
     final customers = widget.session.can('customers.read') ? await widget.session.client.customers() : const <OnlineCustomer>[];
     if (!mounted) return;
-    final result = await showDialog<({String name, String? customerId, String? notes})>(
+    final result = await showDialog<OnlineProjectFormResult>(
       context: context,
       builder: (_) => OnlineProjectFormDialog(customers: customers, existing: project),
     );
@@ -152,6 +165,7 @@ class _OnlineProjectScreenState extends State<OnlineProjectScreen> {
         name: result.name,
         customerId: () => result.customerId,
         notes: () => result.notes,
+        siteId: () => result.siteId,
       );
       _reload();
     } on Exception catch (e) {
@@ -278,8 +292,10 @@ class _OnlineProjectScreenState extends State<OnlineProjectScreen> {
   }
 }
 
+typedef OnlineProjectFormResult = ({String name, String? customerId, String? notes, String? siteId});
+
 /// Projekt anlegen/bearbeiten wie offline: Name, Kunde (optional),
-/// Notizen.
+/// Standort des Kunden (Kay, 07.12.2026), Notizen.
 class OnlineProjectFormDialog extends StatefulWidget {
   const OnlineProjectFormDialog({super.key, required this.customers, this.existing});
   final List<OnlineCustomer> customers;
@@ -293,6 +309,21 @@ class _OnlineProjectFormDialogState extends State<OnlineProjectFormDialog> {
   late final _name = TextEditingController(text: widget.existing?.name);
   late final _notes = TextEditingController(text: widget.existing?.notes);
   late String? _customerId = widget.customers.any((c) => c.id == widget.existing?.customerId) ? widget.existing?.customerId : null;
+  late String? _siteId = widget.existing?.siteId;
+
+  List<SiteData> get _sites => [
+        for (final s in widget.customers.where((c) => c.id == _customerId).firstOrNull?.sites ?? const <OnlineSite>[])
+          SiteData(
+            id: s.id,
+            name: s.name,
+            reference: s.reference,
+            street: s.street,
+            postalCode: s.postalCode,
+            city: s.city,
+            countryCode: s.countryCode,
+            archived: s.archived,
+          ),
+      ];
 
   @override
   void dispose() {
@@ -327,8 +358,12 @@ class _OnlineProjectFormDialogState extends State<OnlineProjectFormDialog> {
                   const DropdownMenuItem<String?>(value: null, child: Text('Ohne Kundenbezug')),
                   for (final c in widget.customers) DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
                 ],
-                onChanged: (value) => setState(() => _customerId = value),
+                onChanged: (value) => setState(() {
+                  _customerId = value;
+                  _siteId = null;
+                }),
               ),
+              SitePicker(sites: _sites, value: _siteId, onChanged: (value) => setState(() => _siteId = value)),
               const SizedBox(height: 8),
               TextField(
                 key: const Key('online-project-notes'),
@@ -357,6 +392,7 @@ class _OnlineProjectFormDialogState extends State<OnlineProjectFormDialog> {
               name: _name.text.trim(),
               customerId: _customerId,
               notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+              siteId: _sites.any((s) => s.id == _siteId) ? _siteId : null,
             ));
           },
           child: Text(widget.existing == null ? 'Anlegen' : 'Speichern'),

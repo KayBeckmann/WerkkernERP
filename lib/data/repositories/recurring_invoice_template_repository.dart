@@ -52,6 +52,9 @@ class RecurringInvoiceTemplateRepository {
     String? paymentTerms,
     String? notes,
     List<InvoiceItemInput> items = const [],
+    // Standort und Bereich (Kay, 07.12.2026), z. B. Wartung je Objekt.
+    String? siteId,
+    String? siteDetail,
   }) async {
     final id = _uuid.v4();
     return _db.transaction(() async {
@@ -65,6 +68,8 @@ class RecurringInvoiceTemplateRepository {
               nextDueDate: nextDueDate,
               paymentTerms: Value(paymentTerms),
               notes: Value(notes),
+              siteId: Value(await _siteOf(companyId, customerId, siteId)),
+              siteDetail: Value(siteDetail),
               createdAt: DateTime.now(),
             ),
           );
@@ -82,10 +87,16 @@ class RecurringInvoiceTemplateRepository {
     String? paymentTerms,
     String? notes,
     List<InvoiceItemInput>? items,
+    // absent = unverändert.
+    Value<String?> siteId = const Value.absent(),
+    Value<String?> siteDetail = const Value.absent(),
   }) async {
     return _db.transaction(() async {
       final existing = await findById(companyId: companyId, id: id);
       if (existing == null) return null;
+      final checkedSite = siteId.present
+          ? Value(await _siteOf(companyId, existing.customerId, siteId.value))
+          : const Value<String?>.absent();
       await (_db.update(_db.recurringInvoiceTemplates)..where((t) => t.id.equals(id))).write(
         RecurringInvoiceTemplatesCompanion(
           label: label == null ? const Value.absent() : Value(label),
@@ -93,11 +104,22 @@ class RecurringInvoiceTemplateRepository {
           nextDueDate: nextDueDate == null ? const Value.absent() : Value(nextDueDate),
           paymentTerms: Value(paymentTerms ?? existing.paymentTerms),
           notes: Value(notes ?? existing.notes),
+          siteId: checkedSite,
+          siteDetail: siteDetail,
         ),
       );
       if (items != null) await _replaceItems(id, items);
       return findById(companyId: companyId, id: id);
     });
+  }
+
+  /// Nur ein Standort des Vorlagenkunden; sonst `null`.
+  Future<String?> _siteOf(String companyId, String customerId, String? siteId) async {
+    if (siteId == null) return null;
+    final site = await (_db.select(_db.customerSites)
+          ..where((s) => s.id.equals(siteId) & s.companyId.equals(companyId) & s.customerId.equals(customerId)))
+        .getSingleOrNull();
+    return site?.id;
   }
 
   Future<bool> setActive({required String companyId, required String id, required bool active}) async {
@@ -144,6 +166,9 @@ class RecurringInvoiceTemplateRepository {
           serviceDate: now,
           paymentTerms: template.paymentTerms,
           notes: template.notes,
+          // Ein inzwischen archivierter Standort fällt weg, statt den Lauf abzubrechen.
+          siteId: Value(await _activeSite(companyId, template.siteId)),
+          siteDetail: template.siteDetail,
           items: [
             for (final item in items)
               InvoiceItemInput(
@@ -168,6 +193,13 @@ class RecurringInvoiceTemplateRepository {
       }
     }
     return created;
+  }
+
+  Future<String?> _activeSite(String companyId, String? siteId) async {
+    if (siteId == null) return null;
+    final site = await (_db.select(_db.customerSites)..where((s) => s.id.equals(siteId) & s.companyId.equals(companyId)))
+        .getSingleOrNull();
+    return site == null || site.archived ? null : site.id;
   }
 
   Future<void> _replaceItems(String templateId, List<InvoiceItemInput> items) async {

@@ -7,6 +7,8 @@ import 'package:werkkernerp/data/repositories/customer_repository.dart';
 import 'package:werkkernerp/data/repositories/invoice_repository.dart';
 import 'package:werkkernerp/data/repositories/number_sequence_repository.dart';
 import 'package:werkkernerp/data/repositories/project_repository.dart';
+import 'package:werkkernerp/data/repositories/recurring_invoice_template_repository.dart';
+import 'package:werkkernerp/data/database/tables.dart' show RecurrenceInterval;
 
 /// Standorte je Kunde (Kay, 07.12.2026).
 void main() {
@@ -93,5 +95,35 @@ void main() {
       contacts: [(id: null, name: 'Max', role: null, email: null, phone: null, siteId: foreign.id)],
     );
     expect(contacts.single.siteId, isNull);
+  });
+
+  test('Wiederkehrende Rechnung je Objekt: Entwurf trägt Standort und Bereich; archiviert fällt weg', () async {
+    final site = await sites.create(companyId: company.id, customerId: landlord.id, name: 'MFH Hauptstraße 5');
+    final other = await CustomerRepository(db).create(companyId: company.id, name: 'Anderer');
+    final foreign = await sites.create(companyId: company.id, customerId: other.id, name: 'Fremd');
+    final invoices = InvoiceRepository(db, NumberSequenceRepository(db));
+    final templates = RecurringInvoiceTemplateRepository(db, invoices);
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final template = await templates.create(
+      companyId: company.id,
+      customerId: landlord.id,
+      label: 'Wartung Aufzug',
+      interval: RecurrenceInterval.monthly,
+      nextDueDate: yesterday,
+      siteId: site.id,
+      siteDetail: 'Haus B',
+    );
+    expect(template.siteId, site.id);
+    final foreignTemplate = await templates.update(companyId: company.id, id: template.id, siteId: Value(foreign.id));
+    expect(foreignTemplate!.siteId, isNull, reason: 'nur Standorte des Vorlagenkunden');
+    await templates.update(companyId: company.id, id: template.id, siteId: Value(site.id));
+    final drafts = await templates.generateDueDrafts(companyId: company.id);
+    expect(drafts.single.siteId, site.id);
+    expect(drafts.single.siteDetail, 'Haus B');
+
+    await sites.setArchived(companyId: company.id, id: site.id, archived: true);
+    await templates.update(companyId: company.id, id: template.id, nextDueDate: yesterday);
+    final later = await templates.generateDueDrafts(companyId: company.id);
+    expect(later.single.siteId, isNull, reason: 'archivierter Standort bricht den Lauf nicht ab');
   });
 }

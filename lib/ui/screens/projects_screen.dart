@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:werkkern_core/werkkern_core.dart' show revenueSignForKind;
 import 'package:provider/provider.dart';
@@ -12,6 +13,7 @@ import '../../data/repositories/project_repository.dart';
 import '../../data/repositories/time_entry_repository.dart';
 import '../../domain/models/money.dart';
 import '../../domain/services/active_company_service.dart';
+import '../widgets/customer_sites.dart';
 import 'invoices_screen.dart' show DocumentLabels;
 
 /// C2-Nachtrag (2026-10-21) — Anzeige von Gründungsjahr+PP, z. B. "26/01",
@@ -50,13 +52,19 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final companyId = context.read<ActiveCompanyService>().active!.id;
     final projectRepo = context.read<ProjectRepository>();
     final customerRepo = context.read<CustomerRepository>();
+    final siteRepo = context.read<CustomerSiteRepository>();
     // C2-Nachtrag (2026-10-21): rückwirkende PP-Vergabe für Projekte von
     // vor diesem Nachtrag — lazy, gleiches Prinzip wie
     // ExpenseCategoryRepository.seedDefaultsIfNeverSeeded().
     await projectRepo.backfillProjectNumbersIfMissing(companyId);
     final projects = await projectRepo.listForCompany(companyId);
     final customers = await customerRepo.listForCompany(companyId);
-    return _ProjectsData(projects: projects, customerById: {for (final c in customers) c.id: c});
+    final sites = await siteRepo.listForCompany(companyId);
+    return _ProjectsData(
+      projects: projects,
+      customerById: {for (final c in customers) c.id: c},
+      siteById: {for (final s in sites) s.id: s},
+    );
   }
 
   // Bewusst ein Block-Body, nicht `setState(() => _future = _load())` —
@@ -72,9 +80,11 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final companyId = context.read<ActiveCompanyService>().active!.id;
     final customers = await context.read<CustomerRepository>().listForCompany(companyId);
     if (!mounted) return;
+    final sites = await context.read<CustomerSiteRepository>().listForCompany(companyId);
+    if (!mounted) return;
     final result = await showDialog<_ProjectFormResult>(
       context: context,
-      builder: (context) => _ProjectFormDialog(customers: customers),
+      builder: (context) => _ProjectFormDialog(customers: customers, sites: sites),
     );
     if (result == null || !mounted) return;
     await context.read<ProjectRepository>().create(
@@ -82,6 +92,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           name: result.name,
           customerId: result.customerId,
           notes: result.notes,
+          siteId: result.siteId,
         );
     _reload();
   }
@@ -106,12 +117,16 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
             itemBuilder: (context, index) {
               final project = data.projects[index];
               final customer = project.customerId == null ? null : data.customerById[project.customerId];
+              final site = data.siteById[project.siteId];
               final numberLabel = _projectNumberLabel(project);
               return Card(
                 child: ListTile(
                   leading: const Icon(Icons.folder_outlined),
                   title: Text(numberLabel == null ? project.name : '$numberLabel · ${project.name}'),
-                  subtitle: customer != null ? Text(customer.name) : const Text('Ohne Kundenbezug'),
+                  subtitle: Text([
+                    customer?.name ?? 'Ohne Kundenbezug',
+                    if (site != null) 'Standort: ${site.name}',
+                  ].join(' · ')),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     await Navigator.of(context).push(
@@ -136,21 +151,38 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
 }
 
 class _ProjectsData {
-  const _ProjectsData({required this.projects, required this.customerById});
+  const _ProjectsData({required this.projects, required this.customerById, required this.siteById});
   final List<Project> projects;
   final Map<String, Customer> customerById;
+  final Map<String, CustomerSite> siteById;
 }
 
 class _ProjectFormResult {
-  const _ProjectFormResult({required this.name, this.customerId, this.notes});
+  const _ProjectFormResult({required this.name, this.customerId, this.notes, this.siteId});
   final String name;
   final String? customerId;
   final String? notes;
+
+  /// Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+  final String? siteId;
 }
 
+SiteData _siteData(CustomerSite s) => SiteData(
+      id: s.id,
+      name: s.name,
+      reference: s.reference,
+      street: s.street,
+      postalCode: s.postalCode,
+      city: s.city,
+      countryCode: s.countryCode,
+      notes: s.notes,
+      archived: s.archived,
+    );
+
 class _ProjectFormDialog extends StatefulWidget {
-  const _ProjectFormDialog({required this.customers});
+  const _ProjectFormDialog({required this.customers, this.sites = const []});
   final List<Customer> customers;
+  final List<CustomerSite> sites;
 
   @override
   State<_ProjectFormDialog> createState() => _ProjectFormDialogState();
@@ -160,6 +192,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
   final _nameCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   String? _customerId;
+  String? _siteId;
 
   @override
   void dispose() {
@@ -193,7 +226,15 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
                   for (final customer in widget.customers)
                     DropdownMenuItem(value: customer.id, child: Text(customer.name)),
                 ],
-                onChanged: (value) => setState(() => _customerId = value),
+                onChanged: (value) => setState(() {
+                  _customerId = value;
+                  _siteId = null;
+                }),
+              ),
+              SitePicker(
+                sites: [for (final s in widget.sites) if (s.customerId == _customerId) _siteData(s)],
+                value: _siteId,
+                onChanged: (value) => setState(() => _siteId = value),
               ),
               const SizedBox(height: 8),
               TextField(
@@ -216,6 +257,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
                 name: _nameCtrl.text.trim(),
                 customerId: _customerId,
                 notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+                siteId: _siteId,
               ),
             );
           },
@@ -264,6 +306,45 @@ class ProjectDetailScreen extends StatefulWidget {
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   late Future<_ProjectDetailData> _future;
   bool _busy = false;
+  late Project _project = widget.project;
+  List<CustomerSite> _sites = const [];
+
+  /// Standort ändern (Kay, 07.12.2026) — nur Standorte des Projektkunden.
+  Future<void> _changeSite() async {
+    final repo = context.read<ProjectRepository>();
+    String? selected = _project.siteId;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Standort des Projekts'),
+          content: SizedBox(
+            width: 400,
+            child: SitePicker(
+              sites: [for (final s in _sites) _siteData(s)],
+              value: selected,
+              onChanged: (value) => setDialogState(() => selected = value),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Übernehmen')),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await repo.update(
+      companyId: _project.companyId,
+      id: _project.id,
+      name: _project.name,
+      customerId: _project.customerId,
+      notes: _project.notes,
+      siteId: Value(selected),
+    );
+    final updated = await repo.findById(companyId: _project.companyId, id: _project.id);
+    if (updated != null && mounted) setState(() => _project = updated);
+  }
 
   @override
   void initState() {
@@ -276,6 +357,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     final invoiceRepo = context.read<InvoiceRepository>();
     final expenseRepo = context.read<ExpenseRepository>();
     final timeEntryRepo = context.read<TimeEntryRepository>();
+    final siteRepo = context.read<CustomerSiteRepository>();
+    final customerId = widget.project.customerId;
+    if (customerId != null) {
+      _sites = await siteRepo.listForCustomer(companyId: company.id, customerId: customerId);
+    }
     final documents = await invoiceRepo.listForProject(
       companyId: company.id,
       projectId: widget.project.id,
@@ -386,6 +472,19 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 Text(widget.project.notes!, style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 16),
               ],
+              if (_sites.isNotEmpty)
+                ListTile(
+                  key: const Key('project-site'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.location_city_outlined),
+                  title: Text(_sites.where((s) => s.id == _project.siteId).firstOrNull?.name ?? 'Kein Standort'),
+                  subtitle: const Text('Standort · neue Belege im Projekt übernehmen ihn'),
+                  trailing: IconButton(
+                    tooltip: 'Standort ändern',
+                    icon: const Icon(Icons.edit_location_alt_outlined),
+                    onPressed: _changeSite,
+                  ),
+                ),
               Card(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: Padding(

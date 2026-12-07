@@ -4,11 +4,17 @@ import 'package:provider/provider.dart';
 import 'package:werkkern_core/werkkern_core.dart' show siteMatches;
 
 import '../../data/database/database.dart';
+import '../../data/database/tables.dart' show InvoiceStatus;
 import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/payment_term_repository.dart';
 import '../../domain/services/active_company_service.dart';
 import '../widgets/customer_contacts.dart';
+import '../../data/repositories/invoice_repository.dart';
+import '../../data/repositories/project_repository.dart';
 import '../widgets/customer_sites.dart';
+import '../widgets/site_overview.dart';
+import 'invoice_editor_screen.dart';
+import 'invoices_screen.dart' show DocumentLabels;
 
 /// Kundenliste der aktiven Firma (A1) — Liste → Detailansicht → Formular,
 /// mobil-tauglich statt Desktop-Dreispaltenlayout. Seit Kay 2026-11-09:
@@ -275,6 +281,61 @@ class _CustomersScreenState extends State<CustomersScreen> {
     );
   }
 
+  /// Standortübersicht mit Belegen, Projekten und Umsatz (Kay, 07.12.2026).
+  Future<SiteData?> _openSite(Customer customer, SiteData site) async {
+    var latest = site;
+    final invoiceRepo = context.read<InvoiceRepository>();
+    final projectRepo = context.read<ProjectRepository>();
+    final contactRepo = context.read<CustomerContactRepository>();
+    final companyId = customer.companyId;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SiteOverviewPage(
+          site: site,
+          onEdit: (data) async {
+            final saved = await _saveSite(customer, data);
+            if (saved != null) latest = saved;
+            return saved;
+          },
+          load: () async {
+            final documents = await invoiceRepo.listForSite(companyId: companyId, siteId: site.id!);
+            final rows = [
+              for (final d in documents)
+                SiteDocumentRow(
+                  id: d.id,
+                  kind: d.kind.name,
+                  kindLabel: d.isCancellation ? 'Storno' : DocumentLabels.title(d.kind),
+                  number: d.invoiceNumber,
+                  date: d.issueDate,
+                  grossCents: (await invoiceRepo.totalsFor(d.id)).totalGross.cents,
+                  isDraft: d.status == InvoiceStatus.draft,
+                ),
+            ];
+            final projects = [
+              for (final p in await projectRepo.listForCompany(companyId))
+                if (p.siteId == site.id) p.name,
+            ];
+            final contacts = [
+              for (final c in await contactRepo.listForCustomer(companyId: companyId, customerId: customer.id))
+                if (c.siteId == site.id) [c.name, ?c.phone].join(', '),
+            ];
+            return SiteOverviewData(documents: rows, projects: projects, contacts: contacts);
+          },
+          onOpenDocument: (row) async {
+            final invoice = await invoiceRepo.findById(companyId: companyId, id: row.id);
+            if (invoice == null || !mounted) return;
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => InvoiceEditorScreen(customer: customer, invoice: invoice, kind: invoice.kind),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    return latest;
+  }
+
   /// A2-Nachtrag: Zahlungsbedingungen der Firma für das Formular.
   Future<List<({String id, String label})>> _terms() async {
     final companyId = context.read<ActiveCompanyService>().active!.id;
@@ -295,6 +356,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
           sites: sites,
           onSaveSite: (site) => _saveSite(customer, site),
           onDeleteSite: (site) => siteRepository.deleteOrArchive(companyId: customer.companyId, id: site.id!),
+          onOpenSite: (site) => _openSite(customer, site),
         ),
       ),
     );
