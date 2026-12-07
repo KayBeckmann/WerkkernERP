@@ -64,8 +64,10 @@ void runPurchasingTests(RepositoryFactory create) {
     expect((await c.get('/articles/${s.cable}'))['stockQuantity'], '100');
 
     final expenses = ((await c.get('/expenses'))['expenses'] as List).cast<Map<String, Object?>>();
-    expect(expenses.map((e) => e['amountGrossCents']), unorderedEquals([4800, 7200 + 990]));
-    expect(expenses.every((e) => e['projectId'] == project['id'] && e['categoryId'] == category['id'] && e['vatRatePercent'] == 0), isTrue);
+    // Seit dem A1/C5-Nachtrag (07.12.2026) brutto mit dem Steuersatz der
+    // Position (Standard 19 %, Netto-EK): 48,00 € → 57,12 €, 81,90 € → 97,46 €.
+    expect(expenses.map((e) => e['amountGrossCents']), unorderedEquals([5712, 9746]));
+    expect(expenses.every((e) => e['projectId'] == project['id'] && e['categoryId'] == category['id'] && e['vatRatePercent'] == 19), isTrue);
     final movements = (await c.get('/stock/movements', query: {'articleId': s.cable}))['movements'] as List;
     expect(movements.map((m) => (m as Map)['type']).toSet(), {'purchaseOrderReceipt'});
     expect((movements.first as Map)['referenceLabel'], 'B-${yy}001');

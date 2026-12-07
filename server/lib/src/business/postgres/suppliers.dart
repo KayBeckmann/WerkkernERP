@@ -179,7 +179,8 @@ mixin _PostgresSuppliers implements SupplierStore {
   @override
   Future<List<ArticleSupplierPrice>> listArticlePrices(String companyId, {String? articleId}) async {
     final result = await _q(
-      'SELECT article_id, supplier_id, purchase_price_cents, supplier_article_number FROM article_supplier_prices '
+      'SELECT article_id, supplier_id, purchase_price_cents, supplier_article_number, order_unit, pack_quantity, '
+      'price_is_gross, vat_rate_percent FROM article_supplier_prices '
       'WHERE company_id = @companyId AND (@articleId::text IS NULL OR article_id = @articleId)',
       {'companyId': companyId, 'articleId': articleId},
     );
@@ -190,6 +191,10 @@ mixin _PostgresSuppliers implements SupplierStore {
           supplierId: r[1] as String,
           purchasePriceCents: r[2] as int,
           supplierArticleNumber: r[3] as String?,
+          orderUnit: r[4] as String?,
+          packQuantity: r[5] as String?,
+          priceIsGross: r[6] as bool,
+          vatRatePercent: (r[7] as num).toDouble(),
         ),
     ];
   }
@@ -197,16 +202,23 @@ mixin _PostgresSuppliers implements SupplierStore {
   @override
   Future<void> setArticlePrice(String companyId, ArticleSupplierPrice price) async {
     await _q(
-      'INSERT INTO article_supplier_prices (company_id, article_id, supplier_id, purchase_price_cents, supplier_article_number) '
-      'VALUES (@companyId, @articleId, @supplierId, @cents, @number) '
+      'INSERT INTO article_supplier_prices (company_id, article_id, supplier_id, purchase_price_cents, supplier_article_number, '
+      'order_unit, pack_quantity, price_is_gross, vat_rate_percent) '
+      'VALUES (@companyId, @articleId, @supplierId, @cents, @number, @orderUnit, @packQuantity, @gross, @vat) '
       'ON CONFLICT (article_id, supplier_id) DO UPDATE SET purchase_price_cents = EXCLUDED.purchase_price_cents, '
-      'supplier_article_number = EXCLUDED.supplier_article_number',
+      'supplier_article_number = EXCLUDED.supplier_article_number, order_unit = EXCLUDED.order_unit, '
+      'pack_quantity = EXCLUDED.pack_quantity, price_is_gross = EXCLUDED.price_is_gross, '
+      'vat_rate_percent = EXCLUDED.vat_rate_percent',
       {
         'companyId': companyId,
         'articleId': price.articleId,
         'supplierId': price.supplierId,
         'cents': price.purchasePriceCents,
         'number': price.supplierArticleNumber,
+        'orderUnit': price.orderUnit,
+        'packQuantity': price.packQuantity,
+        'gross': price.priceIsGross,
+        'vat': TypedValue(Type.double, price.vatRatePercent),
       },
     );
   }

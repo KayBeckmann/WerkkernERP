@@ -3,6 +3,9 @@
 /// `calculateSalePrice` aus `werkkern_core` — identisch zur Offline-App.
 library;
 
+import 'package:decimal/decimal.dart';
+import 'package:werkkern_core/werkkern_core.dart' show SupplierPriceBasis;
+
 class Supplier {
   const Supplier({
     required this.id,
@@ -84,10 +87,30 @@ class ArticleSupplierPrice {
     required this.supplierId,
     required this.purchasePriceCents,
     this.supplierArticleNumber,
+    this.orderUnit,
+    this.packQuantity,
+    this.priceIsGross = false,
+    this.vatRatePercent = 19,
   });
   final String articleId;
   final String supplierId;
+
+  /// Preis je Bestelleinheit, netto oder ([priceIsGross]) brutto.
   final int purchasePriceCents;
+
+  /// A1/C5-Nachtrag (Kay, 07.12.2026): Bestelleinheit dieses Lieferanten
+  /// und Inhalt in Verbrauchseinheiten (Dezimaltext, `null` = 1).
+  final String? orderUnit;
+  final String? packQuantity;
+  final bool priceIsGross;
+  final double vatRatePercent;
+
+  SupplierPriceBasis get basis => SupplierPriceBasis(
+        priceCents: purchasePriceCents,
+        packQuantity: packQuantity == null ? null : Decimal.tryParse(packQuantity!),
+        isGross: priceIsGross,
+        vatRatePercent: vatRatePercent,
+      );
 
   /// C5.2-Nachtrag: Bestellnummer dieses Lieferanten (Text, führende
   /// Nullen bleiben). Nur für Bestellungen, nie auf Kundenbelegen.
@@ -98,6 +121,10 @@ class ArticleSupplierPrice {
         'supplierId': supplierId,
         'purchasePriceCents': purchasePriceCents,
         'supplierArticleNumber': supplierArticleNumber,
+        'orderUnit': orderUnit,
+        'packQuantity': packQuantity,
+        'priceIsGross': priceIsGross,
+        'vatRatePercent': vatRatePercent,
       };
 }
 

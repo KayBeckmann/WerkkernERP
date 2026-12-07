@@ -51,7 +51,21 @@ final List<Future<void> Function(Session db)> _steps = [
   _step36QuoteRejection,
   _step37ServicePeriod,
   _step38CustomerSites,
+  _step39PackagingUnits,
 ];
+
+/// Packungs- und Verbrauchseinheit (A1/C5-Nachtrag, Kay 07.12.2026):
+/// Bestelleinheit und Inhalt je Lieferantenpreis, Preis netto/brutto mit
+/// Steuersatz; dasselbe als Schnappschuss an der Bestellposition. Ohne
+/// Inhalt gilt 1:1 wie bisher — der Bestand bleibt unverändert.
+Future<void> _step39PackagingUnits(Session db) async {
+  for (final table in ['article_supplier_prices', 'purchase_order_items']) {
+    await db.execute('ALTER TABLE $table ADD COLUMN IF NOT EXISTS order_unit TEXT');
+    await db.execute('ALTER TABLE $table ADD COLUMN IF NOT EXISTS pack_quantity TEXT');
+    await db.execute('ALTER TABLE $table ADD COLUMN IF NOT EXISTS price_is_gross BOOLEAN NOT NULL DEFAULT FALSE');
+    await db.execute('ALTER TABLE $table ADD COLUMN IF NOT EXISTS vat_rate_percent DOUBLE PRECISION NOT NULL DEFAULT 19');
+  }
+}
 
 /// Abweichende Rechnungsanschrift und Standorte je Kunde (Kay,
 /// 07.12.2026). Belege, Projekte und wiederkehrende Rechnungen verweisen

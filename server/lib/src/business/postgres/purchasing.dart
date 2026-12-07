@@ -41,14 +41,18 @@ mixin _PostgresPurchasing implements PurchasingStore {
         purchasePriceCents: r[5] as int?,
         receivedQuantity: r[6] as String,
         sortOrder: r[7] as int,
-        supplierArticleNumber: r.length > 8 ? r[8] as String? : null,
+        orderUnit: r[8] as String?,
+        packQuantity: r[9] as String?,
+        priceIsGross: r[10] as bool,
+        vatRatePercent: (r[11] as num).toDouble(),
+        supplierArticleNumber: r[12] as String?,
       );
 
   /// Spalten zum Lesen (inkl. Schnappschuss der Lieferantenartikelnummer).
   static const _poItemSelect = '$_poItemColumns, supplier_article_number';
 
   static const _poItemColumns = 'id, purchase_order_id, article_id, description, quantity, purchase_price_cents, '
-      'received_quantity, sort_order';
+      'received_quantity, sort_order, order_unit, pack_quantity, price_is_gross, vat_rate_percent';
 
   @override
   Future<List<PurchaseOrder>> listPurchaseOrders(String companyId, {String? status, String? sourceOrderId}) async {
@@ -86,7 +90,7 @@ mixin _PostgresPurchasing implements PurchasingStore {
       await s.execute(
         Sql.named(
           'INSERT INTO purchase_order_items ($_poItemColumns) VALUES (@id, @poId, @articleId, @description, @quantity, '
-          '@price, @received, @sortOrder)',
+          '@price, @received, @sortOrder, @orderUnit, @packQuantity, @gross, @vat)',
         ),
         parameters: {
           'id': i.id,
@@ -97,6 +101,10 @@ mixin _PostgresPurchasing implements PurchasingStore {
           'price': i.purchasePriceCents,
           'received': i.receivedQuantity,
           'sortOrder': i.sortOrder,
+          'orderUnit': i.orderUnit,
+          'packQuantity': i.packQuantity,
+          'gross': i.priceIsGross,
+          'vat': TypedValue(Type.double, i.vatRatePercent),
         },
       );
     }
@@ -238,6 +246,7 @@ mixin _PostgresPurchasing implements PurchasingStore {
     Map<String, String> targetBins = const {},
     required String userId,
     required DateTime now,
+    bool smallBusinessExempt = false,
   }) async {
     final ok = await _db.runTx((s) async {
       final head = await s.execute(
@@ -267,7 +276,7 @@ mixin _PostgresPurchasing implements PurchasingStore {
           throw BusinessConflict('Wareneingang für "${item.description}" übersteigt die offene Menge (${item.open}).');
         }
       }
-      var valueCents = 0;
+      final grossByVat = receiptGrossByVat(receipts, items, smallBusinessExempt: smallBusinessExempt);
       final deltas = <StockDelta>[];
       for (final entry in receipts.entries) {
         if (entry.value <= Decimal.zero) continue;
@@ -277,21 +286,9 @@ mixin _PostgresPurchasing implements PurchasingStore {
           Sql.named('UPDATE purchase_order_items SET received_quantity = @received WHERE id = @id'),
           parameters: {'received': received, 'id': item.id},
         );
-        items[item.id] = PurchaseOrderItem(
-          id: item.id,
-          purchaseOrderId: id,
-          articleId: item.articleId,
-          description: item.description,
-          quantity: item.quantity,
-          purchasePriceCents: item.purchasePriceCents,
-          receivedQuantity: received,
-          sortOrder: item.sortOrder,
-          supplierArticleNumber: item.supplierArticleNumber,
-        );
-        if (item.purchasePriceCents != null) {
-          valueCents += Money.fromCents(item.purchasePriceCents!).multiplyByQuantity(entry.value).cents;
-        }
-        if (item.articleId != null) deltas.add(StockDelta(item.articleId!, entry.value, binKey: targetBins[item.id]));
+        items[item.id] = item.withReceived(received);
+        // A1/C5-Nachtrag: Bestelleinheiten × Inhalt.
+        if (item.articleId != null) deltas.add(StockDelta(item.articleId!, item.unitsFor(entry.value), binKey: targetBins[item.id]));
       }
       await _bookStockTx(
         s,
@@ -299,19 +296,20 @@ mixin _PostgresPurchasing implements PurchasingStore {
         deltas,
         StockBookingContext(type: 'purchaseOrderReceipt', userId: userId, now: now, referenceLabel: number),
       );
-      if (valueCents > 0) {
+      for (final e in grossByVat.entries) {
         await s.execute(
           Sql.named(
             'INSERT INTO expenses (id, company_id, expense_date, description, amount_gross_cents, vat_rate_percent, '
             'category_id, supplier_reference, project_id, purchase_order_id, created_by_user_id, created_at, updated_at) '
-            'VALUES (@id, @companyId, @date, @description, @amount, 0, @categoryId, @number, @projectId, @poId, @userId, @now, @now)',
+            'VALUES (@id, @companyId, @date, @description, @amount, @vat, @categoryId, @number, @projectId, @poId, @userId, @now, @now)',
           ),
           parameters: {
             'id': _purchaseUuid.v4(),
             'companyId': companyId,
             'date': TypedValue(Type.date, DateTime.utc(now.year, now.month, now.day)),
             'description': 'Wareneingang zu Bestellung ${number ?? id}',
-            'amount': valueCents,
+            'amount': e.value,
+            'vat': TypedValue(Type.double, e.key),
             'categoryId': head.first[3] as String?,
             'number': number,
             'projectId': head.first[2] as String?,
