@@ -34,6 +34,20 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
   /// mit ihren Kontakten ([Customer.contacts]).
   Future<void> replaceContacts(String companyId, String customerId, List<CustomerContact> contacts);
 
+  // ---- Standorte (Kay, 07.12.2026) --------------------------------------
+  /// Aktive zuerst, dann nach Name; ohne [customerId] alle der Firma.
+  /// [Customer.sites] liefern Liste und Einzelabruf der Kunden mit.
+  Future<List<CustomerSite>> listSites(String companyId, {String? customerId});
+  Future<CustomerSite?> findSite(String companyId, String id);
+  Future<void> createSite(CustomerSite site);
+
+  /// Kunde und Firma bleiben unverändert.
+  Future<bool> updateSite(CustomerSite site);
+
+  /// `null` = nicht gefunden, `true` = gelöscht, `false` = archiviert,
+  /// weil Belege, Projekte oder wiederkehrende Rechnungen darauf zeigen.
+  Future<bool?> deleteOrArchiveSite(String companyId, String id);
+
   // ---- Artikel ----------------------------------------------------------
   Future<List<Article>> listArticles(String companyId, {String? query, bool includeInactive = false});
   Future<Article?> findArticle(String companyId, String id);
@@ -41,7 +55,9 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
   Future<bool> updateArticle(Article article);
 
   // ---- Dokumente ----------------------------------------------------------
-  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query});
+  /// [query] findet Nummer, Kunde und Standort (Name, Nummer, Anschrift);
+  /// [siteId] filtert auf einen Standort.
+  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query, String? siteId});
   Future<Document?> findDocument(String companyId, String id);
   Future<List<DocumentItem>> itemsFor(String companyId, String documentId);
   /// Legt ein Dokument an. Bei einer Umwandlung ([Document.convertedFromId])
@@ -79,6 +95,9 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
     String? Function()? contactId,
     DocTerms? Function()? terms,
     QuoteValidity? Function()? quoteValidity,
+    String? Function()? siteId,
+    String? Function()? siteDetail,
+    String? Function()? addressChoice,
   });
 
   Future<Document?> setQuoteRejected({required String companyId, required String id,
@@ -154,6 +173,7 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
     String? customerId,
     String? notes,
     required DateTime now,
+    String? siteId,
   });
   Future<bool> updateProject(Project project);
 

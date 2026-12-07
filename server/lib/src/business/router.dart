@@ -30,6 +30,7 @@ import 'timesheets_routes.dart';
 import 'pdf_archive_routes.dart';
 import 'staff_roles_routes.dart';
 import 'suppliers_routes.dart';
+import 'customer_sites_routes.dart';
 
 /// Fach-Endpunkte (B1 Punkt 3). Jeder Endpunkt prüft serverseitig
 /// Sitzung → Recht → Modul, bevor er die (ausnahmslos firmengebundene)
@@ -59,6 +60,7 @@ class BusinessRoutes {
     PaymentTermRoutes(business: business, auth: auth, ensureDefaults: _paymentTermsOf).mount(router);
     ExportRoutes(repository: repository, business: business, auth: auth).mount(router);
     CompanyImportRoutes(repository: repository, business: business, auth: auth).mount(router);
+    CustomerSiteRoutes(business: business, auth: auth).mount(router);
 
     router.get('/customers', _listCustomers);
     router.post('/customers', _createCustomer);
@@ -172,6 +174,8 @@ class BusinessRoutes {
         }
         // Unbekannte IDs (fremde oder erfundene) werden neu vergeben.
         final contactId = entry['id'] as String?;
+        // Ansprechpartner vor Ort: nur Standorte dieses Kunden.
+        final siteId = entry['siteId'] as String?;
         contacts.add(CustomerContact(
           id: contactId != null && known.contains(contactId) ? contactId : _uuid.v4(),
           companyId: companyId,
@@ -181,8 +185,19 @@ class BusinessRoutes {
           email: email,
           phone: _trimmed(entry['phone']),
           sortOrder: index,
+          siteId: existing?.site(siteId)?.id,
         ));
       }
+    }
+    // Abweichende Rechnungsanschrift (Kay, 07.12.2026): ganz oder gar nicht.
+    final billingRecipient = kept('billingRecipient', existing?.billingRecipient);
+    final billingStreet = kept('billingStreet', existing?.billingStreet);
+    final billingPostalCode = kept('billingPostalCode', existing?.billingPostalCode);
+    final billingCity = kept('billingCity', existing?.billingCity);
+    final anyBilling = [billingRecipient, billingStreet, billingPostalCode, billingCity].any((v) => v != null);
+    if (anyBilling &&
+        billingAddressFromFields(street: billingStreet, postalCode: billingPostalCode, city: billingCity) == null) {
+      return (customer: null, error: 'Die Rechnungsanschrift braucht Straße, PLZ und Ort.');
     }
     return (
       customer: Customer(
@@ -213,6 +228,13 @@ class BusinessRoutes {
         },
         skontoPercent: body.containsKey('skontoPercent') ? (body['skontoPercent'] as num?)?.toDouble() : existing?.skontoPercent,
         skontoDays: body.containsKey('skontoDays') ? body['skontoDays'] as int? : existing?.skontoDays,
+        billingRecipient: anyBilling ? billingRecipient : null,
+        billingStreet: anyBilling ? billingStreet : null,
+        billingPostalCode: anyBilling ? billingPostalCode : null,
+        billingCity: anyBilling ? billingCity : null,
+        billingCountryCode:
+            anyBilling ? (kept('billingCountryCode', existing?.billingCountryCode) ?? 'DE').toUpperCase() : null,
+        sites: existing?.sites ?? const [],
       ),
       error: null,
     );
@@ -413,7 +435,13 @@ class BusinessRoutes {
 
     final projectFilter = params['projectId'];
     final documents = [
-      for (final d in await business.listDocuments(check.auth!.session.companyId, kind: kind, status: status, query: params['q']))
+      for (final d in await business.listDocuments(
+        check.auth!.session.companyId,
+        kind: kind,
+        status: status,
+        query: params['q'],
+        siteId: params['siteId'],
+      ))
         if (projectFilter == null || d.projectId == projectFilter) d,
     ];
     final result = <Map<String, Object?>>[];
@@ -481,6 +509,18 @@ class BusinessRoutes {
         ? await finalizedSummaries((await business.listConvertedFrom(companyId, document.id)).where((d) => d.kind == 'creditNote'))
         : const <Map<String, Object?>>[];
     final advanceSum = advancePayments.fold<int>(0, (sum, a) => sum + (a['grossCents'] as int));
+    // Rechnungsanschrift und Standort (Kay, 07.12.2026): Entwürfe zeigen
+    // den Stand, den die Finalisierung einfrieren würde.
+    final addressing = customer == null
+        ? null
+        : resolveDocumentAddressing(
+            kind: document.kind,
+            customer: customer,
+            addressChoice: document.addressChoice,
+            siteId: document.siteId,
+            siteDetail: document.siteDetail,
+            contactId: document.contactId,
+          );
     // C3.4: Gebucht je Rolle — bei einer aus einem Auftrag umgewandelten
     // Rechnung zusätzlich die Zeiten des Auftrags (dort wird gebucht).
     final bookedForRoles = [
@@ -496,6 +536,11 @@ class BusinessRoutes {
       ...document.toJson(),
       'editable': isDocumentEditable(kind: document.kind, isDraft: document.isDraft, hasConversions: convertedTo.isNotEmpty),
       'customerName': customer?.name,
+      if (document.isDraft) 'addressPreview': addressing?.customerAddress,
+      if (document.isDraft) 'sitePreview': addressing?.site?.toJson(),
+      'usesBillingAddress': document.isDraft
+          ? addressing?.billingAddress != null
+          : null,
       // C3: "Geplant laut Angebot vs. gebucht" — Summe aller auf dieses
       // Dokument gebuchten Stunden (Firmensicht, ohne Personenbezug).
       'bookedHours': booked.fold<Decimal>(Decimal.zero, (sum, t) => sum + Decimal.parse(t.hours)).toString(),
@@ -550,6 +595,14 @@ class BusinessRoutes {
                 ),
                 customer: customer,
                 contact: customer.contact(document.contactId),
+                addressing: resolveDocumentAddressing(
+                  kind: document.kind,
+                  customer: customer,
+                  addressChoice: document.addressChoice,
+                  siteId: document.siteId,
+                  siteDetail: document.siteDetail,
+                  contactId: document.contactId,
+                ),
               )!) as Map)
                 .cast()));
     if (live == null) return null;
@@ -593,6 +646,7 @@ class BusinessRoutes {
       referencedInvoiceNumber: referenced?.number,
       referencedInvoiceDate: referenced?.issueDate,
       terms: document.terms,
+      shipTo: live.shipTo,
       lines: [
         for (final i in items)
           EInvoiceLine(
@@ -776,6 +830,38 @@ class BusinessRoutes {
     return (items: items, error: null);
   }
 
+  /// Standort, Bereich und Anschriftwahl eines Belegs (Kay, 07.12.2026)
+  /// aus dem Body. Nicht genannte Felder bleiben (`null`-Funktion); bei
+  /// einem Kundenwechsel fällt ein Standort des alten Kunden weg. Ein
+  /// archivierter Standort ist nur erlaubt, wenn er schon gesetzt war.
+  ({String? Function()? siteId, String? Function()? siteDetail, String? Function()? addressChoice, String? error})
+      _siteFields(Map<String, Object?> body, Customer customer, {Document? existing}) {
+    String? Function()? siteId;
+    if (body.containsKey('siteId')) {
+      final requested = _trimmed(body['siteId']);
+      final site = customer.site(requested);
+      if (requested != null && site == null) {
+        return (siteId: null, siteDetail: null, addressChoice: null, error: 'Standort gehört nicht zu diesem Kunden.');
+      }
+      if (site != null && site.archived && site.id != existing?.siteId) {
+        return (siteId: null, siteDetail: null, addressChoice: null, error: 'Der Standort ist archiviert.');
+      }
+      siteId = () => requested;
+    } else if (existing?.siteId != null && customer.site(existing!.siteId) == null) {
+      siteId = () => null;
+    }
+    final siteDetail = body.containsKey('siteDetail') ? () => _trimmed(body['siteDetail']) : null;
+    String? Function()? addressChoice;
+    if (body.containsKey('addressChoice')) {
+      final raw = _trimmed(body['addressChoice']);
+      if (raw != null && raw != 'main' && raw != 'billing' && raw != 'auto') {
+        return (siteId: null, siteDetail: null, addressChoice: null, error: 'addressChoice: auto, main oder billing.');
+      }
+      addressChoice = () => DocumentAddressChoice.parse(raw).stored;
+    }
+    return (siteId: siteId, siteDetail: siteDetail, addressChoice: addressChoice, error: null);
+  }
+
   /// Fehlerantwort, wenn [contactId] keine Kontaktperson von [customerId]
   /// ist; `null` = in Ordnung (auch ohne Kontaktperson).
   Future<Response?> _checkContact(String companyId, String customerId, String? contactId) async {
@@ -899,6 +985,14 @@ class BusinessRoutes {
     final contactId = body['contactId'] as String?;
     final contactError = await _checkContact(companyId, customerId, contactId);
     if (contactError != null) return contactError;
+    final siteFields = _siteFields(body, customer);
+    if (siteFields.error != null) return jsonError(siteFields.error!);
+    // Ohne Angabe übernimmt der Beleg den Standort des Projekts.
+    var siteId = siteFields.siteId?.call();
+    if (!body.containsKey('siteId') && projectId != null) {
+      final projectSite = customer.site((await business.findProject(companyId, projectId))?.siteId);
+      if (projectSite != null && !projectSite.archived) siteId = projectSite.id;
+    }
 
     // A5-Nachtrag: Bindefrist eines Angebots — genannt oder Firmenstandard.
     int? quoteValidityDays;
@@ -930,6 +1024,9 @@ class BusinessRoutes {
       version: 1,
       projectId: projectId,
       contactId: contactId,
+      siteId: siteId,
+      siteDetail: siteFields.siteDetail?.call(),
+      addressChoice: siteFields.addressChoice?.call(),
       paymentTermId: terms?.termId,
       paymentTermLabel: terms?.label,
       paymentNetDays: terms?.netDays,
@@ -1036,6 +1133,8 @@ class BusinessRoutes {
     } else if (existing.contactId != null && customer.contact(existing.contactId) == null) {
       contactId = () => null;
     }
+    final siteFields = _siteFields(body, customer, existing: existing);
+    if (siteFields.error != null) return jsonError(siteFields.error!);
     final issueDate = body['issueDate'] == null ? existing.issueDate : _parseDate(body['issueDate']);
     if (issueDate == null) return jsonError('issueDate im Format JJJJ-MM-TT.');
     final period = _servicePeriod(body, start: existing.serviceDate, end: existing.serviceDateEnd, fallback: issueDate);
@@ -1111,6 +1210,9 @@ class BusinessRoutes {
         contactId: contactId,
         terms: termsUpdate,
         quoteValidity: quoteValidity,
+        siteId: siteFields.siteId,
+        siteDetail: siteFields.siteDetail,
+        addressChoice: siteFields.addressChoice,
       );
       if (updated == null) return jsonError('Dokument nicht gefunden.', status: 404);
       await auth.audit(check.auth!, 'document.update', existing.kind, id);
@@ -1377,6 +1479,11 @@ class BusinessRoutes {
       projectId: source.projectId,
       isFixedPrice: source.isFixedPrice,
       contactId: source.contactId,
+      // Standort wandert mit; die Anschriftwahl nicht, weil die
+      // Dokumentart wechselt (Angebot → Rechnung bekommt automatisch die
+      // Rechnungsanschrift).
+      siteId: source.siteId,
+      siteDetail: source.siteDetail,
       // A2-Nachtrag: Bedingung wandert sichtbar mit (Auftrag → Rechnung).
       paymentTermId: source.paymentTermId,
       paymentTermLabel: source.paymentTermLabel,
@@ -1715,8 +1822,14 @@ class BusinessRoutes {
     final name = _trimmed(body['name']);
     if (name == null) return jsonError('name ist Pflicht.');
     final customerId = body['customerId'] as String?;
-    if (customerId != null && await business.findCustomer(companyId, customerId) == null) {
+    final customer = customerId == null ? null : await business.findCustomer(companyId, customerId);
+    if (customerId != null && customer == null) {
       return jsonError('Kunde nicht gefunden.', status: 404);
+    }
+    // Standort (Kay, 07.12.2026): nur einer des Projektkunden.
+    final siteId = _trimmed(body['siteId']);
+    if (siteId != null && customer?.site(siteId) == null) {
+      return jsonError('Standort gehört nicht zum Kunden des Projekts.');
     }
     final project = await business.createProject(
       id: _uuid.v4(),
@@ -1725,6 +1838,7 @@ class BusinessRoutes {
       customerId: customerId,
       notes: _trimmed(body['notes']),
       now: DateTime.now().toUtc(),
+      siteId: siteId,
     );
     await auth.audit(check.auth!, 'project.create', 'project', project.id);
     return jsonOk(project.toJson(), status: 201);
@@ -1816,8 +1930,15 @@ class BusinessRoutes {
     final status = body['status'] as String? ?? existing.status;
     if (!{'active', 'archived'}.contains(status)) return jsonError('status active|archived.');
     final customerId = body.containsKey('customerId') ? body['customerId'] as String? : existing.customerId;
-    if (customerId != null && await business.findCustomer(companyId, customerId) == null) {
+    final customer = customerId == null ? null : await business.findCustomer(companyId, customerId);
+    if (customerId != null && customer == null) {
       return jsonError('Kunde nicht gefunden.', status: 404);
+    }
+    final siteId = body.containsKey('siteId')
+        ? _trimmed(body['siteId'])
+        : (customer?.site(existing.siteId) == null ? null : existing.siteId);
+    if (siteId != null && customer?.site(siteId) == null) {
+      return jsonError('Standort gehört nicht zum Kunden des Projekts.');
     }
     final updated = Project(
       id: existing.id,
@@ -1829,6 +1950,7 @@ class BusinessRoutes {
       foundingYear: existing.foundingYear,
       projectNumber: existing.projectNumber,
       createdAt: existing.createdAt,
+      siteId: siteId,
     );
     await business.updateProject(updated);
     await auth.audit(check.auth!, 'project.update', 'project', id);
@@ -1921,6 +2043,9 @@ class BusinessRoutes {
       notes: source.notes,
       projectId: source.projectId,
       contactId: source.contactId,
+      siteId: source.siteId,
+      siteDetail: source.siteDetail,
+      addressChoice: source.addressChoice,
       isAdvancePayment: source.isAdvancePayment,
       isFixedPrice: source.isFixedPrice,
       convertedFromId: corrected ? (source.convertedFromId ?? source.id) : null,
@@ -1989,6 +2114,9 @@ class BusinessRoutes {
       convertedFromId: source.id,
       projectId: source.projectId,
       contactId: source.contactId,
+      siteId: source.siteId,
+      siteDetail: source.siteDetail,
+      addressChoice: source.addressChoice,
     );
     try {
       await business.createDocument(draft, items);
@@ -2064,6 +2192,9 @@ class BusinessRoutes {
       convertedFromId: source.id,
       projectId: source.projectId,
       contactId: source.contactId,
+      siteId: source.siteId,
+      siteDetail: source.siteDetail,
+      // Anschriftwahl nicht übernehmen: die Dokumentart wechselt.
       isAdvancePayment: true,
     );
     await business.createDocument(draft, items);

@@ -21,6 +21,8 @@ class RecurringTemplate {
     required this.active,
     required this.createdByUserId,
     required this.createdAt,
+    this.siteId,
+    this.siteDetail,
   });
   final String id;
   final String companyId;
@@ -35,6 +37,10 @@ class RecurringTemplate {
   final String? projectId;
   final bool active;
 
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartung je Objekt.
+  final String? siteId;
+  final String? siteDetail;
+
   /// Gilt als Ersteller der erzeugten Entwürfe.
   final String createdByUserId;
   final DateTime createdAt;
@@ -48,6 +54,8 @@ class RecurringTemplate {
         'paymentTerms': paymentTerms,
         'notes': notes,
         'projectId': projectId,
+        'siteId': siteId,
+        'siteDetail': siteDetail,
         'active': active,
         'createdAt': createdAt.toIso8601String(),
       };

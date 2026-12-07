@@ -76,6 +76,14 @@ class RecurringRoutes {
     if (projectId != null && await business.findProject(companyId, projectId) == null) {
       return (template: null, items: null, error: jsonError('Projekt nicht gefunden.', status: 404));
     }
+    // Standort (Kay, 07.12.2026): nur einer des gewählten Kunden.
+    // Ohne Angabe bleibt er, solange der Kunde gleich bleibt.
+    final siteId = body.containsKey('siteId')
+        ? trimmedOrNull(body['siteId'])
+        : (customerId == existing?.customerId ? existing?.siteId : null);
+    if (siteId != null && (await business.findSite(companyId, siteId))?.customerId != customerId) {
+      return (template: null, items: null, error: jsonError('Standort gehört nicht zu diesem Kunden.'));
+    }
     final parsed = body.containsKey('items')
         ? await parseItems(body['items'], companyId, id)
         : (items: existing == null ? <DocumentItem>[] : await business.recurringTemplateItems(companyId, id), error: null);
@@ -91,6 +99,8 @@ class RecurringRoutes {
         paymentTerms: body.containsKey('paymentTerms') ? trimmedOrNull(body['paymentTerms']) : existing?.paymentTerms,
         notes: body.containsKey('notes') ? trimmedOrNull(body['notes']) : existing?.notes,
         projectId: projectId,
+        siteId: siteId,
+        siteDetail: body.containsKey('siteDetail') ? trimmedOrNull(body['siteDetail']) : existing?.siteDetail,
         active: body['active'] as bool? ?? existing?.active ?? true,
         createdByUserId: existing?.createdByUserId ?? ctx.session.userId,
         createdAt: existing?.createdAt ?? DateTime.now().toUtc(),

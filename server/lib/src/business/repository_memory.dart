@@ -67,6 +67,7 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     String? customerId,
     String? notes,
     required DateTime now,
+    String? siteId,
   }) async {
     final key = '$companyId|project|${now.year}';
     final number = (_sequences[key] ?? 0) + 1;
@@ -81,6 +82,7 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
       foundingYear: now.year,
       projectNumber: number,
       createdAt: now,
+      siteId: siteId,
     );
     _projects.add(project);
     return project;
@@ -174,16 +176,32 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   // ---- Kunden -------------------------------------------------------------
 
   final List<CustomerContact> _contacts = [];
+  final List<CustomerSite> _sites = [];
 
   Customer _withContacts(Customer c) => c.withContacts(
         _contacts.where((x) => x.companyId == c.companyId && x.customerId == c.id).toList()
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
+        sites: _sitesOf(c.companyId, customerId: c.id),
       );
 
+  List<CustomerSite> _sitesOf(String companyId, {String? customerId}) =>
+      _sites.where((s) => s.companyId == companyId && (customerId == null || s.customerId == customerId)).toList()
+        ..sort((a, b) => a.archived != b.archived
+            ? (a.archived ? 1 : -1)
+            : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  bool _siteMatches(String customerId, String? query) => _sites.any((s) =>
+      s.customerId == customerId &&
+      siteMatches(query ?? '', name: s.name, reference: s.reference, street: s.street, postalCode: s.postalCode, city: s.city));
+
   @override
-  Future<List<Customer>> listCustomers(String companyId, {String? query}) async =>
-      _customers.where((c) => c.companyId == companyId && _matches(c.name, query)).map(_withContacts).toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  Future<List<Customer>> listCustomers(String companyId, {String? query}) async => _customers
+      .where((c) =>
+          c.companyId == companyId &&
+          (_matches(c.name, query) || (query != null && query.isNotEmpty && _siteMatches(c.id, query))))
+      .map(_withContacts)
+      .toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
   @override
   Future<Customer?> findCustomer(String companyId, String id) async {
@@ -210,6 +228,84 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     }
     _customers.removeWhere((c) => c.companyId == companyId && c.id == id);
     _contacts.removeWhere((x) => x.companyId == companyId && x.customerId == id);
+    _sites.removeWhere((x) => x.companyId == companyId && x.customerId == id);
+    return true;
+  }
+
+  @override
+  Future<List<CustomerSite>> listSites(String companyId, {String? customerId}) async =>
+      _sitesOf(companyId, customerId: customerId);
+
+  @override
+  Future<CustomerSite?> findSite(String companyId, String id) async =>
+      _sites.where((s) => s.companyId == companyId && s.id == id).firstOrNull;
+
+  @override
+  Future<void> createSite(CustomerSite site) async => _sites.add(site);
+
+  @override
+  Future<bool> updateSite(CustomerSite site) async {
+    final index = _sites.indexWhere((s) => s.companyId == site.companyId && s.id == site.id);
+    if (index == -1) return false;
+    final existing = _sites[index];
+    _sites[index] = CustomerSite(
+      id: site.id,
+      companyId: existing.companyId,
+      customerId: existing.customerId,
+      name: site.name,
+      reference: site.reference,
+      street: site.street,
+      postalCode: site.postalCode,
+      city: site.city,
+      countryCode: site.countryCode,
+      notes: site.notes,
+      archived: site.archived,
+      createdAt: existing.createdAt,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool?> deleteOrArchiveSite(String companyId, String id) async {
+    final site = await findSite(companyId, id);
+    if (site == null) return null;
+    final inUse = _documents.any((d) => d.companyId == companyId && d.siteId == id) ||
+        _projects.any((p) => p.companyId == companyId && p.siteId == id) ||
+        _siteUsedByRecurring(companyId, id);
+    if (inUse) {
+      await updateSite(CustomerSite(
+        id: site.id,
+        companyId: site.companyId,
+        customerId: site.customerId,
+        name: site.name,
+        reference: site.reference,
+        street: site.street,
+        postalCode: site.postalCode,
+        city: site.city,
+        countryCode: site.countryCode,
+        notes: site.notes,
+        archived: true,
+        createdAt: site.createdAt,
+      ));
+      return false;
+    }
+    _sites.removeWhere((s) => s.id == id);
+    // Kontaktpersonen verlieren nur die Zuordnung (wie ON DELETE SET NULL).
+    for (var i = 0; i < _contacts.length; i++) {
+      final c = _contacts[i];
+      if (c.siteId == id) {
+        _contacts[i] = CustomerContact(
+          id: c.id,
+          companyId: c.companyId,
+          customerId: c.customerId,
+          name: c.name,
+          role: c.role,
+          email: c.email,
+          phone: c.phone,
+          sortOrder: c.sortOrder,
+        );
+      }
+    }
     return true;
   }
 
@@ -255,14 +351,24 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   // ---- Dokumente --------------------------------------------------------------
 
   @override
-  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query}) async {
+  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query, String? siteId}) async {
     final customerNames = {for (final c in _customers.where((c) => c.companyId == companyId)) c.id: c.name};
+    final sites = {for (final s in _sites.where((s) => s.companyId == companyId)) s.id: s};
+    bool siteHit(Document d) {
+      final site = sites[d.siteId];
+      return site != null &&
+          query != null &&
+          query.isNotEmpty &&
+          siteMatches(query, name: site.name, reference: site.reference, street: site.street, postalCode: site.postalCode, city: site.city);
+    }
+
     return _documents
         .where((d) =>
             d.companyId == companyId &&
             (kind == null || d.kind == kind) &&
             (status == null || d.status == status) &&
-            (_matches(d.number, query) || _matches(customerNames[d.customerId], query)))
+            (siteId == null || d.siteId == siteId) &&
+            (_matches(d.number, query) || _matches(customerNames[d.customerId], query) || siteHit(d)))
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
@@ -313,6 +419,9 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     String? Function()? contactId,
     DocTerms? Function()? terms,
     QuoteValidity? Function()? quoteValidity,
+    String? Function()? siteId,
+    String? Function()? siteDetail,
+    String? Function()? addressChoice,
   }) async {
     // Bewusst ohne await zwischen Prüfung und Schreiben — damit ist der
     // Abschnitt in Dart (single-threaded) atomar, wie die
@@ -336,6 +445,9 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
       contactId: contactId,
       terms: terms,
       quoteValidity: quoteValidity,
+      siteId: siteId,
+      siteDetail: siteDetail,
+      addressChoice: addressChoice,
     );
     _documents[index] = updated;
     if (existing.stockBooked) {
@@ -422,6 +534,9 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
       customerId: customerId,
       customerSnapshot: customer,
       contactId: () => null,
+      // Standorte gehören zum bisherigen Kunden.
+      siteId: () => null,
+      siteSnapshot: () => null,
       updatedAt: now,
       version: quote.version + 1,
     );
@@ -480,7 +595,15 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     if (index == -1) return null;
     final existing = _documents[index];
     _checkWritable(existing, expectedVersion);
-    final customer = _customers.firstWhere((c) => c.companyId == companyId && c.id == existing.customerId);
+    final customer = _withContacts(_customers.firstWhere((c) => c.companyId == companyId && c.id == existing.customerId));
+    final addressing = resolveDocumentAddressing(
+      kind: existing.kind,
+      customer: customer,
+      addressChoice: existing.addressChoice,
+      siteId: existing.siteId,
+      siteDetail: existing.siteDetail,
+      contactId: existing.contactId,
+    );
 
     // C2: projektbezogen -> JJ = Gründungsjahr des Projekts + PP; der
     // Zähler bucht konsistent in genau diesem Jahr (wie offline).
@@ -502,8 +625,9 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
       ),
       numberYear: year,
       customerSnapshotName: customer.name,
-      customerSnapshotAddress: customer.address,
+      customerSnapshotAddress: addressing.customerAddress,
       customerSnapshotVatId: customer.vatId,
+      siteSnapshot: () => addressing.site?.encode(),
       company: company,
       updatedAt: now,
       finalizedAt: now,
@@ -519,6 +643,7 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
         company: company,
         customer: customer,
         contact: existing.contactId == null ? null : _contacts.where((x) => x.id == existing.contactId).firstOrNull,
+        addressing: addressing,
       ),
       // A5-Nachtrag: Bindefrist ab Finalisierung festhalten.
       quoteValidity: existing.kind == 'quote' && existing.quoteValidityDays != null

@@ -240,4 +240,50 @@ void main() {
       process.kill();
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('Standorte und Rechnungsanschrift über MCP (Kay, 07.12.2026)', () async {
+    final mcp = WerkkernMcpServer(WerkkernApiClient(baseUrl: base)..token = agentToken);
+    final customer = payload(await callTool(mcp, 'create_customer', {'name': 'Vermietung Nord'})) as Map;
+    final billing = payload(await callTool(mcp, 'set_customer_billing_address', {
+      'customerId': customer['id'],
+      'billingRecipient': 'c/o Hausverwaltung Ostsee',
+      'billingStreet': 'Postfach 12',
+      'billingPostalCode': '24103',
+      'billingCity': 'Kiel',
+    })) as Map;
+    expect(billing['billingCity'], 'Kiel');
+    expect(billing['name'], 'Vermietung Nord');
+    final site = payload(await callTool(mcp, 'create_site', {
+      'customerId': customer['id'],
+      'name': 'MFH Hauptstraße 5',
+      'reference': 'O-12',
+      'city': 'Kiel',
+    })) as Map;
+    final sites = payload(await callTool(mcp, 'list_sites', {'customerId': customer['id']})) as Map;
+    expect(((sites['sites'] as List).single as Map)['name'], 'MFH Hauptstraße 5');
+    final renamed = payload(await callTool(mcp, 'update_site', {
+      'customerId': customer['id'],
+      'id': site['id'],
+      'name': 'MFH Hauptstr. 5',
+    })) as Map;
+    expect(renamed['reference'], 'O-12');
+
+    final draft = payload(await callTool(mcp, 'create_document_draft', {
+      'customerId': customer['id'],
+      'siteId': site['id'],
+      'siteDetail': 'Whg. 3',
+      'items': [
+        {'kind': 'text', 'description': 'E-Check', 'quantity': '1', 'unitPriceCents': 10000, 'vatRatePercent': 19},
+      ],
+    })) as Map;
+    expect(draft['siteId'], site['id']);
+    expect(draft['addressPreview'], startsWith('c/o Hausverwaltung Ostsee'));
+    final found = payload(await callTool(mcp, 'list_customers', {'query': 'O-12'})) as Map;
+    expect((found['customers'] as List), hasLength(1));
+    final docs = payload(await callTool(mcp, 'list_documents', {'siteId': site['id']})) as Map;
+    expect((docs['documents'] as List), hasLength(1));
+
+    final cleared = payload(await callTool(mcp, 'set_customer_billing_address', {'customerId': customer['id'], 'clear': true})) as Map;
+    expect(cleared['billingStreet'], isNull);
+  });
 }

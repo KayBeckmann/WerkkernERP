@@ -50,7 +50,52 @@ final List<Future<void> Function(Session db)> _steps = [
   _step35InvoiceCancellation,
   _step36QuoteRejection,
   _step37ServicePeriod,
+  _step38CustomerSites,
 ];
+
+/// Abweichende Rechnungsanschrift und Standorte je Kunde (Kay,
+/// 07.12.2026). Belege, Projekte und wiederkehrende Rechnungen verweisen
+/// auf einen Standort; finalisierte Belege frieren ihn als JSON ein.
+Future<void> _step38CustomerSites(Session db) async {
+  for (final column in ['billing_recipient', 'billing_street', 'billing_postal_code', 'billing_city', 'billing_country_code']) {
+    await db.execute('ALTER TABLE customers ADD COLUMN IF NOT EXISTS $column TEXT');
+  }
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS customer_sites (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+      customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      reference TEXT,
+      street TEXT,
+      postal_code TEXT,
+      city TEXT,
+      country_code TEXT NOT NULL DEFAULT 'DE',
+      notes TEXT,
+      archived BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL
+    );
+  ''');
+  await db.execute('CREATE INDEX IF NOT EXISTS customer_sites_customer_idx ON customer_sites (company_id, customer_id)');
+  await db.execute(
+    'ALTER TABLE customer_contacts ADD COLUMN IF NOT EXISTS site_id TEXT REFERENCES customer_sites(id) ON DELETE SET NULL',
+  );
+  await db.execute(
+    'ALTER TABLE documents ADD COLUMN IF NOT EXISTS site_id TEXT REFERENCES customer_sites(id) ON DELETE SET NULL',
+  );
+  await db.execute('ALTER TABLE documents ADD COLUMN IF NOT EXISTS site_detail TEXT');
+  await db.execute('ALTER TABLE documents ADD COLUMN IF NOT EXISTS site_snapshot TEXT');
+  await db.execute(
+    "ALTER TABLE documents ADD COLUMN IF NOT EXISTS address_choice TEXT CHECK (address_choice IN ('main', 'billing'))",
+  );
+  await db.execute(
+    'ALTER TABLE projects ADD COLUMN IF NOT EXISTS site_id TEXT REFERENCES customer_sites(id) ON DELETE SET NULL',
+  );
+  await db.execute(
+    'ALTER TABLE recurring_templates ADD COLUMN IF NOT EXISTS site_id TEXT REFERENCES customer_sites(id) ON DELETE SET NULL',
+  );
+  await db.execute('ALTER TABLE recurring_templates ADD COLUMN IF NOT EXISTS site_detail TEXT');
+}
 
 /// Leistungszeitraum (Kay, 02.12.2026): Ende, `NULL` = Leistungsdatum.
 Future<void> _step37ServicePeriod(Session db) async {
