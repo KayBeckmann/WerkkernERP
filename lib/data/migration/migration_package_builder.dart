@@ -136,8 +136,37 @@ class MigrationPackageBuilder {
                     ..where((x) => x.customerId.equals(c.id))
                     ..orderBy([(x) => OrderingTerm.asc(x.sortOrder)]))
                   .get())
-                {'id': x.id, 'name': x.name, 'role': x.role, 'email': x.email, 'phone': x.phone, 'sortOrder': x.sortOrder},
+                {
+                  'id': x.id,
+                  'name': x.name,
+                  'role': x.role,
+                  'email': x.email,
+                  'phone': x.phone,
+                  'sortOrder': x.sortOrder,
+                  'siteId': x.siteId,
+                },
             ],
+            // Formatversion 3: Standorte und Rechnungsanschrift (Kay, 07.12.2026).
+            'sites': [
+              for (final s in await (db.select(db.customerSites)..where((s) => s.customerId.equals(c.id))).get())
+                {
+                  'id': s.id,
+                  'name': s.name,
+                  'reference': s.reference,
+                  'street': s.street,
+                  'postalCode': s.postalCode,
+                  'city': s.city,
+                  'countryCode': s.countryCode,
+                  'notes': s.notes,
+                  'archived': s.archived,
+                  'createdAt': _ts(s.createdAt),
+                },
+            ],
+            'billingRecipient': c.billingRecipient,
+            'billingStreet': c.billingStreet,
+            'billingPostalCode': c.billingPostalCode,
+            'billingCity': c.billingCity,
+            'billingCountryCode': c.billingCountryCode,
             'id': c.id,
             'name': c.name,
             'address': c.address,
@@ -217,6 +246,7 @@ class MigrationPackageBuilder {
             'foundingYear': p.foundingYear,
             'projectNumber': p.projectNumber,
             'createdAt': _ts(p.createdAt),
+            'siteId': p.siteId,
           },
       ],
       'documents': [
@@ -257,6 +287,10 @@ class MigrationPackageBuilder {
             'updatedAt': _ts(d.updatedAt),
             'convertedFromId': d.convertedFromId,
             'projectId': d.projectId,
+            'siteId': d.siteId,
+            'siteDetail': d.siteDetail,
+            'siteSnapshot': d.siteSnapshot,
+            'addressChoice': d.addressChoice,
             'contactId': d.contactId,
             // C15/A2: Schnappschüsse ziehen unverändert mit um.
             'eInvoiceSnapshot': d.eInvoiceSnapshot,
@@ -316,6 +350,8 @@ class MigrationPackageBuilder {
             'notes': t.notes,
             'active': t.active,
             'createdAt': _ts(t.createdAt),
+            'siteId': t.siteId,
+            'siteDetail': t.siteDetail,
             'items': itemsOf(templateItems, (RecurringInvoiceTemplateItem i) => i.templateId, t.id, _templateItem),
           },
       ],

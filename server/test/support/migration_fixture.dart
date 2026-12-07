@@ -62,7 +62,24 @@ Map<String, Object?> sampleMigrationPackage() {
       {'documentType': 'purchaseOrder', 'year': year, 'lastNumber': 1},
     ],
     'customers': [
-      {'id': 'c1', 'name': 'Meyer', 'address': 'Weg 2', 'email': 'meyer@example.com', 'createdAt': at},
+      {
+        'id': 'c1',
+        'name': 'Meyer',
+        'address': 'Weg 2',
+        'email': 'meyer@example.com',
+        'createdAt': at,
+        // Formatversion 3: Rechnungsanschrift, Standorte, Ansprechpartner vor Ort.
+        'billingRecipient': 'c/o Hausverwaltung Ostsee',
+        'billingStreet': 'Postfach 12',
+        'billingPostalCode': '24103',
+        'billingCity': 'Kiel',
+        'sites': [
+          {'id': 'site1', 'name': 'Objekt Hafen', 'reference': 'O-7', 'city': 'Kiel', 'archived': false, 'createdAt': at},
+        ],
+        'contacts': [
+          {'id': 'x1', 'name': 'Hausmeister', 'phone': '0431 1', 'siteId': 'site1'},
+        ],
+      },
     ],
     'suppliers': [
       {'id': 's1', 'name': 'Großhandel Nord', 'minimumOrderQuantity': '10', 'createdAt': at},
@@ -98,6 +115,7 @@ Map<String, Object?> sampleMigrationPackage() {
         'foundingYear': year,
         'projectNumber': 1,
         'createdAt': at,
+        'siteId': 'site1',
       },
       {'id': 'p2', 'name': 'Altprojekt ohne Nummer', 'status': 'archived', 'createdAt': at},
     ],
@@ -129,6 +147,9 @@ Map<String, Object?> sampleMigrationPackage() {
         'updatedAt': '$year-01-20T09:00:00.000Z',
         'convertedFromId': 'o1',
         'projectId': 'p1',
+        'siteId': 'site1',
+        'siteDetail': 'Whg. 3',
+        'siteSnapshot': '{"name":"Objekt Hafen","reference":"O-7","address":{"city":"Kiel","countryCode":"DE"},"detail":"Whg. 3"}',
         'stockBooked': true,
         'paymentStatus': 'paid',
         'paidAt': '$year-01-25T12:00:00.000Z',

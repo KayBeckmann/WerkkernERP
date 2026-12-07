@@ -71,7 +71,29 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'skonto_mode': c.skontoMode,
         'skonto_percent': c.skontoPercent,
         'skonto_days': c.skontoDays,
+        'billing_recipient': c.billingRecipient,
+        'billing_street': c.billingStreet,
+        'billing_postal_code': c.billingPostalCode,
+        'billing_city': c.billingCity,
+        'billing_country_code': c.billingCountryCode,
       });
+      // Standorte vor den Kontaktpersonen (Fremdschlüssel site_id).
+      for (final x in c.sites) {
+        await insert('customer_sites', {
+          'id': x.id,
+          'company_id': companyId,
+          'customer_id': c.id,
+          'name': x.name,
+          'reference': x.reference,
+          'street': x.street,
+          'postal_code': x.postalCode,
+          'city': x.city,
+          'country_code': x.countryCode,
+          'notes': x.notes,
+          'archived': x.archived,
+          'created_at': x.createdAt,
+        });
+      }
       for (final x in c.contacts) {
         await insert('customer_contacts', {
           'id': x.id,
@@ -82,6 +104,7 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
           'email': x.email,
           'phone': x.phone,
           'sort_order': x.sortOrder,
+          'site_id': x.siteId,
         });
       }
     }
@@ -147,6 +170,7 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'project_number': p.projectNumber,
         'created_at': p.createdAt,
         'notes': p.notes,
+        'site_id': p.siteId,
       });
     }
     // Umwandlungsquellen zuerst (Fremdschlüssel converted_from_id).
@@ -231,6 +255,10 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'stock_booked': d.stockBooked,
         'is_cancellation': d.isCancellation,
         'quote_rejected': d.quoteRejected,
+        'site_id': d.siteId,
+        'site_detail': d.siteDetail,
+        'site_snapshot': d.siteSnapshot,
+        'address_choice': d.addressChoice,
       });
     }
 
@@ -296,6 +324,8 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
         'active': t.active,
         'created_by_user_id': t.createdByUserId,
         'created_at': t.createdAt,
+        'site_id': t.siteId,
+        'site_detail': t.siteDetail,
       });
     }
     for (final i in data.recurringItems) {

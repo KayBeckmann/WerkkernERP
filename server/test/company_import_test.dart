@@ -156,6 +156,18 @@ void runCompanyImportTests(RepositoryFactory create, {bool transactional = false
     expect(projects.map((p) => p['displayNumber']), unorderedEquals(['$yy/01', '$yy/02']));
     expect(invoice['projectId'], projects.firstWhere((p) => p['name'] == 'Neubau')['id']);
 
+    // Formatversion 3: Rechnungsanschrift, Standort, Ansprechpartner vor Ort.
+    final customer = ((export['customers']! as List).cast<Map<String, Object?>>()).single;
+    expect(customer['billingCity'], 'Kiel');
+    final site = (customer['sites']! as List).cast<Map<String, Object?>>().single;
+    expect(site['name'], 'Objekt Hafen');
+    expect(site['id'], isNot('site1'), reason: 'IDs werden neu vergeben');
+    expect(((customer['contacts']! as List).single as Map)['siteId'], site['id']);
+    expect(invoice['siteId'], site['id']);
+    expect(invoice['siteDetail'], 'Whg. 3');
+    expect((invoice['siteSnapshot']! as Map)['reference'], 'O-7');
+    expect(projects.firstWhere((p) => p['name'] == 'Neubau')['siteId'], site['id']);
+
     final articles = (export['articles']! as List).cast<Map<String, Object?>>();
     expect(articles.firstWhere((a) => a['name'] == 'NYM 3x1,5')['stockQuantity'], '7.5');
     expect(articles.firstWhere((a) => a['name'] == 'Alte Dose')['active'], false);

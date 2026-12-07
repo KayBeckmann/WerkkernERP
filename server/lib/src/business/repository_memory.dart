@@ -757,9 +757,10 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   Future<void> importCompanyData(String companyId, CompanyImportData data) async {
     _staffRoles.removeWhere((r) => r.companyId == companyId);
     _expenseCategories.removeWhere((c) => c.companyId == companyId);
-    _customers.addAll([for (final c in data.customers) c.withContacts(const [])]);
+    _customers.addAll([for (final c in data.customers) c.withContacts(const [], sites: const [])]);
     for (final c in data.customers) {
       _contacts.addAll(c.contacts);
+      _sites.addAll(c.sites);
     }
     _suppliers.addAll(data.suppliers);
     _articleGroups.addAll(data.articleGroups);
