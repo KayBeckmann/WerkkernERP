@@ -6,7 +6,7 @@ mixin _PostgresRecurring implements RecurringStore {
   Future<void> _insertDocumentTx(TxSession s, Document d, List<DocumentItem> items);
 
   static const _templateColumns = 'id, company_id, customer_id, label, recurrence_interval, next_due_date, payment_terms, '
-      'notes, project_id, active, created_by_user_id, created_at';
+      'notes, project_id, active, created_by_user_id, created_at, site_id, site_detail';
   static const _templateItemColumns = 'id, template_id, kind, article_id, description, quantity, unit_price_cents, '
       'vat_rate_percent, unit, discount_percent, group_label, sort_order';
 
@@ -23,6 +23,8 @@ mixin _PostgresRecurring implements RecurringStore {
         active: r[9] as bool,
         createdByUserId: r[10] as String,
         createdAt: r[11] as DateTime,
+        siteId: r[12] as String?,
+        siteDetail: r[13] as String?,
       );
 
   Map<String, Object?> _templateParams(RecurringTemplate t) => {
@@ -38,6 +40,8 @@ mixin _PostgresRecurring implements RecurringStore {
         'active': t.active,
         'createdBy': t.createdByUserId,
         'createdAt': t.createdAt,
+        'siteId': t.siteId,
+        'siteDetail': t.siteDetail,
       };
 
   Future<void> _insertTemplateItems(TxSession s, List<DocumentItem> items) async {
@@ -116,7 +120,7 @@ mixin _PostgresRecurring implements RecurringStore {
         await s.execute(
           Sql.named(
             'INSERT INTO recurring_templates ($_templateColumns) VALUES (@id, @companyId, @customerId, @label, @interval, @due, '
-            '@terms, @notes, @projectId, @active, @createdBy, @createdAt)',
+            '@terms, @notes, @projectId, @active, @createdBy, @createdAt, @siteId, @siteDetail)',
           ),
           parameters: _templateParams(template),
         );
@@ -128,8 +132,8 @@ mixin _PostgresRecurring implements RecurringStore {
         final result = await s.execute(
           Sql.named(
             'UPDATE recurring_templates SET customer_id = @customerId, label = @label, recurrence_interval = @interval, '
-            'next_due_date = @due, payment_terms = @terms, notes = @notes, project_id = @projectId, active = @active '
-            'WHERE company_id = @companyId AND id = @id',
+            'next_due_date = @due, payment_terms = @terms, notes = @notes, project_id = @projectId, active = @active, '
+            'site_id = @siteId, site_detail = @siteDetail WHERE company_id = @companyId AND id = @id',
           ),
           parameters: _templateParams(template)
             ..remove('createdBy')

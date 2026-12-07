@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:werkkern_core/werkkern_core.dart' show EInvoiceFormat, parsePostalAddress;
+import 'package:werkkern_core/werkkern_core.dart' show EInvoiceFormat, billingAddressFromFields, parsePostalAddress;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'customer_sites.dart';
 import 'section_label.dart';
 
 /// Kontaktperson als reine Anzeige-/Eingabedaten — gemeinsam für den
@@ -9,7 +10,7 @@ import 'section_label.dart';
 /// mehrere Kontaktpersonen je Kunde, z. B. Max → Betriebstechniker,
 /// Erika → Buchhaltung.
 class ContactData {
-  const ContactData({this.id, required this.name, this.role, this.email, this.phone});
+  const ContactData({this.id, required this.name, this.role, this.email, this.phone, this.siteId});
 
   /// `null` = neu, noch nicht gespeichert.
   final String? id;
@@ -19,6 +20,9 @@ class ContactData {
   final String? role;
   final String? email;
   final String? phone;
+
+  /// Ansprechpartner vor Ort an diesem Standort; `null` = ganzer Kunde.
+  final String? siteId;
 
   /// „Max (Betriebstechniker)“
   String get label => role == null ? name : '$name ($role)';
@@ -45,8 +49,30 @@ class CustomerFormResult {
     this.skontoMode = 'company',
     this.skontoPercent,
     this.skontoDays,
+    this.billingRecipient,
+    this.billingStreet,
+    this.billingPostalCode,
+    this.billingCity,
+    this.billingCountryCode,
   });
   final String name;
+
+  /// Abweichende Rechnungsanschrift (Kay, 07.12.2026); gilt erst mit
+  /// Straße, PLZ und Ort.
+  final String? billingRecipient;
+  final String? billingStreet;
+  final String? billingPostalCode;
+  final String? billingCity;
+  final String? billingCountryCode;
+
+  /// Mehrzeilig, `null` ohne (vollständige) Rechnungsanschrift.
+  String? get billingAddressDisplay => billingAddressFromFields(
+        recipient: billingRecipient,
+        street: billingStreet,
+        postalCode: billingPostalCode,
+        city: billingCity,
+        countryCode: billingCountryCode,
+      )?.display;
 
   /// A2-Nachtrag: abweichende Zahlungsbedingung (`null` = Firmenstandard)
   /// und Skonto (`company`/`none`/`custom`).
@@ -100,7 +126,16 @@ String? _trimmedOrNull(TextEditingController c) => c.text.trim().isEmpty ? null 
 /// Formular für Kunde inkl. Rechnungs-E-Mail und Kontaktpersonen —
 /// offline und online gleich.
 class CustomerFormDialog extends StatefulWidget {
-  const CustomerFormDialog({super.key, this.existing, this.nameKey, this.paymentTerms = const []});
+  const CustomerFormDialog({
+    super.key,
+    this.existing,
+    this.nameKey,
+    this.paymentTerms = const [],
+    this.sites = const [],
+  });
+
+  /// Standorte des Kunden für die Zuordnung der Kontaktpersonen.
+  final List<SiteData> sites;
 
   /// A2-Nachtrag: Zahlungsbedingungen der Firma (leer = Abschnitt verborgen).
   final List<({String id, String label})> paymentTerms;
@@ -137,6 +172,16 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   );
   late final _skontoDays = TextEditingController(text: widget.existing?.skontoDays?.toString() ?? '');
   late final List<ContactData> _contacts = [...?widget.existing?.contacts];
+  late bool _hasBilling = widget.existing?.billingStreet != null ||
+      widget.existing?.billingPostalCode != null ||
+      widget.existing?.billingCity != null ||
+      widget.existing?.billingRecipient != null;
+  late final _billingRecipient = TextEditingController(text: widget.existing?.billingRecipient);
+  late final _billingStreet = TextEditingController(text: widget.existing?.billingStreet);
+  late final _billingPostalCode = TextEditingController(text: widget.existing?.billingPostalCode);
+  late final _billingCity = TextEditingController(text: widget.existing?.billingCity);
+  late final _billingCountryCode = TextEditingController(text: widget.existing?.billingCountryCode ?? 'DE');
+  String? _billingError;
   String? _error;
   String? _skontoError;
 
@@ -144,7 +189,11 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
 
   @override
   void dispose() {
-    for (final c in [_name, _address, _email, _invoiceEmail, _phone, _vatId, _notes, _street, _postalCode, _city, _countryCode, _leitwegId, _skontoPercent, _skontoDays]) {
+    for (final c in [
+      _name, _address, _email, _invoiceEmail, _phone, _vatId, _notes, _street, _postalCode, _city, _countryCode, //
+      _leitwegId, _skontoPercent, _skontoDays, _billingRecipient, _billingStreet, _billingPostalCode, _billingCity,
+      _billingCountryCode,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -153,7 +202,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   Future<void> _editContact([int? index]) async {
     final result = await showDialog<ContactData>(
       context: context,
-      builder: (_) => ContactFormDialog(existing: index == null ? null : _contacts[index]),
+      builder: (_) => ContactFormDialog(existing: index == null ? null : _contacts[index], sites: widget.sites),
     );
     if (result == null || !mounted) return;
     setState(() => index == null ? _contacts.add(result) : _contacts[index] = result);
@@ -171,6 +220,16 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
     if (_skontoMode == 'custom' &&
         (skontoPercent == null || skontoPercent <= 0 || skontoPercent >= 100 || skontoDays == null || skontoDays < 0)) {
       setState(() => _skontoError = 'Eigenes Skonto braucht Prozentsatz (0–100) und Frist in Tagen.');
+      return;
+    }
+    if (_hasBilling &&
+        billingAddressFromFields(
+              street: _billingStreet.text,
+              postalCode: _billingPostalCode.text,
+              city: _billingCity.text,
+            ) ==
+            null) {
+      setState(() => _billingError = 'Die Rechnungsanschrift braucht Straße, PLZ und Ort.');
       return;
     }
     Navigator.pop(
@@ -194,6 +253,11 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
         skontoMode: _skontoMode,
         skontoPercent: _skontoMode == 'custom' ? skontoPercent : null,
         skontoDays: _skontoMode == 'custom' ? skontoDays : null,
+        billingRecipient: _hasBilling ? _trimmedOrNull(_billingRecipient) : null,
+        billingStreet: _hasBilling ? _trimmedOrNull(_billingStreet) : null,
+        billingPostalCode: _hasBilling ? _trimmedOrNull(_billingPostalCode) : null,
+        billingCity: _hasBilling ? _trimmedOrNull(_billingCity) : null,
+        billingCountryCode: _hasBilling ? (_trimmedOrNull(_billingCountryCode) ?? 'DE').toUpperCase() : null,
       ),
     );
   }
@@ -250,6 +314,68 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
               ),
               TextField(controller: _vatId, decoration: const InputDecoration(labelText: 'USt-IdNr.')),
               TextField(controller: _notes, maxLines: 2, decoration: const InputDecoration(labelText: 'Notizen')),
+              const SizedBox(height: 8),
+              const SectionLabel('Rechnungsanschrift'),
+              SwitchListTile(
+                key: const Key('customer-billing-switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Abweichende Rechnungsanschrift'),
+                subtitle: const Text(
+                  'Rechnungen, Gutschriften und Mahnungen gehen dorthin, Angebote und Aufträge an die Anschrift oben.',
+                ),
+                value: _hasBilling,
+                onChanged: (value) => setState(() {
+                  _hasBilling = value;
+                  _billingError = null;
+                }),
+              ),
+              if (_hasBilling) ...[
+                TextField(
+                  key: const Key('customer-billing-recipient'),
+                  controller: _billingRecipient,
+                  maxLines: 2,
+                  minLines: 1,
+                  decoration: const InputDecoration(
+                    labelText: 'Empfängerzeile',
+                    hintText: 'z. B. Buchhaltung oder c/o Hausverwaltung …',
+                    helperText: 'Steht unter dem Kundennamen. Leer = nur der Kundenname.',
+                  ),
+                ),
+                TextField(
+                  key: const Key('customer-billing-street'),
+                  controller: _billingStreet,
+                  decoration: InputDecoration(labelText: 'Straße und Hausnummer / Postfach', errorText: _billingError),
+                ),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 110,
+                      child: TextField(
+                        key: const Key('customer-billing-postal-code'),
+                        controller: _billingPostalCode,
+                        decoration: const InputDecoration(labelText: 'PLZ'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('customer-billing-city'),
+                        controller: _billingCity,
+                        decoration: const InputDecoration(labelText: 'Ort'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 70,
+                      child: TextField(
+                        controller: _billingCountryCode,
+                        maxLength: 2,
+                        decoration: const InputDecoration(labelText: 'Land', counterText: ''),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               // C15 E-Rechnung: EN 16931 braucht Straße/PLZ/Ort/Land getrennt
               // (BG-8); der Freitext oben bleibt fürs PDF.
@@ -360,7 +486,7 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.badge_outlined),
                   title: Text(contact.label),
-                  subtitle: _contactDetails(contact),
+                  subtitle: _contactDetails(contact, widget.sites),
                   onTap: () => _editContact(index),
                   trailing: IconButton(
                     tooltip: 'Kontaktperson entfernen',
@@ -388,15 +514,19 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
   }
 }
 
-Widget? _contactDetails(ContactData contact) {
-  final details = [?contact.email, ?contact.phone];
+Widget? _contactDetails(ContactData contact, List<SiteData> sites) {
+  final site = sites.where((s) => s.id == contact.siteId).firstOrNull;
+  final details = [?contact.email, ?contact.phone, if (site != null) 'vor Ort: ${site.title}'];
   return details.isEmpty ? null : Text(details.join(' · '));
 }
 
 /// Eine Kontaktperson anlegen/bearbeiten.
 class ContactFormDialog extends StatefulWidget {
-  const ContactFormDialog({super.key, this.existing});
+  const ContactFormDialog({super.key, this.existing, this.sites = const []});
   final ContactData? existing;
+
+  /// Standorte des Kunden; leer = keine Auswahl.
+  final List<SiteData> sites;
 
   @override
   State<ContactFormDialog> createState() => _ContactFormDialogState();
@@ -407,6 +537,8 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
   late final _role = TextEditingController(text: widget.existing?.role);
   late final _email = TextEditingController(text: widget.existing?.email);
   late final _phone = TextEditingController(text: widget.existing?.phone);
+  late String? _siteId =
+      widget.sites.any((s) => s.id == widget.existing?.siteId) ? widget.existing?.siteId : null;
   String? _emailError;
 
   @override
@@ -432,6 +564,7 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
         role: _trimmedOrNull(_role),
         email: email,
         phone: _trimmedOrNull(_phone),
+        siteId: _siteId,
       ),
     );
   }
@@ -464,6 +597,20 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(labelText: 'Telefon der Kontaktperson'),
             ),
+            if (widget.sites.isNotEmpty)
+              DropdownButtonFormField<String?>(
+                key: const Key('contact-site'),
+                isExpanded: true,
+                initialValue: _siteId,
+                decoration: const InputDecoration(labelText: 'Ansprechpartner vor Ort für'),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('Ganzer Kunde')),
+                  for (final s in widget.sites)
+                    if (!s.archived || s.id == _siteId)
+                      DropdownMenuItem(value: s.id, child: Text(s.title, overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (value) => setState(() => _siteId = value),
+              ),
           ],
         ),
       ),
@@ -475,13 +622,31 @@ class _ContactFormDialogState extends State<ContactFormDialog> {
   }
 }
 
-/// Detailansicht eines Kunden: Stammdaten, Kontaktpersonen, Anrufen per
-/// Tippen auf eine Telefonnummer. [onEdit] öffnet das Formular und
-/// liefert den gespeicherten Stand (`null` = abgebrochen/kein Recht).
+/// Detailansicht eines Kunden: Stammdaten, Rechnungsanschrift, Standorte,
+/// Kontaktpersonen, Anrufen per Tippen auf eine Telefonnummer. [onEdit]
+/// öffnet das Formular und liefert den gespeicherten Stand (`null` =
+/// abgebrochen/kein Recht). Standorte (Kay, 07.12.2026) werden direkt
+/// hier gepflegt: [onSaveSite] speichert (ID `null` = neu) und liefert den
+/// gespeicherten Stand, [onDeleteSite] löscht (`true`) oder archiviert
+/// einen benutzten Standort (`false`). Ohne Callbacks nur lesend.
 class CustomerDetailPage extends StatefulWidget {
-  const CustomerDetailPage({super.key, required this.customer, this.onEdit});
+  const CustomerDetailPage({
+    super.key,
+    required this.customer,
+    this.onEdit,
+    this.sites = const [],
+    this.onSaveSite,
+    this.onDeleteSite,
+    this.onOpenSite,
+  });
   final CustomerFormResult customer;
   final Future<CustomerFormResult?> Function(CustomerFormResult current)? onEdit;
+  final List<SiteData> sites;
+  final Future<SiteData?> Function(SiteData site)? onSaveSite;
+  final Future<bool?> Function(SiteData site)? onDeleteSite;
+
+  /// Standortübersicht öffnen; liefert den danach aktuellen Stand.
+  final Future<SiteData?> Function(SiteData site)? onOpenSite;
 
   @override
   State<CustomerDetailPage> createState() => _CustomerDetailPageState();
@@ -489,10 +654,58 @@ class CustomerDetailPage extends StatefulWidget {
 
 class _CustomerDetailPageState extends State<CustomerDetailPage> {
   late CustomerFormResult _customer = widget.customer;
+  late List<SiteData> _sites = [...widget.sites];
 
   Future<void> _edit() async {
     final updated = await widget.onEdit!(_customer);
     if (updated != null && mounted) setState(() => _customer = updated);
+  }
+
+  Future<void> _editSite([SiteData? existing]) async {
+    final result = await showDialog<SiteData>(context: context, builder: (_) => SiteFormDialog(existing: existing));
+    if (result == null || !mounted) return;
+    final saved = await widget.onSaveSite!(result);
+    if (saved == null || !mounted) return;
+    setState(() {
+      final index = _sites.indexWhere((s) => s.id == saved.id);
+      index == -1 ? _sites.add(saved) : _sites[index] = saved;
+      _sites = _sortedSites(_sites);
+    });
+  }
+
+  Future<void> _deleteSite(SiteData site) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Standort entfernen?'),
+        content: Text(
+          '„${site.title}“ wird gelöscht. Hängen schon Belege, Projekte oder wiederkehrende Rechnungen daran, '
+          'wird er stattdessen archiviert und bleibt dort erhalten.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Entfernen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await widget.onDeleteSite!(site);
+    if (deleted == null || !mounted) return;
+    setState(() {
+      _sites = deleted
+          ? [for (final s in _sites) if (s.id != site.id) s]
+          : _sortedSites([for (final s in _sites) s.id == site.id ? s.copyWith(archived: true) : s]);
+      // Kontaktpersonen verlieren beim Löschen nur die Zuordnung.
+      if (deleted) {
+        _customer = _withContacts(_customer, [
+          for (final c in _customer.contacts)
+            c.siteId == site.id ? ContactData(id: c.id, name: c.name, role: c.role, email: c.email, phone: c.phone) : c,
+        ]);
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(deleted ? 'Standort gelöscht.' : 'Standort wird schon verwendet und wurde archiviert.')),
+    );
   }
 
   Widget _phoneTile(String label, String number) => ListTile(
@@ -507,9 +720,45 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
         ),
       );
 
+  Widget _siteTile(SiteData site) {
+    final canWrite = widget.onSaveSite != null;
+    final contacts = [for (final c in _customer.contacts) if (c.siteId == site.id) c.label];
+    return ListTile(
+      key: ValueKey('site-${site.id}'),
+      leading: Icon(site.archived ? Icons.inventory_2_outlined : Icons.location_city_outlined),
+      title: Text(site.archived ? '${site.title} (archiviert)' : site.title),
+      subtitle: Text([?site.addressLine, if (contacts.isNotEmpty) 'vor Ort: ${contacts.join(', ')}', ?site.notes].join('\n')),
+      isThreeLine: contacts.isNotEmpty && site.addressLine != null,
+      onTap: widget.onOpenSite != null
+          ? () async {
+              final latest = await widget.onOpenSite!(site);
+              if (latest == null || !mounted) return;
+              setState(() => _sites = _sortedSites([for (final s in _sites) s.id == latest.id ? latest : s]));
+            }
+          : canWrite
+              ? () => _editSite(site)
+              : null,
+      trailing: !canWrite
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(tooltip: 'Standort bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _editSite(site)),
+                if (widget.onDeleteSite != null && !site.archived)
+                  IconButton(
+                    tooltip: 'Standort entfernen',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _deleteSite(site),
+                  ),
+              ],
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _customer;
+    final billing = c.billingAddressDisplay;
     return Scaffold(
       appBar: AppBar(
         title: Text(c.name),
@@ -522,6 +771,13 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
         children: [
           if (c.address != null)
             ListTile(leading: const Icon(Icons.place_outlined), title: Text(c.address!), subtitle: const Text('Anschrift')),
+          if (billing != null)
+            ListTile(
+              key: const Key('customer-billing-address'),
+              leading: const Icon(Icons.markunread_mailbox_outlined),
+              title: Text(billing),
+              subtitle: const Text('Rechnungsanschrift'),
+            ),
           if (c.phone != null) _phoneTile('Telefon', c.phone!),
           if (c.email != null)
             ListTile(leading: const Icon(Icons.mail_outline), title: Text(c.email!), subtitle: const Text('E-Mail')),
@@ -533,6 +789,26 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
             ),
           if (c.vatId != null) ListTile(leading: const Icon(Icons.badge_outlined), title: Text(c.vatId!), subtitle: const Text('USt-IdNr.')),
           if (c.notes != null) ListTile(leading: const Icon(Icons.notes), title: Text(c.notes!), subtitle: const Text('Notizen')),
+          const SectionLabel('Standorte'),
+          if (_sites.isEmpty)
+            const ListTile(
+              title: Text('Keine Standorte hinterlegt.'),
+              subtitle: Text('Niederlassungen, Objekte oder Baustellen mit eigener Anschrift.'),
+            ),
+          for (final site in _sites) _siteTile(site),
+          if (widget.onSaveSite != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: TextButton.icon(
+                  key: const Key('site-add'),
+                  onPressed: _editSite,
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                  label: const Text('Standort hinzufügen'),
+                ),
+              ),
+            ),
           const SectionLabel('Kontaktpersonen'),
           if (c.contacts.isEmpty)
             const ListTile(title: Text('Keine Kontaktpersonen hinterlegt.')),
@@ -540,7 +816,7 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
             ListTile(
               leading: const Icon(Icons.person_outline),
               title: Text(contact.label),
-              subtitle: _contactDetails(contact),
+              subtitle: _contactDetails(contact, _sites),
               onTap: contact.phone == null ? null : () => callPhone(context, contact.phone!),
               trailing: contact.phone == null
                   ? null
@@ -555,3 +831,33 @@ class _CustomerDetailPageState extends State<CustomerDetailPage> {
     );
   }
 }
+
+/// Aktive zuerst, dann nach Bezeichnung (wie die Repositories liefern).
+List<SiteData> _sortedSites(List<SiteData> sites) => [...sites]
+  ..sort((a, b) => a.archived != b.archived ? (a.archived ? 1 : -1) : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+CustomerFormResult _withContacts(CustomerFormResult c, List<ContactData> contacts) => CustomerFormResult(
+      name: c.name,
+      address: c.address,
+      email: c.email,
+      invoiceEmail: c.invoiceEmail,
+      phone: c.phone,
+      vatId: c.vatId,
+      notes: c.notes,
+      contacts: contacts,
+      street: c.street,
+      postalCode: c.postalCode,
+      city: c.city,
+      countryCode: c.countryCode,
+      leitwegId: c.leitwegId,
+      eInvoiceFormat: c.eInvoiceFormat,
+      paymentTermId: c.paymentTermId,
+      skontoMode: c.skontoMode,
+      skontoPercent: c.skontoPercent,
+      skontoDays: c.skontoDays,
+      billingRecipient: c.billingRecipient,
+      billingStreet: c.billingStreet,
+      billingPostalCode: c.billingPostalCode,
+      billingCity: c.billingCity,
+      billingCountryCode: c.billingCountryCode,
+    );

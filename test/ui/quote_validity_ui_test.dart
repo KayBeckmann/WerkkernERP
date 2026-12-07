@@ -31,9 +31,9 @@ void main() {
       final customer = await CustomerRepository(db).create(companyId: company.id, name: 'REMONDIS');
       final target = await CustomerRepository(db).create(companyId: company.id, name: 'Richtiger Kunde', address: 'Neue Adresse');
       final oldContacts = await CustomerContactRepository(db).replaceForCustomer(companyId: company.id, customerId: customer.id,
-        contacts: [(id: null, name: 'Alter Kontakt', role: null, email: null, phone: null)]);
+        contacts: [(id: null, name: 'Alter Kontakt', role: null, email: null, phone: null, siteId: null)]);
       await CustomerContactRepository(db).replaceForCustomer(companyId: company.id, customerId: target.id,
-        contacts: [(id: null, name: 'Neuer Kontakt', role: null, email: null, phone: null)]);
+        contacts: [(id: null, name: 'Neuer Kontakt', role: null, email: null, phone: null, siteId: null)]);
       final draft = await repo.createDraft(
         companyId: company.id,
         customerId: customer.id,

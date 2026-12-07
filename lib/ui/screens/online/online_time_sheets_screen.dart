@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:werkkern_client/werkkern_client.dart';
+import 'package:werkkern_core/werkkern_core.dart' show SiteSnapshot;
 
 import '../../../domain/services/online_session.dart';
 import '../../../domain/services/time_sheet_billing_recipient.dart';
@@ -216,6 +217,7 @@ class _OnlineTimeSheetScreenState extends State<OnlineTimeSheetScreen> {
         customerName: sheet.customerName,
         signerName: sheet.signerName,
         supersedesId: sheet.supersedesId,
+        site: sheet.site == null ? null : SiteSnapshot.fromJson(sheet.site!),
         entries: [
           for (final e in sheet.entries)
             TimeSheetPdfEntry(date: e.date, hours: double.parse(e.hours), note: e.note),

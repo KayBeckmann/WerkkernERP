@@ -50,10 +50,15 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
 
   // ---- Kunden -------------------------------------------------------------
 
+  /// Suchbedingung über einen Standort `s` (Name, Nummer, Anschrift).
+  static const _siteSearch = "position(lower(@q) in lower(s.name || ' ' || coalesce(s.reference, '') || ' ' || "
+      "coalesce(s.street, '') || ' ' || coalesce(s.postal_code, '') || ' ' || coalesce(s.city, ''))) > 0";
+
   static const _customerColumns =
       'id, company_id, name, address, email, phone, vat_id, contact_person, notes, created_at, invoice_email, '
       'street, postal_code, city, country_code, leitweg_id, e_invoice_format, payment_term_id, skonto_mode, '
-      'skonto_percent, skonto_days';
+      'skonto_percent, skonto_days, billing_recipient, billing_street, billing_postal_code, billing_city, '
+      'billing_country_code';
 
   Customer _toCustomer(ResultRow r) => Customer(
         id: r[0] as String,
@@ -77,13 +82,130 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         skontoMode: r[18] as String? ?? 'company',
         skontoPercent: (r[19] as num?)?.toDouble(),
         skontoDays: r[20] as int?,
+        billingRecipient: r[21] as String?,
+        billingStreet: r[22] as String?,
+        billingPostalCode: r[23] as String?,
+        billingCity: r[24] as String?,
+        billingCountryCode: r[25] as String?,
       );
+
+  static const _siteColumns =
+      'id, company_id, customer_id, name, reference, street, postal_code, city, country_code, notes, archived, created_at';
+
+  CustomerSite _toSite(ResultRow r) => CustomerSite(
+        id: r[0] as String,
+        companyId: r[1] as String,
+        customerId: r[2] as String,
+        name: r[3] as String,
+        reference: r[4] as String?,
+        street: r[5] as String?,
+        postalCode: r[6] as String?,
+        city: r[7] as String?,
+        countryCode: r[8] as String? ?? 'DE',
+        notes: r[9] as String?,
+        archived: r[10] as bool,
+        createdAt: r[11] as DateTime,
+      );
+
+  Future<Map<String, List<CustomerSite>>> _sitesByCustomer(String companyId, {String? customerId}) async {
+    final grouped = <String, List<CustomerSite>>{};
+    for (final site in await listSites(companyId, customerId: customerId)) {
+      (grouped[site.customerId] ??= []).add(site);
+    }
+    return grouped;
+  }
+
+  @override
+  Future<List<CustomerSite>> listSites(String companyId, {String? customerId}) async {
+    final result = await _q(
+      'SELECT $_siteColumns FROM customer_sites WHERE company_id = @companyId '
+      "AND (@customerId = '' OR customer_id = @customerId) ORDER BY archived, lower(name)",
+      {'companyId': companyId, 'customerId': customerId ?? ''},
+    );
+    return [for (final r in result) _toSite(r)];
+  }
+
+  @override
+  Future<CustomerSite?> findSite(String companyId, String id) async {
+    final result = await _q(
+      'SELECT $_siteColumns FROM customer_sites WHERE company_id = @companyId AND id = @id',
+      {'companyId': companyId, 'id': id},
+    );
+    return result.isEmpty ? null : _toSite(result.first);
+  }
+
+  Map<String, Object?> _siteParams(CustomerSite site) => {
+        'id': site.id,
+        'companyId': site.companyId,
+        'customerId': site.customerId,
+        'name': site.name,
+        'reference': site.reference,
+        'street': site.street,
+        'postalCode': site.postalCode,
+        'city': site.city,
+        'countryCode': site.countryCode,
+        'notes': site.notes,
+        'archived': site.archived,
+        'createdAt': site.createdAt,
+      };
+
+  @override
+  Future<void> createSite(CustomerSite site) async {
+    await _q(
+      'INSERT INTO customer_sites ($_siteColumns) VALUES (@id, @companyId, @customerId, @name, @reference, @street, '
+      '@postalCode, @city, @countryCode, @notes, @archived, @createdAt)',
+      _siteParams(site),
+    );
+  }
+
+  @override
+  Future<bool> updateSite(CustomerSite site) async {
+    final result = await _q(
+      'UPDATE customer_sites SET name = @name, reference = @reference, street = @street, postal_code = @postalCode, '
+      'city = @city, country_code = @countryCode, notes = @notes, archived = @archived '
+      'WHERE company_id = @companyId AND id = @id',
+      _siteParams(site)
+        ..remove('customerId')
+        ..remove('createdAt'),
+    );
+    return result.affectedRows > 0;
+  }
+
+  @override
+  Future<bool?> deleteOrArchiveSite(String companyId, String id) => _db.runTx((s) async {
+        final params = {'companyId': companyId, 'id': id};
+        final found = await s.execute(
+          Sql.named('SELECT 1 FROM customer_sites WHERE company_id = @companyId AND id = @id FOR UPDATE'),
+          parameters: params,
+        );
+        if (found.isEmpty) return null;
+        final used = await s.execute(
+          Sql.named(
+            'SELECT EXISTS (SELECT 1 FROM documents WHERE company_id = @companyId AND site_id = @id) '
+            'OR EXISTS (SELECT 1 FROM projects WHERE company_id = @companyId AND site_id = @id) '
+            'OR EXISTS (SELECT 1 FROM recurring_templates WHERE company_id = @companyId AND site_id = @id)',
+          ),
+          parameters: params,
+        );
+        if (used.first.first as bool) {
+          await s.execute(
+            Sql.named('UPDATE customer_sites SET archived = TRUE WHERE company_id = @companyId AND id = @id'),
+            parameters: params,
+          );
+          return false;
+        }
+        await s.execute(
+          Sql.named('DELETE FROM customer_sites WHERE company_id = @companyId AND id = @id'),
+          parameters: params,
+        );
+        return true;
+      });
 
   /// Kontaktpersonen der Firma, optional nur eines Kunden, gruppiert nach
   /// Kunde und in Anzeigereihenfolge.
   Future<Map<String, List<CustomerContact>>> _contactsByCustomer(String companyId, {String? customerId}) async {
     final result = await _q(
-      'SELECT id, customer_id, name, role, email, phone, sort_order FROM customer_contacts '
+      'SELECT id, customer_id, name, role, email, phone, sort_order, site_id FROM customer_contacts '
       "WHERE company_id = @companyId AND (@customerId = '' OR customer_id = @customerId) "
       'ORDER BY sort_order, lower(name)',
       {'companyId': companyId, 'customerId': customerId ?? ''},
@@ -99,6 +221,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         email: r[4] as String?,
         phone: r[5] as String?,
         sortOrder: r[6] as int,
+        siteId: r[7] as String?,
       ));
     }
     return grouped;
@@ -108,15 +231,19 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
   Future<List<Customer>> listCustomers(String companyId, {String? query}) async {
     // position() statt LIKE: Nutzereingaben mit % oder _ werden nicht
     // als Platzhalter interpretiert.
+    // Standorte (Kay, 07.12.2026): „Hauptstr. 5“ findet den Vermieter.
     final result = await _q(
       'SELECT $_customerColumns FROM customers WHERE company_id = @companyId '
-      "AND (@q = '' OR position(lower(@q) in lower(name)) > 0) ORDER BY lower(name)",
+      "AND (@q = '' OR position(lower(@q) in lower(name)) > 0 OR EXISTS (SELECT 1 FROM customer_sites s "
+      'WHERE s.company_id = customers.company_id AND s.customer_id = customers.id AND ($_siteSearch))) '
+      'ORDER BY lower(name)',
       {'companyId': companyId, 'q': query ?? ''},
     );
     final contacts = await _contactsByCustomer(companyId);
+    final sites = await _sitesByCustomer(companyId);
     return [
       for (final r in result)
-        _toCustomer(r).withContacts(contacts[r[0] as String] ?? const []),
+        _toCustomer(r).withContacts(contacts[r[0] as String] ?? const [], sites: sites[r[0] as String] ?? const []),
     ];
   }
 
@@ -128,7 +255,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     );
     if (result.isEmpty) return null;
     final contacts = await _contactsByCustomer(companyId, customerId: id);
-    return _toCustomer(result.first).withContacts(contacts[id] ?? const []);
+    return _toCustomer(result.first).withContacts(contacts[id] ?? const [], sites: await listSites(companyId, customerId: id));
   }
 
   Map<String, Object?> _customerParams(Customer c) => {
@@ -153,6 +280,11 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'skontoMode': c.skontoMode,
         'skontoPercent': TypedValue(Type.double, c.skontoPercent),
         'skontoDays': TypedValue(Type.integer, c.skontoDays),
+        'billingRecipient': c.billingRecipient,
+        'billingStreet': c.billingStreet,
+        'billingPostalCode': c.billingPostalCode,
+        'billingCity': c.billingCity,
+        'billingCountryCode': c.billingCountryCode,
       };
 
   @override
@@ -160,7 +292,8 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     await _q(
       'INSERT INTO customers ($_customerColumns) VALUES '
       '(@id, @companyId, @name, @address, @email, @phone, @vatId, @contactPerson, @notes, @createdAt, @invoiceEmail, '
-      '@street, @postalCode, @city, @countryCode, @leitwegId, @eInvoiceFormat, @termId, @skontoMode, @skontoPercent, @skontoDays)',
+      '@street, @postalCode, @city, @countryCode, @leitwegId, @eInvoiceFormat, @termId, @skontoMode, @skontoPercent, @skontoDays, '
+      '@billingRecipient, @billingStreet, @billingPostalCode, @billingCity, @billingCountryCode)',
       _customerParams(customer),
     );
   }
@@ -172,7 +305,9 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       'contact_person = @contactPerson, notes = @notes, invoice_email = @invoiceEmail, street = @street, '
       'postal_code = @postalCode, city = @city, country_code = @countryCode, leitweg_id = @leitwegId, '
       'e_invoice_format = @eInvoiceFormat, payment_term_id = @termId, skonto_mode = @skontoMode, '
-      'skonto_percent = @skontoPercent, skonto_days = @skontoDays WHERE company_id = @companyId AND id = @id',
+      'skonto_percent = @skontoPercent, skonto_days = @skontoDays, billing_recipient = @billingRecipient, '
+      'billing_street = @billingStreet, billing_postal_code = @billingPostalCode, billing_city = @billingCity, '
+      'billing_country_code = @billingCountryCode WHERE company_id = @companyId AND id = @id',
       // createdAt ist unveränderlich — der Treiber lehnt überzählige
       // Parameter ab, daher explizit entfernen.
       _customerParams(customer)..remove('createdAt'),
@@ -199,10 +334,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         for (final c in contacts) {
           await s.execute(
             Sql.named(
-              'INSERT INTO customer_contacts (id, company_id, customer_id, name, role, email, phone, sort_order) '
-              'VALUES (@id, @companyId, @customerId, @name, @role, @email, @phone, @sortOrder) '
+              'INSERT INTO customer_contacts (id, company_id, customer_id, name, role, email, phone, sort_order, site_id) '
+              'VALUES (@id, @companyId, @customerId, @name, @role, @email, @phone, @sortOrder, @siteId) '
               'ON CONFLICT (id) DO UPDATE SET name = excluded.name, role = excluded.role, email = excluded.email, '
-              'phone = excluded.phone, sort_order = excluded.sort_order '
+              'phone = excluded.phone, sort_order = excluded.sort_order, site_id = excluded.site_id '
               'WHERE customer_contacts.company_id = excluded.company_id '
               'AND customer_contacts.customer_id = excluded.customer_id',
             ),
@@ -215,6 +350,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
               'email': c.email,
               'phone': c.phone,
               'sortOrder': c.sortOrder,
+              'siteId': c.siteId,
             },
           );
         }
@@ -323,7 +459,8 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       'd.converted_from_id, d.payment_status, d.paid_at, d.due_date, d.project_id, d.is_advance_payment, d.is_fixed_price, '
       'd.intro_text_snapshot, d.closing_text_snapshot, d.footer_text_snapshot, d.small_business_exempt_snapshot, d.stock_booked, '
       'd.contact_id, d.e_invoice_snapshot, d.payment_term_id, d.payment_term_label, d.payment_net_days, '
-      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation, d.quote_rejected, d.service_date_end';
+      'd.skonto_percent, d.skonto_days, d.quote_validity_days, d.quote_valid_from, d.quote_valid_until, d.pdf_layout_snapshot, d.footer_columns_snapshot, d.pdf_logo_snapshot, d.company_snapshot_bic, d.is_cancellation, d.quote_rejected, d.service_date_end, '
+      'd.site_id, d.site_detail, d.site_snapshot, d.address_choice';
 
   Document _toDocument(ResultRow r) => Document(
         id: r[0] as String,
@@ -379,16 +516,22 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         quoteValidUntil: r[45] as DateTime?,
         pdfLayoutSnapshot: r[46] as String?,
         pdfLogoSnapshot: r[48] as String?,
+        siteId: r[53] as String?,
+        siteDetail: r[54] as String?,
+        siteSnapshot: r[55] as String?,
+        addressChoice: r[56] as String?,
       );
 
   @override
-  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query}) async {
+  Future<List<Document>> listDocuments(String companyId, {String? kind, String? status, String? query, String? siteId}) async {
     final result = await _q(
       'SELECT $_documentColumns FROM documents d JOIN customers c ON c.id = d.customer_id '
+      'LEFT JOIN customer_sites s ON s.id = d.site_id '
       'WHERE d.company_id = @companyId AND (@kind = \'\' OR d.kind = @kind) AND (@status = \'\' OR d.status = @status) '
+      "AND (@siteId = '' OR d.site_id = @siteId) "
       "AND (@q = '' OR position(lower(@q) in lower(coalesce(d.number, ''))) > 0 "
-      'OR position(lower(@q) in lower(c.name)) > 0) ORDER BY d.created_at DESC',
-      {'companyId': companyId, 'kind': kind ?? '', 'status': status ?? '', 'q': query ?? ''},
+      'OR position(lower(@q) in lower(c.name)) > 0 OR (s.id IS NOT NULL AND $_siteSearch)) ORDER BY d.created_at DESC',
+      {'companyId': companyId, 'kind': kind ?? '', 'status': status ?? '', 'q': query ?? '', 'siteId': siteId ?? ''},
     );
     return [for (final r in result) _toDocument(r)];
   }
@@ -492,10 +635,12 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'INSERT INTO documents (id, company_id, customer_id, kind, status, issue_date, service_date, payment_terms, '
         'notes, created_by_user_id, created_at, updated_at, version, converted_from_id, project_id, '
         'is_advance_payment, is_fixed_price, contact_id, due_date, payment_term_id, payment_term_label, payment_net_days, '
-        'skonto_percent, skonto_days, quote_validity_days, is_cancellation, quote_rejected, service_date_end) VALUES (@id, @companyId, @customerId, @kind, @status, '
+        'skonto_percent, skonto_days, quote_validity_days, is_cancellation, quote_rejected, service_date_end, '
+        'site_id, site_detail, site_snapshot, address_choice) VALUES (@id, @companyId, @customerId, @kind, @status, '
         '@issueDate, @serviceDate, @paymentTerms, @notes, @createdBy, @createdAt, @updatedAt, @version, '
         '@convertedFromId, @projectId, @advance, @fixed, @contactId, @due, @termId, @termLabel, @termDays, '
-        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation, @quoteRejected, @serviceDateEnd)',
+        '@skontoPercent, @skontoDays, @quoteValidityDays, @cancellation, @quoteRejected, @serviceDateEnd, '
+        '@siteId, @siteDetail, @siteSnapshot, @addressChoice)',
       ),
       parameters: {
         'id': d.id,
@@ -526,6 +671,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'quoteValidityDays': TypedValue(Type.integer, d.quoteValidityDays),
         'cancellation': d.isCancellation,
         'quoteRejected': d.quoteRejected,
+        'siteId': d.siteId,
+        'siteDetail': d.siteDetail,
+        'siteSnapshot': d.siteSnapshot,
+        'addressChoice': d.addressChoice,
       },
     );
     await _insertItems(s, items);
@@ -591,6 +740,9 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     String? Function()? contactId,
     DocTerms? Function()? terms,
     QuoteValidity? Function()? quoteValidity,
+    String? Function()? siteId,
+    String? Function()? siteDetail,
+    String? Function()? addressChoice,
   }) async {
     final updated = await _db.runTx((s) async {
       if (!await _lockEditable(s, companyId, id, expectedVersion)) return false;
@@ -639,7 +791,10 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           'skonto_days = CASE WHEN @setTerms THEN @skontoDays ELSE skonto_days END, '
           'quote_validity_days = CASE WHEN @setValidity THEN @validityDays ELSE quote_validity_days END, '
           'quote_valid_from = CASE WHEN @setValidity THEN @validFrom ELSE quote_valid_from END, '
-          'quote_valid_until = CASE WHEN @setValidity THEN @validUntil ELSE quote_valid_until END '
+          'quote_valid_until = CASE WHEN @setValidity THEN @validUntil ELSE quote_valid_until END, '
+          'site_id = CASE WHEN @setSite THEN @siteId ELSE site_id END, '
+          'site_detail = CASE WHEN @setSiteDetail THEN @siteDetail ELSE site_detail END, '
+          'address_choice = CASE WHEN @setAddressChoice THEN @addressChoice ELSE address_choice END '
           'WHERE company_id = @companyId AND id = @id',
         ),
         parameters: {
@@ -657,6 +812,12 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           'due': TypedValue(Type.date, dueDate?.call()),
           'setContact': TypedValue(Type.boolean, contactId != null),
           'contactId': TypedValue(Type.text, contactId?.call()),
+          'setSite': TypedValue(Type.boolean, siteId != null),
+          'siteId': TypedValue(Type.text, siteId?.call()),
+          'setSiteDetail': TypedValue(Type.boolean, siteDetail != null),
+          'siteDetail': TypedValue(Type.text, siteDetail?.call()),
+          'setAddressChoice': TypedValue(Type.boolean, addressChoice != null),
+          'addressChoice': TypedValue(Type.text, addressChoice?.call()),
           'customerId': customerId,
           'issueDate': TypedValue(Type.date, issueDate),
           'serviceDate': TypedValue(Type.date, serviceDate),
@@ -779,7 +940,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         Sql.named(
           'UPDATE documents SET customer_id = @customer, customer_snapshot_name = @name, '
           'customer_snapshot_address = @address, customer_snapshot_vat_id = @vatId, '
-          'contact_id = NULL, updated_at = @now, version = version + 1 '
+          'contact_id = NULL, site_id = NULL, site_snapshot = NULL, updated_at = @now, version = version + 1 '
           'WHERE company_id = @company AND id = @id',
         ),
         parameters: {
@@ -871,6 +1032,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         'e_invoice_snapshot',
         'pdf_layout_snapshot',
         'pdf_logo_snapshot',
+        'site_snapshot',
       ];
       await s.execute(
         Sql.named(
@@ -908,36 +1070,62 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       if (row == null) return false;
       final kind = row[2] as String;
       // C15 E-Rechnung: Parteien (Kunde + Kontaktperson des Dokuments)
-      // für den Schnappschuss — in derselben Transaktion gelesen.
+      // für den Schnappschuss — in derselben Transaktion gelesen. Dazu
+      // Rechnungsanschrift und Standort (Kay, 07.12.2026).
+      final docRow = await s.execute(
+        Sql.named('SELECT contact_id, site_id, site_detail, address_choice FROM documents WHERE id = @id'),
+        parameters: {'id': id},
+      );
+      final contactId = docRow.first[0] as String?;
       final customerRow = await s.execute(
         Sql.named('SELECT $_customerColumns FROM customers WHERE id = @id'),
         parameters: {'id': row[3] as String},
       );
-      final contactRow = await s.execute(
-        Sql.named(
-          'SELECT x.id, x.customer_id, x.name, x.role, x.email, x.phone, x.sort_order FROM customer_contacts x '
-          'JOIN documents d ON d.contact_id = x.id WHERE d.id = @id',
-        ),
-        parameters: {'id': id},
+      final contacts = [
+        for (final r in await s.execute(
+          Sql.named(
+            'SELECT id, customer_id, name, role, email, phone, sort_order, site_id FROM customer_contacts '
+            'WHERE customer_id = @customerId ORDER BY sort_order, lower(name)',
+          ),
+          parameters: {'customerId': row[3] as String},
+        ))
+          CustomerContact(
+            id: r[0] as String,
+            companyId: companyId,
+            customerId: r[1] as String,
+            name: r[2] as String,
+            role: r[3] as String?,
+            email: r[4] as String?,
+            phone: r[5] as String?,
+            sortOrder: r[6] as int,
+            siteId: r[7] as String?,
+          ),
+      ];
+      final siteRows = await s.execute(
+        Sql.named('SELECT $_siteColumns FROM customer_sites WHERE company_id = @companyId AND id = @id'),
+        parameters: {'companyId': companyId, 'id': docRow.first[1] as String? ?? ''},
       );
-      final eInvoiceSnapshot = customerRow.isEmpty
+      final customer = customerRow.isEmpty
+          ? null
+          : _toCustomer(customerRow.first).withContacts(contacts, sites: [for (final r in siteRows) _toSite(r)]);
+      final addressing = customer == null
+          ? null
+          : resolveDocumentAddressing(
+              kind: kind,
+              customer: customer,
+              addressChoice: docRow.first[3] as String?,
+              siteId: docRow.first[1] as String?,
+              siteDetail: docRow.first[2] as String?,
+              contactId: contactId,
+            );
+      final eInvoiceSnapshot = customer == null
           ? null
           : buildEInvoiceSnapshotJson(
               kind: kind,
               company: company,
-              customer: _toCustomer(customerRow.first),
-              contact: contactRow.isEmpty
-                  ? null
-                  : CustomerContact(
-                      id: contactRow.first[0] as String,
-                      companyId: companyId,
-                      customerId: contactRow.first[1] as String,
-                      name: contactRow.first[2] as String,
-                      role: contactRow.first[3] as String?,
-                      email: contactRow.first[4] as String?,
-                      phone: contactRow.first[5] as String?,
-                      sortOrder: contactRow.first[6] as int,
-                    ),
+              customer: customer,
+              contact: customer.contact(contactId),
+              addressing: addressing,
             );
       // C2: projektbezogen -> JJ = Gründungsjahr + PP (wie offline).
       final projectRow = await s.execute(
@@ -976,10 +1164,13 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           'THEN @today + d.quote_validity_days ELSE d.quote_valid_until END, '
           "due_date = CASE WHEN d.kind = 'invoice' AND d.payment_net_days IS NOT NULL "
           'THEN d.issue_date + d.payment_net_days ELSE d.due_date END, '
-          'customer_snapshot_name = c.name, customer_snapshot_address = c.address, customer_snapshot_vat_id = c.vat_id '
+          'customer_snapshot_name = c.name, customer_snapshot_address = @customerAddress, customer_snapshot_vat_id = c.vat_id, '
+          'site_snapshot = @siteSnapshot '
           'FROM customers c WHERE c.id = d.customer_id AND d.company_id = @companyId AND d.id = @id',
         ),
         parameters: {
+          'customerAddress': TypedValue(Type.text, addressing?.customerAddress),
+          'siteSnapshot': TypedValue(Type.text, addressing?.site?.encode()),
           'eInvoice': eInvoiceSnapshot,
           'today': TypedValue(Type.date, DateTime.utc(now.year, now.month, now.day)),
           'number': number,
@@ -1182,7 +1373,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
   // ---- Projekte -------------------------------------------------------------
 
   static const _projectColumns =
-      'id, company_id, name, customer_id, status, founding_year, project_number, created_at, notes';
+      'id, company_id, name, customer_id, status, founding_year, project_number, created_at, notes, site_id';
 
   Project _toProject(ResultRow r) => Project(
         id: r[0] as String,
@@ -1194,6 +1385,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         projectNumber: r[6] as int,
         createdAt: r[7] as DateTime,
         notes: r[8] as String?,
+        siteId: r[9] as String?,
       );
 
   @override
@@ -1223,6 +1415,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     String? customerId,
     String? notes,
     required DateTime now,
+    String? siteId,
   }) =>
       _db.runTx((s) async {
         final sequence = await s.execute(
@@ -1243,11 +1436,12 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           foundingYear: now.year,
           projectNumber: sequence.first.first as int,
           createdAt: now,
+          siteId: siteId,
         );
         await s.execute(
           Sql.named(
             'INSERT INTO projects ($_projectColumns) VALUES (@id, @companyId, @name, @customerId, @status, @year, '
-            '@number, @createdAt, @notes)',
+            '@number, @createdAt, @notes, @siteId)',
           ),
           parameters: {
             'id': id,
@@ -1259,6 +1453,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
             'number': project.projectNumber,
             'createdAt': now,
             'notes': notes,
+            'siteId': siteId,
           },
         );
         return project;
@@ -1267,9 +1462,17 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
   @override
   Future<bool> updateProject(Project p) async {
     final result = await _q(
-      'UPDATE projects SET name = @name, customer_id = @customerId, status = @status, notes = @notes '
+      'UPDATE projects SET name = @name, customer_id = @customerId, status = @status, notes = @notes, site_id = @siteId '
       'WHERE company_id = @companyId AND id = @id',
-      {'name': p.name, 'customerId': p.customerId, 'status': p.status, 'notes': p.notes, 'companyId': p.companyId, 'id': p.id},
+      {
+        'name': p.name,
+        'customerId': p.customerId,
+        'status': p.status,
+        'notes': p.notes,
+        'siteId': p.siteId,
+        'companyId': p.companyId,
+        'id': p.id,
+      },
     );
     return result.affectedRows > 0;
   }

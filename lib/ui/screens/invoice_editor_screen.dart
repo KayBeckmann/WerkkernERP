@@ -21,7 +21,8 @@ import 'package:werkkern_core/werkkern_core.dart'
         eInvoiceProblems,
         eInvoiceXmlFileName,
         formatHours,
-        normalizeServicePeriod;
+        normalizeServicePeriod,
+        SiteSnapshot;
 
 import '../widgets/invoice_cancellation_dialog.dart';
 import '../widgets/quote_customer_dialog.dart';
@@ -39,6 +40,7 @@ import '../../data/repositories/staff_role_repository.dart';
 import '../../data/repositories/supplier_repository.dart';
 import '../../data/repositories/time_entry_repository.dart';
 import '../../domain/models/money.dart';
+import '../../domain/services/document_addressing.dart' show customerBillingAddress;
 import '../../domain/services/draft_preview.dart';
 import '../../domain/services/active_company_service.dart';
 import '../../domain/services/dunning_service.dart';
@@ -56,6 +58,8 @@ import '../../domain/services/email_sender.dart' show EmailExtraAttachment;
 import '../../data/repositories/stock_ledger.dart';
 import '../widgets/quote_validity_dialog.dart';
 import '../widgets/document_dates.dart';
+import '../widgets/customer_sites.dart';
+import '../widgets/document_site_section.dart';
 import '../widgets/storage_bin_picker.dart';
 import '../widgets/barcode_scanner.dart';
 import '../widgets/einvoice_actions.dart';
@@ -224,6 +228,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   /// Kontaktpersonen des Kunden und die gewählte (Kay 2026-11-09).
   List<CustomerContact> _contacts = [];
   String? _contactId;
+
+  /// Standorte des Kunden, gewählter Standort, Bereich und Anschriftwahl
+  /// (Kay, 07.12.2026).
+  List<CustomerSite> _sites = [];
+  String? _siteId;
+  final _siteDetailCtrl = TextEditingController();
+  String? _addressChoice;
 
   /// Aktueller Stand des Kunden (Rechnungs-E-Mail kann sich seit dem
   /// Öffnen der Liste geändert haben).
@@ -395,6 +406,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     final staffRoleRepo = context.read<StaffRoleRepository>();
     final contactRepo = context.read<CustomerContactRepository>();
     final customerRepo = context.read<CustomerRepository>();
+    final siteRepo = context.read<CustomerSiteRepository>();
     final paymentTermRepo = context.read<PaymentTermRepository>();
     _articles = await articleRepo.listForCompany(companyId);
     _articleGroups = await articleGroupRepo.listForCompany(companyId);
@@ -402,6 +414,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     final customerId = widget.invoice?.customerId ?? widget.customer.id;
     _contacts = await contactRepo.listForCustomer(companyId: companyId, customerId: customerId);
     _liveCustomer = await customerRepo.findById(companyId: companyId, id: customerId);
+    _sites = await siteRepo.listForCustomer(companyId: companyId, customerId: customerId);
     _projectsEnabled = company.projectsEnabled;
     if (_projectsEnabled) {
       _projects = await projectRepo.listForCompany(companyId);
@@ -447,6 +460,9 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       _paymentTermsCtrl.text = invoice.paymentTerms ?? '';
       _projectId = invoice.projectId;
       _contactId = invoice.contactId;
+      _siteId = invoice.siteId;
+      _siteDetailCtrl.text = invoice.siteDetail ?? '';
+      _addressChoice = invoice.addressChoice;
       _isFixedPrice = invoice.isFixedPrice;
       _isAdvancePayment = invoice.isAdvancePayment;
       _dueDate = invoice.dueDate;
@@ -493,6 +509,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   void dispose() {
     _notesCtrl.dispose();
     _paymentTermsCtrl.dispose();
+    _siteDetailCtrl.dispose();
     _quoteValidityCtrl.dispose();
     _skontoPercentCtrl.dispose();
     _skontoDaysCtrl.dispose();
@@ -659,6 +676,52 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     });
   }
 
+  String? get _siteDetail => _siteDetailCtrl.text.trim().isEmpty ? null : _siteDetailCtrl.text.trim();
+
+  /// Neuen Standort direkt aus dem Beleg anlegen; liefert seine ID.
+  Future<String?> _createSite() async {
+    final data = await showDialog<SiteData>(context: context, builder: (_) => const SiteFormDialog());
+    if (data == null || !mounted) return null;
+    final repo = context.read<CustomerSiteRepository>();
+    final site = await repo.create(
+      companyId: _customer.companyId,
+      customerId: _customer.id,
+      name: data.name,
+      reference: data.reference,
+      street: data.street,
+      postalCode: data.postalCode,
+      city: data.city,
+      countryCode: data.countryCode,
+      notes: data.notes,
+    );
+    final sites = await repo.listForCustomer(companyId: _customer.companyId, customerId: _customer.id);
+    if (mounted) setState(() => _sites = sites);
+    return site.id;
+  }
+
+  /// Projekt wählen; ein noch leerer Standort übernimmt den des Projekts.
+  void _selectProject(String? id) {
+    final project = _projects.where((p) => p.id == id).firstOrNull;
+    setState(() {
+      _projectId = id;
+      if (_siteId == null && project?.siteId != null && _sites.any((s) => s.id == project!.siteId && !s.archived)) {
+        _siteId = project!.siteId;
+      }
+    });
+  }
+
+  static SiteData _siteData(CustomerSite s) => SiteData(
+        id: s.id,
+        name: s.name,
+        reference: s.reference,
+        street: s.street,
+        postalCode: s.postalCode,
+        city: s.city,
+        countryCode: s.countryCode,
+        notes: s.notes,
+        archived: s.archived,
+      );
+
   String _contactLabel(String? id) {
     final contact = _contacts.where((c) => c.id == id).firstOrNull;
     if (contact == null) return 'Keine';
@@ -743,6 +806,9 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           items: items,
           terms: _usesPaymentTerms ? _termSelection : null,
           quoteValidityDays: widget.kind == DocumentKind.quote ? Value(validity.days) : const Value.absent(),
+          siteId: Value(_siteId),
+          siteDetail: _siteDetail,
+          addressChoice: _addressChoice,
         );
       } else {
         saved = await repo.update(
@@ -762,6 +828,10 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           terms: _usesPaymentTerms ? Value(_termSelection) : const Value.absent(),
           quoteValidityDays: _kind == DocumentKind.quote && !_isFinalized ? Value(validity.days) : const Value.absent(),
           quoteValidUntil: validUntilChange,
+          // Standort und Anschrift nur im Entwurf: finalisiert sind sie eingefroren.
+          siteId: _isFinalized ? const Value.absent() : Value(_siteId),
+          siteDetail: _isFinalized ? const Value.absent() : Value(_siteDetail),
+          addressChoice: _isFinalized ? const Value.absent() : Value(_addressChoice),
         );
       }
       if (mounted) {
@@ -1010,11 +1080,15 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       final customer = await customersRepo.findById(companyId: companyId, id: id);
       final contacts = await contactsRepo.listForCustomer(companyId: companyId, customerId: id);
       if (!mounted) return;
+      final sites = await context.read<CustomerSiteRepository>().listForCustomer(companyId: companyId, customerId: id);
+      if (!mounted) return;
       setState(() {
         _currentInvoice = updated;
         _liveCustomer = customer;
         _contactId = null;
         _contacts = contacts;
+        _sites = sites;
+        _siteId = null;
       });
       widget.onChanged?.call(updated);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kunde des Angebots geändert.')));
@@ -1531,6 +1605,16 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       quoteValidityDays: _kind == DocumentKind.quote ? parseQuoteValidityDays(_quoteValidityCtrl.text).days : null,
       quoteValidUntil: _kind == DocumentKind.quote ? _currentInvoice?.quoteValidUntil : null,
       now: now,
+      siteId: _siteId,
+      siteDetail: _siteDetail,
+      addressChoice: _addressChoice,
+    );
+    // Rechnungsanschrift und Standort wie bei der Finalisierung.
+    final addressing = await context.read<InvoiceRepository>().addressingFor(previewInvoice, customer: _customer);
+    if (!mounted) return;
+    final previewWithAddress = previewInvoice.copyWith(
+      customerSnapshotAddress: Value(addressing.customerAddress),
+      siteSnapshot: Value(addressing.site?.encode()),
     );
     final previewItems = [
       for (var i = 0; i < _items.length; i++)
@@ -1556,7 +1640,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           appBar: AppBar(title: const Text('Vorschau (Entwurf, nicht final)')),
           body: PdfPreview(
             build: (format) => buildDraftPreviewPdf(
-              invoice: previewInvoice,
+              invoice: previewWithAddress,
               items: previewItems,
               company: company,
               priorAdvancePayments: _priorAdvancePayments,
@@ -2060,9 +2144,24 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                   for (final project in _projects)
                     DropdownMenuItem(value: project.id, child: Text(project.name)),
                 ],
-                onChanged: (value) => setState(() => _projectId = value),
+                onChanged: _selectProject,
               ),
           ],
+          // Standort/Leistungsort und Anschrift (Kay, 07.12.2026).
+          DocumentSiteSection(
+            sites: [for (final site in _sites) _siteData(site)],
+            siteId: _siteId,
+            detailController: _siteDetailCtrl,
+            addressChoice: _addressChoice,
+            kind: _kind.name,
+            billingAddress: customerBillingAddress(_customer)?.display,
+            mainAddress: _customer.address,
+            snapshot: _isFinalized ? SiteSnapshot.decode(_currentInvoice?.siteSnapshot) : null,
+            locked: isLocked || _isFinalized,
+            onSiteChanged: (value) => setState(() => _siteId = value),
+            onAddressChoiceChanged: (value) => setState(() => _addressChoice = value),
+            onCreateSite: _createSite,
+          ),
           // C13 Abschlagsrechnungen (Kay-Priorisierungsentscheidung
           // 2026-10-17) — nur bei Rechnungen sinnvoll, nur im Entwurf
           // umschaltbar.

@@ -19,7 +19,12 @@ mixin _InMemoryRecurring implements RecurringStore {
         active: t.active,
         createdByUserId: t.createdByUserId,
         createdAt: t.createdAt,
+        siteId: t.siteId,
+        siteDetail: t.siteDetail,
       );
+
+  bool _siteUsedByRecurring(String companyId, String siteId) =>
+      _recurringTemplates.any((t) => t.companyId == companyId && t.siteId == siteId);
 
   @override
   Future<List<RecurringTemplate>> listRecurringTemplates(String companyId, {bool includeInactive = false}) async =>

@@ -4,6 +4,7 @@ import 'package:werkkern_client/werkkern_client.dart';
 import 'package:werkkern_core/werkkern_core.dart';
 
 import '../../../domain/services/online_session.dart';
+import '../../widgets/customer_sites.dart';
 import 'online_documents_screen.dart' show OnlinePickCustomerDialog;
 import 'online_form.dart';
 import 'online_item_dialog.dart';
@@ -94,6 +95,10 @@ class _OnlineRecurringTemplateScreenState extends State<OnlineRecurringTemplateS
   final _terms = TextEditingController();
   final _notes = TextEditingController();
   String? _customerId;
+
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartung je Objekt.
+  String? _siteId;
+  final _siteDetail = TextEditingController();
   String _interval = 'monthly';
   DateTime _nextDue = DateTime.now();
   bool _active = true;
@@ -110,7 +115,7 @@ class _OnlineRecurringTemplateScreenState extends State<OnlineRecurringTemplateS
 
   @override
   void dispose() {
-    for (final c in [_label, _terms, _notes]) {
+    for (final c in [_label, _terms, _notes, _siteDetail]) {
       c.dispose();
     }
     super.dispose();
@@ -127,6 +132,8 @@ class _OnlineRecurringTemplateScreenState extends State<OnlineRecurringTemplateS
         _terms.text = t.paymentTerms ?? '';
         _notes.text = t.notes ?? '';
         _customerId = t.customerId;
+        _siteId = t.siteId;
+        _siteDetail.text = t.siteDetail ?? '';
         _interval = t.interval;
         _nextDue = t.nextDueDate;
         _active = t.active;
@@ -183,6 +190,8 @@ class _OnlineRecurringTemplateScreenState extends State<OnlineRecurringTemplateS
         notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
         active: _active,
         items: _items,
+        siteId: _siteId,
+        siteDetail: _siteDetail.text.trim().isEmpty ? null : _siteDetail.text.trim(),
       ),
     )) {
       if (mounted) Navigator.of(context).pop();
@@ -253,12 +262,40 @@ class _OnlineRecurringTemplateScreenState extends State<OnlineRecurringTemplateS
                   context: context,
                   builder: (_) => OnlinePickCustomerDialog(customers: _customers),
                 );
-                if (picked != null) setState(() => _customerId = picked.id);
+                if (picked != null) {
+                  setState(() {
+                    _customerId = picked.id;
+                    _siteId = null;
+                  });
+                }
               },
               child: InputDecorator(
                 decoration: const InputDecoration(labelText: 'Kunde *', suffixIcon: Icon(Icons.search)),
                 child: Text(_customers.where((c) => c.id == _customerId).firstOrNull?.name ?? 'Kunde wählen'),
               ),
+            ),
+          SitePicker(
+            sites: [
+              for (final s in _customers.where((c) => c.id == _customerId).firstOrNull?.sites ?? const <OnlineSite>[])
+                SiteData(
+                  id: s.id,
+                  name: s.name,
+                  reference: s.reference,
+                  street: s.street,
+                  postalCode: s.postalCode,
+                  city: s.city,
+                  countryCode: s.countryCode,
+                  archived: s.archived,
+                ),
+            ],
+            value: _siteId,
+            onChanged: (value) => setState(() => _siteId = value),
+          ),
+          if (_customers.where((c) => c.id == _customerId).firstOrNull?.sites.isNotEmpty ?? false)
+            TextField(
+              key: const Key('recurring-site-detail'),
+              controller: _siteDetail,
+              decoration: const InputDecoration(labelText: 'Bereich (optional)', hintText: 'z. B. Aufzug Haus B'),
             ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(

@@ -216,6 +216,23 @@ class WerkkernApiClient {
   Future<OnlineCustomer> updateCustomer(OnlineCustomer customer) async =>
       OnlineCustomer.fromJson(_map(await _send('PUT', '/customers/${customer.id}', body: customer.toWriteJson())));
 
+  // ---- Standorte (Kay, 07.12.2026) -----------------------------------------------
+
+  Future<List<OnlineSite>> sites({String? customerId}) async {
+    final j = _map(await _send('GET', customerId == null ? '/sites' : '/customers/$customerId/sites'));
+    return [for (final s in j['sites'] as List) OnlineSite.fromJson(s as Map<String, Object?>)];
+  }
+
+  /// Legt an ([site] ohne ID) oder speichert.
+  Future<OnlineSite> saveSite(String customerId, OnlineSite site) async => OnlineSite.fromJson(_map(site.id == null
+      ? await _send('POST', '/customers/$customerId/sites', body: site.toWriteJson())
+      : await _send('PUT', '/customers/$customerId/sites/${site.id}', body: site.toWriteJson())));
+
+  /// `true` = gelöscht, `false` = archiviert (Belege, Projekte oder
+  /// wiederkehrende Rechnungen hängen daran).
+  Future<bool> deleteSite(String customerId, String siteId) async =>
+      _map(await _send('DELETE', '/customers/$customerId/sites/$siteId'))['deleted'] as bool;
+
   // ---- Artikel ----------------------------------------------------------------
 
   /// Aktive Artikel; mit [includeInactive] auch deaktivierte (z. B. damit
@@ -237,11 +254,14 @@ class WerkkernApiClient {
 
   // ---- Dokumente ------------------------------------------------------------------
 
-  Future<List<OnlineDocument>> documents({String? kind, String? status, String? query}) async {
+  /// [query] findet auch Standortname, -nummer und -anschrift; [siteId]
+  /// filtert auf einen Standort.
+  Future<List<OnlineDocument>> documents({String? kind, String? status, String? query, String? siteId}) async {
     final j = _map(await _send('GET', '/documents', query: {
       'kind': ?kind,
       'status': ?status,
       if (query != null && query.isNotEmpty) 'q': query,
+      'siteId': ?siteId,
     }));
     return [for (final d in j['documents'] as List) OnlineDocument.fromJson(d as Map<String, Object?>)];
   }
@@ -262,8 +282,16 @@ class WerkkernApiClient {
     OnlineDocumentTerms? Function()? paymentTerm,
     // A5-Nachtrag: ohne Angabe Firmenstandard (nur Angebote).
     int? Function()? quoteValidityDays,
+    // Standort (Kay, 07.12.2026); ohne Angabe übernimmt der Server den
+    // Standort des Projekts.
+    String? Function()? siteId,
+    String? siteDetail,
+    String? addressChoice,
   }) async =>
       OnlineDocument.fromJson(_map(await _send('POST', '/documents', body: {
+        if (siteId != null) 'siteId': siteId(),
+        'siteDetail': ?siteDetail,
+        'addressChoice': ?addressChoice,
         if (quoteValidityDays != null) 'quoteValidityDays': quoteValidityDays(),
         'kind': kind,
         'customerId': customerId,
@@ -305,6 +333,11 @@ class WerkkernApiClient {
     DateTime? issueDate,
     DateTime? serviceDate,
     DateTime? Function()? serviceDateEnd,
+    // Standort, Bereich, Anschriftwahl (`auto`/`main`/`billing`); ohne
+    // Angabe unverändert.
+    String? Function()? siteId,
+    String? Function()? siteDetail,
+    String? addressChoice,
   }) async {
     final due = dueDate?.call();
     final serviceEnd = serviceDateEnd?.call();
@@ -325,6 +358,9 @@ class WerkkernApiClient {
       if (issueDate != null) 'issueDate': _isoDate(issueDate),
       if (serviceDate != null) 'serviceDate': _isoDate(serviceDate),
       if (serviceDateEnd != null) 'serviceDateEnd': serviceEnd == null ? null : _isoDate(serviceEnd),
+      if (siteId != null) 'siteId': siteId(),
+      if (siteDetail != null) 'siteDetail': siteDetail(),
+      'addressChoice': ?addressChoice,
     })));
   }
 
@@ -566,9 +602,13 @@ class WerkkernApiClient {
     return [for (final p in j['projects'] as List) OnlineProject.fromJson(p as Map<String, Object?>)];
   }
 
-  Future<OnlineProject> createProject(String name, {String? customerId, String? notes}) async => OnlineProject.fromJson(
-        _map(await _send('POST', '/projects', body: {'name': name, 'customerId': ?customerId, 'notes': ?notes})),
-      );
+  Future<OnlineProject> createProject(String name, {String? customerId, String? notes, String? siteId}) async =>
+      OnlineProject.fromJson(_map(await _send('POST', '/projects', body: {
+        'name': name,
+        'customerId': ?customerId,
+        'notes': ?notes,
+        'siteId': ?siteId,
+      })));
 
   /// Nur übergebene Felder ändern; [customerId]/[notes] als Funktion, damit
   /// auch „entfernen“ (`null`) möglich ist.
@@ -578,12 +618,14 @@ class WerkkernApiClient {
     String? status,
     String? Function()? customerId,
     String? Function()? notes,
+    String? Function()? siteId,
   }) async =>
       OnlineProject.fromJson(_map(await _send('PUT', '/projects/$id', body: {
         'name': ?name,
         'status': ?status,
         if (customerId != null) 'customerId': customerId(),
         if (notes != null) 'notes': notes(),
+        if (siteId != null) 'siteId': siteId(),
       })));
 
   Future<OnlineProjectDetail> projectDetail(String id) async =>

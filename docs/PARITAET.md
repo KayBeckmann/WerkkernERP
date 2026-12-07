@@ -57,6 +57,7 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | Mahnschreiben: einspaltiger Fußzeilentext | jetzt wie online (Text der Rechnung, sonst aktueller) | ja | Code |
 | **Entwurfsvorschau: Zahlungsbedingung, Skonto, Bindefrist** | **behoben** (fehlten in der Vorschau) | ja | getestet |
 | **Belegdatum änderbar, Leistungsdatum oder -zeitraum** (02.12.2026) | neu | neu | getestet (Speichern, Umwandlung, PDF beide Layouts, E-Rechnung KoSIT/Mustang) |
+| **Rechnungsanschrift und Standort/Leistungsort** (07.12.2026) | neu | neu | getestet (Schnappschuss, PDF beide Layouts, Auftrag mit Ansprechpartner vor Ort, E-Rechnung KoSIT/Mustang, Umzug mit byte-gleichem PDF) |
 | E-Rechnung (ZUGFeRD/XRechnung) | ja | ja | Code; das Logo ändert nur die Ansicht, nicht die XML |
 | Teilen/Download, Mailanhang | ja | ja | Code |
 
@@ -67,6 +68,8 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | App-Update (Drift-Schema 45 → 46) | neue Spalten, Altdaten unverändert, Layout `classic` | getestet |
 | Backup → Restore | sichert die komplette SQLite-Datei, die neuen Spalten sind also enthalten | Code |
 | Umzugspaket Offline → Online | Layout, Logo und Fußzeilenspalten der Firma sowie Beleg-Schnappschüsse werden übertragen. Der Server prüft das Logo und weist kaputte Logos oder unbekannte Layouts ab. | getestet (App und Server, In-Memory) |
+| App-Update (Drift-Schema 49 → 50) | Rechnungsanschrift, Kundenstandorte, Standort an Kontakten/Belegen/Projekten/Vorlagen; Altdaten unverändert | getestet |
+| Umzugspaket Format 3 | Rechnungsanschrift, Standorte (neue IDs), Ansprechpartner vor Ort, Standort und Standort-Schnappschuss an Belegen, Projekten und Vorlagen; Format 1/2 weiter lesbar | getestet (App und Server, In-Memory und PostgreSQL) |
 
 ## 4. SMTP
 
@@ -84,7 +87,7 @@ nicht stattgefunden.
 Für folgende Bereiche gibt es offline und online je eine Oberfläche. Der
 genaue Abgleich von Regeln und Ergebnissen je Aktion ist **offen**:
 
-- Kunden mit Ansprechpartnern
+- Kunden mit Ansprechpartnern (Rechnungsanschrift und Standorte: getestet, siehe Abschnitt 2/3)
 - Artikel mit Gruppen und Barcode
 - Dokumentfluss: Umwandeln, Kopieren, Stornieren, Zahlungen
 - Projekte, Zeiten und Stundenzettel mit Unterschrift

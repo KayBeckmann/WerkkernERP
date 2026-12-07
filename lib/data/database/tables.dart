@@ -311,6 +311,43 @@ class Customers extends Table {
   RealColumn get skontoPercent => real().nullable()();
   IntColumn get skontoDays => integer().nullable()();
 
+  /// Abweichende Rechnungsanschrift (Kay, 07.12.2026), höchstens eine je
+  /// Kunde. Gilt erst mit Straße, PLZ und Ort (`billingAddressFromFields`);
+  /// [billingRecipient] ist die optionale Empfängerzeile unter dem
+  /// Kundennamen, z. B. „Buchhaltung“ oder „c/o Hausverwaltung“.
+  TextColumn get billingRecipient => text().nullable()();
+  TextColumn get billingStreet => text().nullable()();
+  TextColumn get billingPostalCode => text().nullable()();
+  TextColumn get billingCity => text().nullable()();
+  TextColumn get billingCountryCode => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Standorte eines Kunden (Kay, 07.12.2026): Niederlassung, Filiale,
+/// Mietobjekt, Baustelle oder Werk — bewusst allgemein. Belege, Projekte
+/// und wiederkehrende Rechnungen verweisen darauf; finalisierte Belege
+/// frieren den Stand als `Invoices.siteSnapshot` ein. Ein Standort mit
+/// Belegen wird archiviert statt gelöscht.
+class CustomerSites extends Table {
+  TextColumn get id => text()();
+  TextColumn get companyId =>
+      text().references(Companies, #id, onDelete: KeyAction.cascade)();
+  TextColumn get customerId =>
+      text().references(Customers, #id, onDelete: KeyAction.cascade)();
+  TextColumn get name => text()();
+
+  /// Standort- oder Kostenstellennummer des Kunden.
+  TextColumn get reference => text().nullable()();
+  TextColumn get street => text().nullable()();
+  TextColumn get postalCode => text().nullable()();
+  TextColumn get city => text().nullable()();
+  TextColumn get countryCode => text().withDefault(const Constant('DE'))();
+  TextColumn get notes => text().nullable()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -348,6 +385,11 @@ class CustomerContacts extends Table {
   TextColumn get email => text().nullable()();
   TextColumn get phone => text().nullable()();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+
+  /// Ansprechpartner vor Ort an diesem Standort; `null` = für den ganzen
+  /// Kunden.
+  TextColumn get siteId =>
+      text().nullable().references(CustomerSites, #id, onDelete: KeyAction.setNull)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -719,6 +761,18 @@ class Invoices extends Table {
       textEnum<PaymentStatus>().withDefault(Constant(PaymentStatus.open.name))();
   DateTimeColumn get paidAt => dateTime().nullable()();
 
+  /// Standort des Kunden (Kay, 07.12.2026) und Bereich als Freitext
+  /// („Whg. 3“, „Halle 4“). Beim Finalisieren als [siteSnapshot] (JSON,
+  /// `SiteSnapshot`) eingefroren.
+  TextColumn get siteId =>
+      text().nullable().references(CustomerSites, #id, onDelete: KeyAction.setNull)();
+  TextColumn get siteDetail => text().nullable()();
+  TextColumn get siteSnapshot => text().nullable()();
+
+  /// Anschrift des Belegs: `null` = automatisch nach Dokumentart,
+  /// `main`/`billing` = je Beleg festgelegt (`DocumentAddressChoice`).
+  TextColumn get addressChoice => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -817,6 +871,10 @@ class Projects extends Table {
   /// eine weitere Rechnung bekommen).
   IntColumn get foundingYear => integer().nullable()();
   IntColumn get projectNumber => integer().nullable()();
+
+  /// Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+  TextColumn get siteId =>
+      text().nullable().references(CustomerSites, #id, onDelete: KeyAction.setNull)();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -952,6 +1010,12 @@ class RecurringInvoiceTemplates extends Table {
   /// Daten"-Prinzip wie die Modul-Schalter und Projekte/Fahrzeuge.
   BoolColumn get active => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime()();
+
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartungsvertrag je
+  /// Objekt — gehen in jeden erzeugten Entwurf.
+  TextColumn get siteId =>
+      text().nullable().references(CustomerSites, #id, onDelete: KeyAction.setNull)();
+  TextColumn get siteDetail => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

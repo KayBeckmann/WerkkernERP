@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:werkkern_core/werkkern_core.dart' show SiteSnapshot, siteSnapshotFrom;
 
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
@@ -324,11 +325,36 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
       final invoiceRepo = context.read<InvoiceRepository>();
       final projectRepo = context.read<ProjectRepository>();
       final sheet = data.sheet;
+      final siteRepo = CustomerSiteRepository(context.read<AppDatabase>());
+      final contactRepo = CustomerContactRepository(context.read<AppDatabase>());
+      final invoice = sheet.invoiceId == null ? null : await invoiceRepo.findById(companyId: company.id, id: sheet.invoiceId!);
+      final project = sheet.projectId == null ? null : await projectRepo.findById(companyId: company.id, id: sheet.projectId!);
       final reference = sheet.invoiceId != null
-          ? (await invoiceRepo.findById(
-              companyId: company.id, id: sheet.invoiceId!))?.invoiceNumber ?? 'Dokument ${sheet.invoiceId}'
-          : (await projectRepo.findById(
-              companyId: company.id, id: sheet.projectId!))?.name ?? 'Projekt ${sheet.projectId}';
+          ? invoice?.invoiceNumber ?? 'Dokument ${sheet.invoiceId}'
+          : project?.name ?? 'Projekt ${sheet.projectId}';
+      // Leistungsort (Kay, 07.12.2026): am Beleg eingefroren bzw. live,
+      // sonst der Standort des Projekts mit seinem ersten Ansprechpartner.
+      SiteSnapshot? site;
+      if (invoice != null) {
+        site = SiteSnapshot.decode(invoice.siteSnapshot) ?? (await invoiceRepo.addressingFor(invoice)).site;
+      } else if (project?.siteId != null) {
+        final s = await siteRepo.findById(companyId: company.id, id: project!.siteId!);
+        final onSite = s == null
+            ? null
+            : (await contactRepo.listForCustomer(companyId: company.id, customerId: s.customerId))
+                .where((c) => c.siteId == s.id)
+                .firstOrNull;
+        site = siteSnapshotFrom(
+          name: s?.name,
+          reference: s?.reference,
+          street: s?.street,
+          postalCode: s?.postalCode,
+          city: s?.city,
+          countryCode: s?.countryCode,
+          contactName: onSite?.name,
+          contactPhone: onSite?.phone,
+        );
+      }
       final pdf = await buildTimeSheetPdf(TimeSheetPdfData(
         id: sheet.id,
         date: sheet.date,
@@ -337,6 +363,7 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
         companyName: company.name,
         reference: reference,
         supersedesId: sheet.supersedesId,
+        site: site,
         entries: [for (final e in data.assigned)
           TimeSheetPdfEntry(date: e.date, hours: e.hours, note: e.note)],
       ));

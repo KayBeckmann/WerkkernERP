@@ -5405,6 +5405,62 @@ class $CustomersTable extends Customers
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _billingRecipientMeta = const VerificationMeta(
+    'billingRecipient',
+  );
+  @override
+  late final GeneratedColumn<String> billingRecipient = GeneratedColumn<String>(
+    'billing_recipient',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _billingStreetMeta = const VerificationMeta(
+    'billingStreet',
+  );
+  @override
+  late final GeneratedColumn<String> billingStreet = GeneratedColumn<String>(
+    'billing_street',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _billingPostalCodeMeta = const VerificationMeta(
+    'billingPostalCode',
+  );
+  @override
+  late final GeneratedColumn<String> billingPostalCode =
+      GeneratedColumn<String>(
+        'billing_postal_code',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _billingCityMeta = const VerificationMeta(
+    'billingCity',
+  );
+  @override
+  late final GeneratedColumn<String> billingCity = GeneratedColumn<String>(
+    'billing_city',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _billingCountryCodeMeta =
+      const VerificationMeta('billingCountryCode');
+  @override
+  late final GeneratedColumn<String> billingCountryCode =
+      GeneratedColumn<String>(
+        'billing_country_code',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5428,6 +5484,11 @@ class $CustomersTable extends Customers
     skontoMode,
     skontoPercent,
     skontoDays,
+    billingRecipient,
+    billingStreet,
+    billingPostalCode,
+    billingCity,
+    billingCountryCode,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5590,6 +5651,51 @@ class $CustomersTable extends Customers
         skontoDays.isAcceptableOrUnknown(data['skonto_days']!, _skontoDaysMeta),
       );
     }
+    if (data.containsKey('billing_recipient')) {
+      context.handle(
+        _billingRecipientMeta,
+        billingRecipient.isAcceptableOrUnknown(
+          data['billing_recipient']!,
+          _billingRecipientMeta,
+        ),
+      );
+    }
+    if (data.containsKey('billing_street')) {
+      context.handle(
+        _billingStreetMeta,
+        billingStreet.isAcceptableOrUnknown(
+          data['billing_street']!,
+          _billingStreetMeta,
+        ),
+      );
+    }
+    if (data.containsKey('billing_postal_code')) {
+      context.handle(
+        _billingPostalCodeMeta,
+        billingPostalCode.isAcceptableOrUnknown(
+          data['billing_postal_code']!,
+          _billingPostalCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('billing_city')) {
+      context.handle(
+        _billingCityMeta,
+        billingCity.isAcceptableOrUnknown(
+          data['billing_city']!,
+          _billingCityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('billing_country_code')) {
+      context.handle(
+        _billingCountryCodeMeta,
+        billingCountryCode.isAcceptableOrUnknown(
+          data['billing_country_code']!,
+          _billingCountryCodeMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -5683,6 +5789,26 @@ class $CustomersTable extends Customers
         DriftSqlType.int,
         data['${effectivePrefix}skonto_days'],
       ),
+      billingRecipient: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_recipient'],
+      ),
+      billingStreet: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_street'],
+      ),
+      billingPostalCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_postal_code'],
+      ),
+      billingCity: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_city'],
+      ),
+      billingCountryCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_country_code'],
+      ),
     );
   }
 
@@ -5735,6 +5861,16 @@ class Customer extends DataClass implements Insertable<Customer> {
   final String skontoMode;
   final double? skontoPercent;
   final int? skontoDays;
+
+  /// Abweichende Rechnungsanschrift (Kay, 07.12.2026), höchstens eine je
+  /// Kunde. Gilt erst mit Straße, PLZ und Ort (`billingAddressFromFields`);
+  /// [billingRecipient] ist die optionale Empfängerzeile unter dem
+  /// Kundennamen, z. B. „Buchhaltung“ oder „c/o Hausverwaltung“.
+  final String? billingRecipient;
+  final String? billingStreet;
+  final String? billingPostalCode;
+  final String? billingCity;
+  final String? billingCountryCode;
   const Customer({
     required this.id,
     required this.companyId,
@@ -5757,6 +5893,11 @@ class Customer extends DataClass implements Insertable<Customer> {
     required this.skontoMode,
     this.skontoPercent,
     this.skontoDays,
+    this.billingRecipient,
+    this.billingStreet,
+    this.billingPostalCode,
+    this.billingCity,
+    this.billingCountryCode,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5810,6 +5951,21 @@ class Customer extends DataClass implements Insertable<Customer> {
     if (!nullToAbsent || skontoDays != null) {
       map['skonto_days'] = Variable<int>(skontoDays);
     }
+    if (!nullToAbsent || billingRecipient != null) {
+      map['billing_recipient'] = Variable<String>(billingRecipient);
+    }
+    if (!nullToAbsent || billingStreet != null) {
+      map['billing_street'] = Variable<String>(billingStreet);
+    }
+    if (!nullToAbsent || billingPostalCode != null) {
+      map['billing_postal_code'] = Variable<String>(billingPostalCode);
+    }
+    if (!nullToAbsent || billingCity != null) {
+      map['billing_city'] = Variable<String>(billingCity);
+    }
+    if (!nullToAbsent || billingCountryCode != null) {
+      map['billing_country_code'] = Variable<String>(billingCountryCode);
+    }
     return map;
   }
 
@@ -5862,6 +6018,21 @@ class Customer extends DataClass implements Insertable<Customer> {
       skontoDays: skontoDays == null && nullToAbsent
           ? const Value.absent()
           : Value(skontoDays),
+      billingRecipient: billingRecipient == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingRecipient),
+      billingStreet: billingStreet == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingStreet),
+      billingPostalCode: billingPostalCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingPostalCode),
+      billingCity: billingCity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingCity),
+      billingCountryCode: billingCountryCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingCountryCode),
     );
   }
 
@@ -5892,6 +6063,15 @@ class Customer extends DataClass implements Insertable<Customer> {
       skontoMode: serializer.fromJson<String>(json['skontoMode']),
       skontoPercent: serializer.fromJson<double?>(json['skontoPercent']),
       skontoDays: serializer.fromJson<int?>(json['skontoDays']),
+      billingRecipient: serializer.fromJson<String?>(json['billingRecipient']),
+      billingStreet: serializer.fromJson<String?>(json['billingStreet']),
+      billingPostalCode: serializer.fromJson<String?>(
+        json['billingPostalCode'],
+      ),
+      billingCity: serializer.fromJson<String?>(json['billingCity']),
+      billingCountryCode: serializer.fromJson<String?>(
+        json['billingCountryCode'],
+      ),
     );
   }
   @override
@@ -5919,6 +6099,11 @@ class Customer extends DataClass implements Insertable<Customer> {
       'skontoMode': serializer.toJson<String>(skontoMode),
       'skontoPercent': serializer.toJson<double?>(skontoPercent),
       'skontoDays': serializer.toJson<int?>(skontoDays),
+      'billingRecipient': serializer.toJson<String?>(billingRecipient),
+      'billingStreet': serializer.toJson<String?>(billingStreet),
+      'billingPostalCode': serializer.toJson<String?>(billingPostalCode),
+      'billingCity': serializer.toJson<String?>(billingCity),
+      'billingCountryCode': serializer.toJson<String?>(billingCountryCode),
     };
   }
 
@@ -5944,6 +6129,11 @@ class Customer extends DataClass implements Insertable<Customer> {
     String? skontoMode,
     Value<double?> skontoPercent = const Value.absent(),
     Value<int?> skontoDays = const Value.absent(),
+    Value<String?> billingRecipient = const Value.absent(),
+    Value<String?> billingStreet = const Value.absent(),
+    Value<String?> billingPostalCode = const Value.absent(),
+    Value<String?> billingCity = const Value.absent(),
+    Value<String?> billingCountryCode = const Value.absent(),
   }) => Customer(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -5972,6 +6162,19 @@ class Customer extends DataClass implements Insertable<Customer> {
         ? skontoPercent.value
         : this.skontoPercent,
     skontoDays: skontoDays.present ? skontoDays.value : this.skontoDays,
+    billingRecipient: billingRecipient.present
+        ? billingRecipient.value
+        : this.billingRecipient,
+    billingStreet: billingStreet.present
+        ? billingStreet.value
+        : this.billingStreet,
+    billingPostalCode: billingPostalCode.present
+        ? billingPostalCode.value
+        : this.billingPostalCode,
+    billingCity: billingCity.present ? billingCity.value : this.billingCity,
+    billingCountryCode: billingCountryCode.present
+        ? billingCountryCode.value
+        : this.billingCountryCode,
   );
   Customer copyWithCompanion(CustomersCompanion data) {
     return Customer(
@@ -6014,6 +6217,21 @@ class Customer extends DataClass implements Insertable<Customer> {
       skontoDays: data.skontoDays.present
           ? data.skontoDays.value
           : this.skontoDays,
+      billingRecipient: data.billingRecipient.present
+          ? data.billingRecipient.value
+          : this.billingRecipient,
+      billingStreet: data.billingStreet.present
+          ? data.billingStreet.value
+          : this.billingStreet,
+      billingPostalCode: data.billingPostalCode.present
+          ? data.billingPostalCode.value
+          : this.billingPostalCode,
+      billingCity: data.billingCity.present
+          ? data.billingCity.value
+          : this.billingCity,
+      billingCountryCode: data.billingCountryCode.present
+          ? data.billingCountryCode.value
+          : this.billingCountryCode,
     );
   }
 
@@ -6040,7 +6258,12 @@ class Customer extends DataClass implements Insertable<Customer> {
           ..write('paymentTermId: $paymentTermId, ')
           ..write('skontoMode: $skontoMode, ')
           ..write('skontoPercent: $skontoPercent, ')
-          ..write('skontoDays: $skontoDays')
+          ..write('skontoDays: $skontoDays, ')
+          ..write('billingRecipient: $billingRecipient, ')
+          ..write('billingStreet: $billingStreet, ')
+          ..write('billingPostalCode: $billingPostalCode, ')
+          ..write('billingCity: $billingCity, ')
+          ..write('billingCountryCode: $billingCountryCode')
           ..write(')'))
         .toString();
   }
@@ -6068,6 +6291,11 @@ class Customer extends DataClass implements Insertable<Customer> {
     skontoMode,
     skontoPercent,
     skontoDays,
+    billingRecipient,
+    billingStreet,
+    billingPostalCode,
+    billingCity,
+    billingCountryCode,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -6093,7 +6321,12 @@ class Customer extends DataClass implements Insertable<Customer> {
           other.paymentTermId == this.paymentTermId &&
           other.skontoMode == this.skontoMode &&
           other.skontoPercent == this.skontoPercent &&
-          other.skontoDays == this.skontoDays);
+          other.skontoDays == this.skontoDays &&
+          other.billingRecipient == this.billingRecipient &&
+          other.billingStreet == this.billingStreet &&
+          other.billingPostalCode == this.billingPostalCode &&
+          other.billingCity == this.billingCity &&
+          other.billingCountryCode == this.billingCountryCode);
 }
 
 class CustomersCompanion extends UpdateCompanion<Customer> {
@@ -6118,6 +6351,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
   final Value<String> skontoMode;
   final Value<double?> skontoPercent;
   final Value<int?> skontoDays;
+  final Value<String?> billingRecipient;
+  final Value<String?> billingStreet;
+  final Value<String?> billingPostalCode;
+  final Value<String?> billingCity;
+  final Value<String?> billingCountryCode;
   final Value<int> rowid;
   const CustomersCompanion({
     this.id = const Value.absent(),
@@ -6141,6 +6379,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     this.skontoMode = const Value.absent(),
     this.skontoPercent = const Value.absent(),
     this.skontoDays = const Value.absent(),
+    this.billingRecipient = const Value.absent(),
+    this.billingStreet = const Value.absent(),
+    this.billingPostalCode = const Value.absent(),
+    this.billingCity = const Value.absent(),
+    this.billingCountryCode = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomersCompanion.insert({
@@ -6165,6 +6408,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     this.skontoMode = const Value.absent(),
     this.skontoPercent = const Value.absent(),
     this.skontoDays = const Value.absent(),
+    this.billingRecipient = const Value.absent(),
+    this.billingStreet = const Value.absent(),
+    this.billingPostalCode = const Value.absent(),
+    this.billingCity = const Value.absent(),
+    this.billingCountryCode = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        companyId = Value(companyId),
@@ -6192,6 +6440,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     Expression<String>? skontoMode,
     Expression<double>? skontoPercent,
     Expression<int>? skontoDays,
+    Expression<String>? billingRecipient,
+    Expression<String>? billingStreet,
+    Expression<String>? billingPostalCode,
+    Expression<String>? billingCity,
+    Expression<String>? billingCountryCode,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6216,6 +6469,12 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
       if (skontoMode != null) 'skonto_mode': skontoMode,
       if (skontoPercent != null) 'skonto_percent': skontoPercent,
       if (skontoDays != null) 'skonto_days': skontoDays,
+      if (billingRecipient != null) 'billing_recipient': billingRecipient,
+      if (billingStreet != null) 'billing_street': billingStreet,
+      if (billingPostalCode != null) 'billing_postal_code': billingPostalCode,
+      if (billingCity != null) 'billing_city': billingCity,
+      if (billingCountryCode != null)
+        'billing_country_code': billingCountryCode,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6242,6 +6501,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     Value<String>? skontoMode,
     Value<double?>? skontoPercent,
     Value<int?>? skontoDays,
+    Value<String?>? billingRecipient,
+    Value<String?>? billingStreet,
+    Value<String?>? billingPostalCode,
+    Value<String?>? billingCity,
+    Value<String?>? billingCountryCode,
     Value<int>? rowid,
   }) {
     return CustomersCompanion(
@@ -6266,6 +6530,11 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
       skontoMode: skontoMode ?? this.skontoMode,
       skontoPercent: skontoPercent ?? this.skontoPercent,
       skontoDays: skontoDays ?? this.skontoDays,
+      billingRecipient: billingRecipient ?? this.billingRecipient,
+      billingStreet: billingStreet ?? this.billingStreet,
+      billingPostalCode: billingPostalCode ?? this.billingPostalCode,
+      billingCity: billingCity ?? this.billingCity,
+      billingCountryCode: billingCountryCode ?? this.billingCountryCode,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6336,6 +6605,21 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     if (skontoDays.present) {
       map['skonto_days'] = Variable<int>(skontoDays.value);
     }
+    if (billingRecipient.present) {
+      map['billing_recipient'] = Variable<String>(billingRecipient.value);
+    }
+    if (billingStreet.present) {
+      map['billing_street'] = Variable<String>(billingStreet.value);
+    }
+    if (billingPostalCode.present) {
+      map['billing_postal_code'] = Variable<String>(billingPostalCode.value);
+    }
+    if (billingCity.present) {
+      map['billing_city'] = Variable<String>(billingCity.value);
+    }
+    if (billingCountryCode.present) {
+      map['billing_country_code'] = Variable<String>(billingCountryCode.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6366,6 +6650,726 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
           ..write('skontoMode: $skontoMode, ')
           ..write('skontoPercent: $skontoPercent, ')
           ..write('skontoDays: $skontoDays, ')
+          ..write('billingRecipient: $billingRecipient, ')
+          ..write('billingStreet: $billingStreet, ')
+          ..write('billingPostalCode: $billingPostalCode, ')
+          ..write('billingCity: $billingCity, ')
+          ..write('billingCountryCode: $billingCountryCode, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CustomerSitesTable extends CustomerSites
+    with TableInfo<$CustomerSitesTable, CustomerSite> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomerSitesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _companyIdMeta = const VerificationMeta(
+    'companyId',
+  );
+  @override
+  late final GeneratedColumn<String> companyId = GeneratedColumn<String>(
+    'company_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES companies (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _customerIdMeta = const VerificationMeta(
+    'customerId',
+  );
+  @override
+  late final GeneratedColumn<String> customerId = GeneratedColumn<String>(
+    'customer_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customers (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _referenceMeta = const VerificationMeta(
+    'reference',
+  );
+  @override
+  late final GeneratedColumn<String> reference = GeneratedColumn<String>(
+    'reference',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _streetMeta = const VerificationMeta('street');
+  @override
+  late final GeneratedColumn<String> street = GeneratedColumn<String>(
+    'street',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _postalCodeMeta = const VerificationMeta(
+    'postalCode',
+  );
+  @override
+  late final GeneratedColumn<String> postalCode = GeneratedColumn<String>(
+    'postal_code',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cityMeta = const VerificationMeta('city');
+  @override
+  late final GeneratedColumn<String> city = GeneratedColumn<String>(
+    'city',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _countryCodeMeta = const VerificationMeta(
+    'countryCode',
+  );
+  @override
+  late final GeneratedColumn<String> countryCode = GeneratedColumn<String>(
+    'country_code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('DE'),
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    companyId,
+    customerId,
+    name,
+    reference,
+    street,
+    postalCode,
+    city,
+    countryCode,
+    notes,
+    archived,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'customer_sites';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomerSite> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('company_id')) {
+      context.handle(
+        _companyIdMeta,
+        companyId.isAcceptableOrUnknown(data['company_id']!, _companyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_companyIdMeta);
+    }
+    if (data.containsKey('customer_id')) {
+      context.handle(
+        _customerIdMeta,
+        customerId.isAcceptableOrUnknown(data['customer_id']!, _customerIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_customerIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('reference')) {
+      context.handle(
+        _referenceMeta,
+        reference.isAcceptableOrUnknown(data['reference']!, _referenceMeta),
+      );
+    }
+    if (data.containsKey('street')) {
+      context.handle(
+        _streetMeta,
+        street.isAcceptableOrUnknown(data['street']!, _streetMeta),
+      );
+    }
+    if (data.containsKey('postal_code')) {
+      context.handle(
+        _postalCodeMeta,
+        postalCode.isAcceptableOrUnknown(data['postal_code']!, _postalCodeMeta),
+      );
+    }
+    if (data.containsKey('city')) {
+      context.handle(
+        _cityMeta,
+        city.isAcceptableOrUnknown(data['city']!, _cityMeta),
+      );
+    }
+    if (data.containsKey('country_code')) {
+      context.handle(
+        _countryCodeMeta,
+        countryCode.isAcceptableOrUnknown(
+          data['country_code']!,
+          _countryCodeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CustomerSite map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomerSite(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      companyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}company_id'],
+      )!,
+      customerId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}customer_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      reference: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reference'],
+      ),
+      street: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}street'],
+      ),
+      postalCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}postal_code'],
+      ),
+      city: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}city'],
+      ),
+      countryCode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}country_code'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomerSitesTable createAlias(String alias) {
+    return $CustomerSitesTable(attachedDatabase, alias);
+  }
+}
+
+class CustomerSite extends DataClass implements Insertable<CustomerSite> {
+  final String id;
+  final String companyId;
+  final String customerId;
+  final String name;
+
+  /// Standort- oder Kostenstellennummer des Kunden.
+  final String? reference;
+  final String? street;
+  final String? postalCode;
+  final String? city;
+  final String countryCode;
+  final String? notes;
+  final bool archived;
+  final DateTime createdAt;
+  const CustomerSite({
+    required this.id,
+    required this.companyId,
+    required this.customerId,
+    required this.name,
+    this.reference,
+    this.street,
+    this.postalCode,
+    this.city,
+    required this.countryCode,
+    this.notes,
+    required this.archived,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['company_id'] = Variable<String>(companyId);
+    map['customer_id'] = Variable<String>(customerId);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || reference != null) {
+      map['reference'] = Variable<String>(reference);
+    }
+    if (!nullToAbsent || street != null) {
+      map['street'] = Variable<String>(street);
+    }
+    if (!nullToAbsent || postalCode != null) {
+      map['postal_code'] = Variable<String>(postalCode);
+    }
+    if (!nullToAbsent || city != null) {
+      map['city'] = Variable<String>(city);
+    }
+    map['country_code'] = Variable<String>(countryCode);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    map['archived'] = Variable<bool>(archived);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  CustomerSitesCompanion toCompanion(bool nullToAbsent) {
+    return CustomerSitesCompanion(
+      id: Value(id),
+      companyId: Value(companyId),
+      customerId: Value(customerId),
+      name: Value(name),
+      reference: reference == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reference),
+      street: street == null && nullToAbsent
+          ? const Value.absent()
+          : Value(street),
+      postalCode: postalCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postalCode),
+      city: city == null && nullToAbsent ? const Value.absent() : Value(city),
+      countryCode: Value(countryCode),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      archived: Value(archived),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory CustomerSite.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomerSite(
+      id: serializer.fromJson<String>(json['id']),
+      companyId: serializer.fromJson<String>(json['companyId']),
+      customerId: serializer.fromJson<String>(json['customerId']),
+      name: serializer.fromJson<String>(json['name']),
+      reference: serializer.fromJson<String?>(json['reference']),
+      street: serializer.fromJson<String?>(json['street']),
+      postalCode: serializer.fromJson<String?>(json['postalCode']),
+      city: serializer.fromJson<String?>(json['city']),
+      countryCode: serializer.fromJson<String>(json['countryCode']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      archived: serializer.fromJson<bool>(json['archived']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'companyId': serializer.toJson<String>(companyId),
+      'customerId': serializer.toJson<String>(customerId),
+      'name': serializer.toJson<String>(name),
+      'reference': serializer.toJson<String?>(reference),
+      'street': serializer.toJson<String?>(street),
+      'postalCode': serializer.toJson<String?>(postalCode),
+      'city': serializer.toJson<String?>(city),
+      'countryCode': serializer.toJson<String>(countryCode),
+      'notes': serializer.toJson<String?>(notes),
+      'archived': serializer.toJson<bool>(archived),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  CustomerSite copyWith({
+    String? id,
+    String? companyId,
+    String? customerId,
+    String? name,
+    Value<String?> reference = const Value.absent(),
+    Value<String?> street = const Value.absent(),
+    Value<String?> postalCode = const Value.absent(),
+    Value<String?> city = const Value.absent(),
+    String? countryCode,
+    Value<String?> notes = const Value.absent(),
+    bool? archived,
+    DateTime? createdAt,
+  }) => CustomerSite(
+    id: id ?? this.id,
+    companyId: companyId ?? this.companyId,
+    customerId: customerId ?? this.customerId,
+    name: name ?? this.name,
+    reference: reference.present ? reference.value : this.reference,
+    street: street.present ? street.value : this.street,
+    postalCode: postalCode.present ? postalCode.value : this.postalCode,
+    city: city.present ? city.value : this.city,
+    countryCode: countryCode ?? this.countryCode,
+    notes: notes.present ? notes.value : this.notes,
+    archived: archived ?? this.archived,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  CustomerSite copyWithCompanion(CustomerSitesCompanion data) {
+    return CustomerSite(
+      id: data.id.present ? data.id.value : this.id,
+      companyId: data.companyId.present ? data.companyId.value : this.companyId,
+      customerId: data.customerId.present
+          ? data.customerId.value
+          : this.customerId,
+      name: data.name.present ? data.name.value : this.name,
+      reference: data.reference.present ? data.reference.value : this.reference,
+      street: data.street.present ? data.street.value : this.street,
+      postalCode: data.postalCode.present
+          ? data.postalCode.value
+          : this.postalCode,
+      city: data.city.present ? data.city.value : this.city,
+      countryCode: data.countryCode.present
+          ? data.countryCode.value
+          : this.countryCode,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      archived: data.archived.present ? data.archived.value : this.archived,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerSite(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('customerId: $customerId, ')
+          ..write('name: $name, ')
+          ..write('reference: $reference, ')
+          ..write('street: $street, ')
+          ..write('postalCode: $postalCode, ')
+          ..write('city: $city, ')
+          ..write('countryCode: $countryCode, ')
+          ..write('notes: $notes, ')
+          ..write('archived: $archived, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    companyId,
+    customerId,
+    name,
+    reference,
+    street,
+    postalCode,
+    city,
+    countryCode,
+    notes,
+    archived,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomerSite &&
+          other.id == this.id &&
+          other.companyId == this.companyId &&
+          other.customerId == this.customerId &&
+          other.name == this.name &&
+          other.reference == this.reference &&
+          other.street == this.street &&
+          other.postalCode == this.postalCode &&
+          other.city == this.city &&
+          other.countryCode == this.countryCode &&
+          other.notes == this.notes &&
+          other.archived == this.archived &&
+          other.createdAt == this.createdAt);
+}
+
+class CustomerSitesCompanion extends UpdateCompanion<CustomerSite> {
+  final Value<String> id;
+  final Value<String> companyId;
+  final Value<String> customerId;
+  final Value<String> name;
+  final Value<String?> reference;
+  final Value<String?> street;
+  final Value<String?> postalCode;
+  final Value<String?> city;
+  final Value<String> countryCode;
+  final Value<String?> notes;
+  final Value<bool> archived;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const CustomerSitesCompanion({
+    this.id = const Value.absent(),
+    this.companyId = const Value.absent(),
+    this.customerId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.reference = const Value.absent(),
+    this.street = const Value.absent(),
+    this.postalCode = const Value.absent(),
+    this.city = const Value.absent(),
+    this.countryCode = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.archived = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomerSitesCompanion.insert({
+    required String id,
+    required String companyId,
+    required String customerId,
+    required String name,
+    this.reference = const Value.absent(),
+    this.street = const Value.absent(),
+    this.postalCode = const Value.absent(),
+    this.city = const Value.absent(),
+    this.countryCode = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.archived = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       companyId = Value(companyId),
+       customerId = Value(customerId),
+       name = Value(name),
+       createdAt = Value(createdAt);
+  static Insertable<CustomerSite> custom({
+    Expression<String>? id,
+    Expression<String>? companyId,
+    Expression<String>? customerId,
+    Expression<String>? name,
+    Expression<String>? reference,
+    Expression<String>? street,
+    Expression<String>? postalCode,
+    Expression<String>? city,
+    Expression<String>? countryCode,
+    Expression<String>? notes,
+    Expression<bool>? archived,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (companyId != null) 'company_id': companyId,
+      if (customerId != null) 'customer_id': customerId,
+      if (name != null) 'name': name,
+      if (reference != null) 'reference': reference,
+      if (street != null) 'street': street,
+      if (postalCode != null) 'postal_code': postalCode,
+      if (city != null) 'city': city,
+      if (countryCode != null) 'country_code': countryCode,
+      if (notes != null) 'notes': notes,
+      if (archived != null) 'archived': archived,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomerSitesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? companyId,
+    Value<String>? customerId,
+    Value<String>? name,
+    Value<String?>? reference,
+    Value<String?>? street,
+    Value<String?>? postalCode,
+    Value<String?>? city,
+    Value<String>? countryCode,
+    Value<String?>? notes,
+    Value<bool>? archived,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return CustomerSitesCompanion(
+      id: id ?? this.id,
+      companyId: companyId ?? this.companyId,
+      customerId: customerId ?? this.customerId,
+      name: name ?? this.name,
+      reference: reference ?? this.reference,
+      street: street ?? this.street,
+      postalCode: postalCode ?? this.postalCode,
+      city: city ?? this.city,
+      countryCode: countryCode ?? this.countryCode,
+      notes: notes ?? this.notes,
+      archived: archived ?? this.archived,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (companyId.present) {
+      map['company_id'] = Variable<String>(companyId.value);
+    }
+    if (customerId.present) {
+      map['customer_id'] = Variable<String>(customerId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (reference.present) {
+      map['reference'] = Variable<String>(reference.value);
+    }
+    if (street.present) {
+      map['street'] = Variable<String>(street.value);
+    }
+    if (postalCode.present) {
+      map['postal_code'] = Variable<String>(postalCode.value);
+    }
+    if (city.present) {
+      map['city'] = Variable<String>(city.value);
+    }
+    if (countryCode.present) {
+      map['country_code'] = Variable<String>(countryCode.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomerSitesCompanion(')
+          ..write('id: $id, ')
+          ..write('companyId: $companyId, ')
+          ..write('customerId: $customerId, ')
+          ..write('name: $name, ')
+          ..write('reference: $reference, ')
+          ..write('street: $street, ')
+          ..write('postalCode: $postalCode, ')
+          ..write('city: $city, ')
+          ..write('countryCode: $countryCode, ')
+          ..write('notes: $notes, ')
+          ..write('archived: $archived, ')
+          ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6875,6 +7879,18 @@ class $CustomerContactsTable extends CustomerContacts
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _siteIdMeta = const VerificationMeta('siteId');
+  @override
+  late final GeneratedColumn<String> siteId = GeneratedColumn<String>(
+    'site_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customer_sites (id) ON DELETE SET NULL',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -6885,6 +7901,7 @@ class $CustomerContactsTable extends CustomerContacts
     email,
     phone,
     sortOrder,
+    siteId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6951,6 +7968,12 @@ class $CustomerContactsTable extends CustomerContacts
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('site_id')) {
+      context.handle(
+        _siteIdMeta,
+        siteId.isAcceptableOrUnknown(data['site_id']!, _siteIdMeta),
+      );
+    }
     return context;
   }
 
@@ -6992,6 +8015,10 @@ class $CustomerContactsTable extends CustomerContacts
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      siteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_id'],
+      ),
     );
   }
 
@@ -7012,6 +8039,10 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
   final String? email;
   final String? phone;
   final int sortOrder;
+
+  /// Ansprechpartner vor Ort an diesem Standort; `null` = für den ganzen
+  /// Kunden.
+  final String? siteId;
   const CustomerContact({
     required this.id,
     required this.companyId,
@@ -7021,6 +8052,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
     this.email,
     this.phone,
     required this.sortOrder,
+    this.siteId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -7039,6 +8071,9 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
       map['phone'] = Variable<String>(phone);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || siteId != null) {
+      map['site_id'] = Variable<String>(siteId);
+    }
     return map;
   }
 
@@ -7056,6 +8091,9 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
           ? const Value.absent()
           : Value(phone),
       sortOrder: Value(sortOrder),
+      siteId: siteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteId),
     );
   }
 
@@ -7073,6 +8111,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
       email: serializer.fromJson<String?>(json['email']),
       phone: serializer.fromJson<String?>(json['phone']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      siteId: serializer.fromJson<String?>(json['siteId']),
     );
   }
   @override
@@ -7087,6 +8126,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
       'email': serializer.toJson<String?>(email),
       'phone': serializer.toJson<String?>(phone),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'siteId': serializer.toJson<String?>(siteId),
     };
   }
 
@@ -7099,6 +8139,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
     Value<String?> email = const Value.absent(),
     Value<String?> phone = const Value.absent(),
     int? sortOrder,
+    Value<String?> siteId = const Value.absent(),
   }) => CustomerContact(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -7108,6 +8149,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
     email: email.present ? email.value : this.email,
     phone: phone.present ? phone.value : this.phone,
     sortOrder: sortOrder ?? this.sortOrder,
+    siteId: siteId.present ? siteId.value : this.siteId,
   );
   CustomerContact copyWithCompanion(CustomerContactsCompanion data) {
     return CustomerContact(
@@ -7121,6 +8163,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
       email: data.email.present ? data.email.value : this.email,
       phone: data.phone.present ? data.phone.value : this.phone,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      siteId: data.siteId.present ? data.siteId.value : this.siteId,
     );
   }
 
@@ -7134,7 +8177,8 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
           ..write('role: $role, ')
           ..write('email: $email, ')
           ..write('phone: $phone, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('siteId: $siteId')
           ..write(')'))
         .toString();
   }
@@ -7149,6 +8193,7 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
     email,
     phone,
     sortOrder,
+    siteId,
   );
   @override
   bool operator ==(Object other) =>
@@ -7161,7 +8206,8 @@ class CustomerContact extends DataClass implements Insertable<CustomerContact> {
           other.role == this.role &&
           other.email == this.email &&
           other.phone == this.phone &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.siteId == this.siteId);
 }
 
 class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
@@ -7173,6 +8219,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
   final Value<String?> email;
   final Value<String?> phone;
   final Value<int> sortOrder;
+  final Value<String?> siteId;
   final Value<int> rowid;
   const CustomerContactsCompanion({
     this.id = const Value.absent(),
@@ -7183,6 +8230,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
     this.email = const Value.absent(),
     this.phone = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.siteId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomerContactsCompanion.insert({
@@ -7194,6 +8242,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
     this.email = const Value.absent(),
     this.phone = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.siteId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        companyId = Value(companyId),
@@ -7208,6 +8257,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
     Expression<String>? email,
     Expression<String>? phone,
     Expression<int>? sortOrder,
+    Expression<String>? siteId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7219,6 +8269,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
       if (email != null) 'email': email,
       if (phone != null) 'phone': phone,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (siteId != null) 'site_id': siteId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7232,6 +8283,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
     Value<String?>? email,
     Value<String?>? phone,
     Value<int>? sortOrder,
+    Value<String?>? siteId,
     Value<int>? rowid,
   }) {
     return CustomerContactsCompanion(
@@ -7243,6 +8295,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
       email: email ?? this.email,
       phone: phone ?? this.phone,
       sortOrder: sortOrder ?? this.sortOrder,
+      siteId: siteId ?? this.siteId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7274,6 +8327,9 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (siteId.present) {
+      map['site_id'] = Variable<String>(siteId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -7291,6 +8347,7 @@ class CustomerContactsCompanion extends UpdateCompanion<CustomerContact> {
           ..write('email: $email, ')
           ..write('phone: $phone, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('siteId: $siteId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9875,6 +10932,18 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _siteIdMeta = const VerificationMeta('siteId');
+  @override
+  late final GeneratedColumn<String> siteId = GeneratedColumn<String>(
+    'site_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customer_sites (id) ON DELETE SET NULL',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -9886,6 +10955,7 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
     createdAt,
     foundingYear,
     projectNumber,
+    siteId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -9958,6 +11028,12 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
         ),
       );
     }
+    if (data.containsKey('site_id')) {
+      context.handle(
+        _siteIdMeta,
+        siteId.isAcceptableOrUnknown(data['site_id']!, _siteIdMeta),
+      );
+    }
     return context;
   }
 
@@ -10005,6 +11081,10 @@ class $ProjectsTable extends Projects with TableInfo<$ProjectsTable, Project> {
         DriftSqlType.int,
         data['${effectivePrefix}project_number'],
       ),
+      siteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_id'],
+      ),
     );
   }
 
@@ -10049,6 +11129,9 @@ class Project extends DataClass implements Insertable<Project> {
   /// eine weitere Rechnung bekommen).
   final int? foundingYear;
   final int? projectNumber;
+
+  /// Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+  final String? siteId;
   const Project({
     required this.id,
     required this.companyId,
@@ -10059,6 +11142,7 @@ class Project extends DataClass implements Insertable<Project> {
     required this.createdAt,
     this.foundingYear,
     this.projectNumber,
+    this.siteId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10084,6 +11168,9 @@ class Project extends DataClass implements Insertable<Project> {
     if (!nullToAbsent || projectNumber != null) {
       map['project_number'] = Variable<int>(projectNumber);
     }
+    if (!nullToAbsent || siteId != null) {
+      map['site_id'] = Variable<String>(siteId);
+    }
     return map;
   }
 
@@ -10106,6 +11193,9 @@ class Project extends DataClass implements Insertable<Project> {
       projectNumber: projectNumber == null && nullToAbsent
           ? const Value.absent()
           : Value(projectNumber),
+      siteId: siteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteId),
     );
   }
 
@@ -10126,6 +11216,7 @@ class Project extends DataClass implements Insertable<Project> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       foundingYear: serializer.fromJson<int?>(json['foundingYear']),
       projectNumber: serializer.fromJson<int?>(json['projectNumber']),
+      siteId: serializer.fromJson<String?>(json['siteId']),
     );
   }
   @override
@@ -10143,6 +11234,7 @@ class Project extends DataClass implements Insertable<Project> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'foundingYear': serializer.toJson<int?>(foundingYear),
       'projectNumber': serializer.toJson<int?>(projectNumber),
+      'siteId': serializer.toJson<String?>(siteId),
     };
   }
 
@@ -10156,6 +11248,7 @@ class Project extends DataClass implements Insertable<Project> {
     DateTime? createdAt,
     Value<int?> foundingYear = const Value.absent(),
     Value<int?> projectNumber = const Value.absent(),
+    Value<String?> siteId = const Value.absent(),
   }) => Project(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -10168,6 +11261,7 @@ class Project extends DataClass implements Insertable<Project> {
     projectNumber: projectNumber.present
         ? projectNumber.value
         : this.projectNumber,
+    siteId: siteId.present ? siteId.value : this.siteId,
   );
   Project copyWithCompanion(ProjectsCompanion data) {
     return Project(
@@ -10186,6 +11280,7 @@ class Project extends DataClass implements Insertable<Project> {
       projectNumber: data.projectNumber.present
           ? data.projectNumber.value
           : this.projectNumber,
+      siteId: data.siteId.present ? data.siteId.value : this.siteId,
     );
   }
 
@@ -10200,7 +11295,8 @@ class Project extends DataClass implements Insertable<Project> {
           ..write('status: $status, ')
           ..write('createdAt: $createdAt, ')
           ..write('foundingYear: $foundingYear, ')
-          ..write('projectNumber: $projectNumber')
+          ..write('projectNumber: $projectNumber, ')
+          ..write('siteId: $siteId')
           ..write(')'))
         .toString();
   }
@@ -10216,6 +11312,7 @@ class Project extends DataClass implements Insertable<Project> {
     createdAt,
     foundingYear,
     projectNumber,
+    siteId,
   );
   @override
   bool operator ==(Object other) =>
@@ -10229,7 +11326,8 @@ class Project extends DataClass implements Insertable<Project> {
           other.status == this.status &&
           other.createdAt == this.createdAt &&
           other.foundingYear == this.foundingYear &&
-          other.projectNumber == this.projectNumber);
+          other.projectNumber == this.projectNumber &&
+          other.siteId == this.siteId);
 }
 
 class ProjectsCompanion extends UpdateCompanion<Project> {
@@ -10242,6 +11340,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
   final Value<DateTime> createdAt;
   final Value<int?> foundingYear;
   final Value<int?> projectNumber;
+  final Value<String?> siteId;
   final Value<int> rowid;
   const ProjectsCompanion({
     this.id = const Value.absent(),
@@ -10253,6 +11352,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     this.createdAt = const Value.absent(),
     this.foundingYear = const Value.absent(),
     this.projectNumber = const Value.absent(),
+    this.siteId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ProjectsCompanion.insert({
@@ -10265,6 +11365,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     required DateTime createdAt,
     this.foundingYear = const Value.absent(),
     this.projectNumber = const Value.absent(),
+    this.siteId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        companyId = Value(companyId),
@@ -10280,6 +11381,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Expression<DateTime>? createdAt,
     Expression<int>? foundingYear,
     Expression<int>? projectNumber,
+    Expression<String>? siteId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -10292,6 +11394,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
       if (createdAt != null) 'created_at': createdAt,
       if (foundingYear != null) 'founding_year': foundingYear,
       if (projectNumber != null) 'project_number': projectNumber,
+      if (siteId != null) 'site_id': siteId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -10306,6 +11409,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     Value<DateTime>? createdAt,
     Value<int?>? foundingYear,
     Value<int?>? projectNumber,
+    Value<String?>? siteId,
     Value<int>? rowid,
   }) {
     return ProjectsCompanion(
@@ -10318,6 +11422,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
       createdAt: createdAt ?? this.createdAt,
       foundingYear: foundingYear ?? this.foundingYear,
       projectNumber: projectNumber ?? this.projectNumber,
+      siteId: siteId ?? this.siteId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -10354,6 +11459,9 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
     if (projectNumber.present) {
       map['project_number'] = Variable<int>(projectNumber.value);
     }
+    if (siteId.present) {
+      map['site_id'] = Variable<String>(siteId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -10372,6 +11480,7 @@ class ProjectsCompanion extends UpdateCompanion<Project> {
           ..write('createdAt: $createdAt, ')
           ..write('foundingYear: $foundingYear, ')
           ..write('projectNumber: $projectNumber, ')
+          ..write('siteId: $siteId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10962,6 +12071,51 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _siteIdMeta = const VerificationMeta('siteId');
+  @override
+  late final GeneratedColumn<String> siteId = GeneratedColumn<String>(
+    'site_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customer_sites (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _siteDetailMeta = const VerificationMeta(
+    'siteDetail',
+  );
+  @override
+  late final GeneratedColumn<String> siteDetail = GeneratedColumn<String>(
+    'site_detail',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _siteSnapshotMeta = const VerificationMeta(
+    'siteSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> siteSnapshot = GeneratedColumn<String>(
+    'site_snapshot',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addressChoiceMeta = const VerificationMeta(
+    'addressChoice',
+  );
+  @override
+  late final GeneratedColumn<String> addressChoice = GeneratedColumn<String>(
+    'address_choice',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -11014,6 +12168,10 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     dueDate,
     paymentStatus,
     paidAt,
+    siteId,
+    siteDetail,
+    siteSnapshot,
+    addressChoice,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -11422,6 +12580,36 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         paidAt.isAcceptableOrUnknown(data['paid_at']!, _paidAtMeta),
       );
     }
+    if (data.containsKey('site_id')) {
+      context.handle(
+        _siteIdMeta,
+        siteId.isAcceptableOrUnknown(data['site_id']!, _siteIdMeta),
+      );
+    }
+    if (data.containsKey('site_detail')) {
+      context.handle(
+        _siteDetailMeta,
+        siteDetail.isAcceptableOrUnknown(data['site_detail']!, _siteDetailMeta),
+      );
+    }
+    if (data.containsKey('site_snapshot')) {
+      context.handle(
+        _siteSnapshotMeta,
+        siteSnapshot.isAcceptableOrUnknown(
+          data['site_snapshot']!,
+          _siteSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('address_choice')) {
+      context.handle(
+        _addressChoiceMeta,
+        addressChoice.isAcceptableOrUnknown(
+          data['address_choice']!,
+          _addressChoiceMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -11637,6 +12825,22 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}paid_at'],
       ),
+      siteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_id'],
+      ),
+      siteDetail: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_detail'],
+      ),
+      siteSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_snapshot'],
+      ),
+      addressChoice: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}address_choice'],
+      ),
     );
   }
 
@@ -11821,6 +13025,17 @@ class Invoice extends DataClass implements Insertable<Invoice> {
   /// Teilzahlungen.
   final PaymentStatus paymentStatus;
   final DateTime? paidAt;
+
+  /// Standort des Kunden (Kay, 07.12.2026) und Bereich als Freitext
+  /// („Whg. 3“, „Halle 4“). Beim Finalisieren als [siteSnapshot] (JSON,
+  /// `SiteSnapshot`) eingefroren.
+  final String? siteId;
+  final String? siteDetail;
+  final String? siteSnapshot;
+
+  /// Anschrift des Belegs: `null` = automatisch nach Dokumentart,
+  /// `main`/`billing` = je Beleg festgelegt (`DocumentAddressChoice`).
+  final String? addressChoice;
   const Invoice({
     required this.id,
     required this.companyId,
@@ -11872,6 +13087,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     this.dueDate,
     required this.paymentStatus,
     this.paidAt,
+    this.siteId,
+    this.siteDetail,
+    this.siteSnapshot,
+    this.addressChoice,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -12016,6 +13235,18 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     if (!nullToAbsent || paidAt != null) {
       map['paid_at'] = Variable<DateTime>(paidAt);
     }
+    if (!nullToAbsent || siteId != null) {
+      map['site_id'] = Variable<String>(siteId);
+    }
+    if (!nullToAbsent || siteDetail != null) {
+      map['site_detail'] = Variable<String>(siteDetail);
+    }
+    if (!nullToAbsent || siteSnapshot != null) {
+      map['site_snapshot'] = Variable<String>(siteSnapshot);
+    }
+    if (!nullToAbsent || addressChoice != null) {
+      map['address_choice'] = Variable<String>(addressChoice);
+    }
     return map;
   }
 
@@ -12141,6 +13372,18 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       paidAt: paidAt == null && nullToAbsent
           ? const Value.absent()
           : Value(paidAt),
+      siteId: siteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteId),
+      siteDetail: siteDetail == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteDetail),
+      siteSnapshot: siteSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteSnapshot),
+      addressChoice: addressChoice == null && nullToAbsent
+          ? const Value.absent()
+          : Value(addressChoice),
     );
   }
 
@@ -12234,6 +13477,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
         serializer.fromJson<String>(json['paymentStatus']),
       ),
       paidAt: serializer.fromJson<DateTime?>(json['paidAt']),
+      siteId: serializer.fromJson<String?>(json['siteId']),
+      siteDetail: serializer.fromJson<String?>(json['siteDetail']),
+      siteSnapshot: serializer.fromJson<String?>(json['siteSnapshot']),
+      addressChoice: serializer.fromJson<String?>(json['addressChoice']),
     );
   }
   @override
@@ -12310,6 +13557,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
         $InvoicesTable.$converterpaymentStatus.toJson(paymentStatus),
       ),
       'paidAt': serializer.toJson<DateTime?>(paidAt),
+      'siteId': serializer.toJson<String?>(siteId),
+      'siteDetail': serializer.toJson<String?>(siteDetail),
+      'siteSnapshot': serializer.toJson<String?>(siteSnapshot),
+      'addressChoice': serializer.toJson<String?>(addressChoice),
     };
   }
 
@@ -12364,6 +13615,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     Value<DateTime?> dueDate = const Value.absent(),
     PaymentStatus? paymentStatus,
     Value<DateTime?> paidAt = const Value.absent(),
+    Value<String?> siteId = const Value.absent(),
+    Value<String?> siteDetail = const Value.absent(),
+    Value<String?> siteSnapshot = const Value.absent(),
+    Value<String?> addressChoice = const Value.absent(),
   }) => Invoice(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -12467,6 +13722,12 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     dueDate: dueDate.present ? dueDate.value : this.dueDate,
     paymentStatus: paymentStatus ?? this.paymentStatus,
     paidAt: paidAt.present ? paidAt.value : this.paidAt,
+    siteId: siteId.present ? siteId.value : this.siteId,
+    siteDetail: siteDetail.present ? siteDetail.value : this.siteDetail,
+    siteSnapshot: siteSnapshot.present ? siteSnapshot.value : this.siteSnapshot,
+    addressChoice: addressChoice.present
+        ? addressChoice.value
+        : this.addressChoice,
   );
   Invoice copyWithCompanion(InvoicesCompanion data) {
     return Invoice(
@@ -12596,6 +13857,16 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ? data.paymentStatus.value
           : this.paymentStatus,
       paidAt: data.paidAt.present ? data.paidAt.value : this.paidAt,
+      siteId: data.siteId.present ? data.siteId.value : this.siteId,
+      siteDetail: data.siteDetail.present
+          ? data.siteDetail.value
+          : this.siteDetail,
+      siteSnapshot: data.siteSnapshot.present
+          ? data.siteSnapshot.value
+          : this.siteSnapshot,
+      addressChoice: data.addressChoice.present
+          ? data.addressChoice.value
+          : this.addressChoice,
     );
   }
 
@@ -12651,7 +13922,11 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('stockBooked: $stockBooked, ')
           ..write('dueDate: $dueDate, ')
           ..write('paymentStatus: $paymentStatus, ')
-          ..write('paidAt: $paidAt')
+          ..write('paidAt: $paidAt, ')
+          ..write('siteId: $siteId, ')
+          ..write('siteDetail: $siteDetail, ')
+          ..write('siteSnapshot: $siteSnapshot, ')
+          ..write('addressChoice: $addressChoice')
           ..write(')'))
         .toString();
   }
@@ -12708,6 +13983,10 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     dueDate,
     paymentStatus,
     paidAt,
+    siteId,
+    siteDetail,
+    siteSnapshot,
+    addressChoice,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -12762,7 +14041,11 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.stockBooked == this.stockBooked &&
           other.dueDate == this.dueDate &&
           other.paymentStatus == this.paymentStatus &&
-          other.paidAt == this.paidAt);
+          other.paidAt == this.paidAt &&
+          other.siteId == this.siteId &&
+          other.siteDetail == this.siteDetail &&
+          other.siteSnapshot == this.siteSnapshot &&
+          other.addressChoice == this.addressChoice);
 }
 
 class InvoicesCompanion extends UpdateCompanion<Invoice> {
@@ -12816,6 +14099,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<DateTime?> dueDate;
   final Value<PaymentStatus> paymentStatus;
   final Value<DateTime?> paidAt;
+  final Value<String?> siteId;
+  final Value<String?> siteDetail;
+  final Value<String?> siteSnapshot;
+  final Value<String?> addressChoice;
   final Value<int> rowid;
   const InvoicesCompanion({
     this.id = const Value.absent(),
@@ -12868,6 +14155,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.dueDate = const Value.absent(),
     this.paymentStatus = const Value.absent(),
     this.paidAt = const Value.absent(),
+    this.siteId = const Value.absent(),
+    this.siteDetail = const Value.absent(),
+    this.siteSnapshot = const Value.absent(),
+    this.addressChoice = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InvoicesCompanion.insert({
@@ -12921,6 +14212,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.dueDate = const Value.absent(),
     this.paymentStatus = const Value.absent(),
     this.paidAt = const Value.absent(),
+    this.siteId = const Value.absent(),
+    this.siteDetail = const Value.absent(),
+    this.siteSnapshot = const Value.absent(),
+    this.addressChoice = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        companyId = Value(companyId),
@@ -12981,6 +14276,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<DateTime>? dueDate,
     Expression<String>? paymentStatus,
     Expression<DateTime>? paidAt,
+    Expression<String>? siteId,
+    Expression<String>? siteDetail,
+    Expression<String>? siteSnapshot,
+    Expression<String>? addressChoice,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -13047,6 +14346,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (dueDate != null) 'due_date': dueDate,
       if (paymentStatus != null) 'payment_status': paymentStatus,
       if (paidAt != null) 'paid_at': paidAt,
+      if (siteId != null) 'site_id': siteId,
+      if (siteDetail != null) 'site_detail': siteDetail,
+      if (siteSnapshot != null) 'site_snapshot': siteSnapshot,
+      if (addressChoice != null) 'address_choice': addressChoice,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -13102,6 +14405,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Value<DateTime?>? dueDate,
     Value<PaymentStatus>? paymentStatus,
     Value<DateTime?>? paidAt,
+    Value<String?>? siteId,
+    Value<String?>? siteDetail,
+    Value<String?>? siteSnapshot,
+    Value<String?>? addressChoice,
     Value<int>? rowid,
   }) {
     return InvoicesCompanion(
@@ -13162,6 +14469,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       dueDate: dueDate ?? this.dueDate,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paidAt: paidAt ?? this.paidAt,
+      siteId: siteId ?? this.siteId,
+      siteDetail: siteDetail ?? this.siteDetail,
+      siteSnapshot: siteSnapshot ?? this.siteSnapshot,
+      addressChoice: addressChoice ?? this.addressChoice,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -13349,6 +14660,18 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     if (paidAt.present) {
       map['paid_at'] = Variable<DateTime>(paidAt.value);
     }
+    if (siteId.present) {
+      map['site_id'] = Variable<String>(siteId.value);
+    }
+    if (siteDetail.present) {
+      map['site_detail'] = Variable<String>(siteDetail.value);
+    }
+    if (siteSnapshot.present) {
+      map['site_snapshot'] = Variable<String>(siteSnapshot.value);
+    }
+    if (addressChoice.present) {
+      map['address_choice'] = Variable<String>(addressChoice.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -13408,6 +14731,10 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('dueDate: $dueDate, ')
           ..write('paymentStatus: $paymentStatus, ')
           ..write('paidAt: $paidAt, ')
+          ..write('siteId: $siteId, ')
+          ..write('siteDetail: $siteDetail, ')
+          ..write('siteSnapshot: $siteSnapshot, ')
+          ..write('addressChoice: $addressChoice, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -16374,6 +17701,29 @@ class $RecurringInvoiceTemplatesTable extends RecurringInvoiceTemplates
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _siteIdMeta = const VerificationMeta('siteId');
+  @override
+  late final GeneratedColumn<String> siteId = GeneratedColumn<String>(
+    'site_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES customer_sites (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _siteDetailMeta = const VerificationMeta(
+    'siteDetail',
+  );
+  @override
+  late final GeneratedColumn<String> siteDetail = GeneratedColumn<String>(
+    'site_detail',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -16386,6 +17736,8 @@ class $RecurringInvoiceTemplatesTable extends RecurringInvoiceTemplates
     notes,
     active,
     createdAt,
+    siteId,
+    siteDetail,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -16468,6 +17820,18 @@ class $RecurringInvoiceTemplatesTable extends RecurringInvoiceTemplates
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('site_id')) {
+      context.handle(
+        _siteIdMeta,
+        siteId.isAcceptableOrUnknown(data['site_id']!, _siteIdMeta),
+      );
+    }
+    if (data.containsKey('site_detail')) {
+      context.handle(
+        _siteDetailMeta,
+        siteDetail.isAcceptableOrUnknown(data['site_detail']!, _siteDetailMeta),
+      );
+    }
     return context;
   }
 
@@ -16522,6 +17886,14 @@ class $RecurringInvoiceTemplatesTable extends RecurringInvoiceTemplates
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      siteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_id'],
+      ),
+      siteDetail: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_detail'],
+      ),
     );
   }
 
@@ -16558,6 +17930,11 @@ class RecurringInvoiceTemplate extends DataClass
   /// Daten"-Prinzip wie die Modul-Schalter und Projekte/Fahrzeuge.
   final bool active;
   final DateTime createdAt;
+
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartungsvertrag je
+  /// Objekt — gehen in jeden erzeugten Entwurf.
+  final String? siteId;
+  final String? siteDetail;
   const RecurringInvoiceTemplate({
     required this.id,
     required this.companyId,
@@ -16569,6 +17946,8 @@ class RecurringInvoiceTemplate extends DataClass
     this.notes,
     required this.active,
     required this.createdAt,
+    this.siteId,
+    this.siteDetail,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -16591,6 +17970,12 @@ class RecurringInvoiceTemplate extends DataClass
     }
     map['active'] = Variable<bool>(active);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || siteId != null) {
+      map['site_id'] = Variable<String>(siteId);
+    }
+    if (!nullToAbsent || siteDetail != null) {
+      map['site_detail'] = Variable<String>(siteDetail);
+    }
     return map;
   }
 
@@ -16610,6 +17995,12 @@ class RecurringInvoiceTemplate extends DataClass
           : Value(notes),
       active: Value(active),
       createdAt: Value(createdAt),
+      siteId: siteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteId),
+      siteDetail: siteDetail == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteDetail),
     );
   }
 
@@ -16631,6 +18022,8 @@ class RecurringInvoiceTemplate extends DataClass
       notes: serializer.fromJson<String?>(json['notes']),
       active: serializer.fromJson<bool>(json['active']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      siteId: serializer.fromJson<String?>(json['siteId']),
+      siteDetail: serializer.fromJson<String?>(json['siteDetail']),
     );
   }
   @override
@@ -16649,6 +18042,8 @@ class RecurringInvoiceTemplate extends DataClass
       'notes': serializer.toJson<String?>(notes),
       'active': serializer.toJson<bool>(active),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'siteId': serializer.toJson<String?>(siteId),
+      'siteDetail': serializer.toJson<String?>(siteDetail),
     };
   }
 
@@ -16663,6 +18058,8 @@ class RecurringInvoiceTemplate extends DataClass
     Value<String?> notes = const Value.absent(),
     bool? active,
     DateTime? createdAt,
+    Value<String?> siteId = const Value.absent(),
+    Value<String?> siteDetail = const Value.absent(),
   }) => RecurringInvoiceTemplate(
     id: id ?? this.id,
     companyId: companyId ?? this.companyId,
@@ -16674,6 +18071,8 @@ class RecurringInvoiceTemplate extends DataClass
     notes: notes.present ? notes.value : this.notes,
     active: active ?? this.active,
     createdAt: createdAt ?? this.createdAt,
+    siteId: siteId.present ? siteId.value : this.siteId,
+    siteDetail: siteDetail.present ? siteDetail.value : this.siteDetail,
   );
   RecurringInvoiceTemplate copyWithCompanion(
     RecurringInvoiceTemplatesCompanion data,
@@ -16695,6 +18094,10 @@ class RecurringInvoiceTemplate extends DataClass
       notes: data.notes.present ? data.notes.value : this.notes,
       active: data.active.present ? data.active.value : this.active,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      siteId: data.siteId.present ? data.siteId.value : this.siteId,
+      siteDetail: data.siteDetail.present
+          ? data.siteDetail.value
+          : this.siteDetail,
     );
   }
 
@@ -16710,7 +18113,9 @@ class RecurringInvoiceTemplate extends DataClass
           ..write('paymentTerms: $paymentTerms, ')
           ..write('notes: $notes, ')
           ..write('active: $active, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('siteId: $siteId, ')
+          ..write('siteDetail: $siteDetail')
           ..write(')'))
         .toString();
   }
@@ -16727,6 +18132,8 @@ class RecurringInvoiceTemplate extends DataClass
     notes,
     active,
     createdAt,
+    siteId,
+    siteDetail,
   );
   @override
   bool operator ==(Object other) =>
@@ -16741,7 +18148,9 @@ class RecurringInvoiceTemplate extends DataClass
           other.paymentTerms == this.paymentTerms &&
           other.notes == this.notes &&
           other.active == this.active &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.siteId == this.siteId &&
+          other.siteDetail == this.siteDetail);
 }
 
 class RecurringInvoiceTemplatesCompanion
@@ -16756,6 +18165,8 @@ class RecurringInvoiceTemplatesCompanion
   final Value<String?> notes;
   final Value<bool> active;
   final Value<DateTime> createdAt;
+  final Value<String?> siteId;
+  final Value<String?> siteDetail;
   final Value<int> rowid;
   const RecurringInvoiceTemplatesCompanion({
     this.id = const Value.absent(),
@@ -16768,6 +18179,8 @@ class RecurringInvoiceTemplatesCompanion
     this.notes = const Value.absent(),
     this.active = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.siteId = const Value.absent(),
+    this.siteDetail = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RecurringInvoiceTemplatesCompanion.insert({
@@ -16781,6 +18194,8 @@ class RecurringInvoiceTemplatesCompanion
     this.notes = const Value.absent(),
     this.active = const Value.absent(),
     required DateTime createdAt,
+    this.siteId = const Value.absent(),
+    this.siteDetail = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        companyId = Value(companyId),
@@ -16800,6 +18215,8 @@ class RecurringInvoiceTemplatesCompanion
     Expression<String>? notes,
     Expression<bool>? active,
     Expression<DateTime>? createdAt,
+    Expression<String>? siteId,
+    Expression<String>? siteDetail,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -16813,6 +18230,8 @@ class RecurringInvoiceTemplatesCompanion
       if (notes != null) 'notes': notes,
       if (active != null) 'active': active,
       if (createdAt != null) 'created_at': createdAt,
+      if (siteId != null) 'site_id': siteId,
+      if (siteDetail != null) 'site_detail': siteDetail,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -16828,6 +18247,8 @@ class RecurringInvoiceTemplatesCompanion
     Value<String?>? notes,
     Value<bool>? active,
     Value<DateTime>? createdAt,
+    Value<String?>? siteId,
+    Value<String?>? siteDetail,
     Value<int>? rowid,
   }) {
     return RecurringInvoiceTemplatesCompanion(
@@ -16841,6 +18262,8 @@ class RecurringInvoiceTemplatesCompanion
       notes: notes ?? this.notes,
       active: active ?? this.active,
       createdAt: createdAt ?? this.createdAt,
+      siteId: siteId ?? this.siteId,
+      siteDetail: siteDetail ?? this.siteDetail,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -16882,6 +18305,12 @@ class RecurringInvoiceTemplatesCompanion
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (siteId.present) {
+      map['site_id'] = Variable<String>(siteId.value);
+    }
+    if (siteDetail.present) {
+      map['site_detail'] = Variable<String>(siteDetail.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -16901,6 +18330,8 @@ class RecurringInvoiceTemplatesCompanion
           ..write('notes: $notes, ')
           ..write('active: $active, ')
           ..write('createdAt: $createdAt, ')
+          ..write('siteId: $siteId, ')
+          ..write('siteDetail: $siteDetail, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -25168,6 +26599,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $CompaniesTable companies = $CompaniesTable(this);
   late final $CustomersTable customers = $CustomersTable(this);
+  late final $CustomerSitesTable customerSites = $CustomerSitesTable(this);
   late final $PaymentTermsTable paymentTerms = $PaymentTermsTable(this);
   late final $CustomerContactsTable customerContacts = $CustomerContactsTable(
     this,
@@ -25222,6 +26654,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     companies,
     customers,
+    customerSites,
     paymentTerms,
     customerContacts,
     suppliers,
@@ -25265,6 +26698,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         'companies',
         limitUpdateKind: UpdateKind.delete,
       ),
+      result: [TableUpdate('customer_sites', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'customers',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('customer_sites', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'companies',
+        limitUpdateKind: UpdateKind.delete,
+      ),
       result: [TableUpdate('payment_terms', kind: UpdateKind.delete)],
     ),
     WritePropagation(
@@ -25280,6 +26727,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('customer_contacts', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'customer_sites',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('customer_contacts', kind: UpdateKind.update)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -25346,6 +26800,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
+        'customer_sites',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('projects', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
         'companies',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -25368,6 +26829,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'customer_contacts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('invoices', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'customer_sites',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('invoices', kind: UpdateKind.update)],
@@ -25442,6 +26910,15 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       ),
       result: [
         TableUpdate('recurring_invoice_templates', kind: UpdateKind.delete),
+      ],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'customer_sites',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [
+        TableUpdate('recurring_invoice_templates', kind: UpdateKind.update),
       ],
     ),
     WritePropagation(
@@ -25872,6 +27349,24 @@ final class $$CompaniesTableReferences
     ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_customersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$CustomerSitesTable, List<CustomerSite>>
+  _customerSitesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.customerSites,
+    aliasName: 'companies__id__customer_sites__company_id',
+  );
+
+  $$CustomerSitesTableProcessedTableManager get customerSitesRefs {
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.companyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_customerSitesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -26777,6 +28272,31 @@ class $$CompaniesTableFilterComposer
           }) => $$CustomersTableFilterComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> customerSitesRefs(
+    Expression<bool> Function($$CustomerSitesTableFilterComposer f) f,
+  ) {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -28238,6 +29758,31 @@ class $$CompaniesTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> customerSitesRefs<T extends Object>(
+    Expression<T> Function($$CustomerSitesTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.companyId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> paymentTermsRefs<T extends Object>(
     Expression<T> Function($$PaymentTermsTableAnnotationComposer a) f,
   ) {
@@ -28833,6 +30378,7 @@ class $$CompaniesTableTableManager
           Company,
           PrefetchHooks Function({
             bool customersRefs,
+            bool customerSitesRefs,
             bool paymentTermsRefs,
             bool customerContactsRefs,
             bool suppliersRefs,
@@ -29246,6 +30792,7 @@ class $$CompaniesTableTableManager
           prefetchHooksCallback:
               ({
                 customersRefs = false,
+                customerSitesRefs = false,
                 paymentTermsRefs = false,
                 customerContactsRefs = false,
                 suppliersRefs = false,
@@ -29274,6 +30821,7 @@ class $$CompaniesTableTableManager
                   db: db,
                   explicitlyWatchedTables: [
                     if (customersRefs) db.customers,
+                    if (customerSitesRefs) db.customerSites,
                     if (paymentTermsRefs) db.paymentTerms,
                     if (customerContactsRefs) db.customerContacts,
                     if (suppliersRefs) db.suppliers,
@@ -29317,6 +30865,27 @@ class $$CompaniesTableTableManager
                                 table,
                                 p0,
                               ).customersRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.companyId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (customerSitesRefs)
+                        await $_getPrefetchedData<
+                          Company,
+                          $CompaniesTable,
+                          CustomerSite
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CompaniesTableReferences
+                              ._customerSitesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CompaniesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerSitesRefs,
                           referencedItemsForCurrentItem:
                               (item, referencedItems) => referencedItems.where(
                                 (e) => e.companyId == item.id,
@@ -29828,6 +31397,7 @@ typedef $$CompaniesTableProcessedTableManager =
       Company,
       PrefetchHooks Function({
         bool customersRefs,
+        bool customerSitesRefs,
         bool paymentTermsRefs,
         bool customerContactsRefs,
         bool suppliersRefs,
@@ -29876,6 +31446,11 @@ typedef $$CustomersTableCreateCompanionBuilder =
       Value<String> skontoMode,
       Value<double?> skontoPercent,
       Value<int?> skontoDays,
+      Value<String?> billingRecipient,
+      Value<String?> billingStreet,
+      Value<String?> billingPostalCode,
+      Value<String?> billingCity,
+      Value<String?> billingCountryCode,
       Value<int> rowid,
     });
 typedef $$CustomersTableUpdateCompanionBuilder =
@@ -29901,6 +31476,11 @@ typedef $$CustomersTableUpdateCompanionBuilder =
       Value<String> skontoMode,
       Value<double?> skontoPercent,
       Value<int?> skontoDays,
+      Value<String?> billingRecipient,
+      Value<String?> billingStreet,
+      Value<String?> billingPostalCode,
+      Value<String?> billingCity,
+      Value<String?> billingCountryCode,
       Value<int> rowid,
     });
 
@@ -29922,6 +31502,24 @@ final class $$CustomersTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$CustomerSitesTable, List<CustomerSite>>
+  _customerSitesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.customerSites,
+    aliasName: 'customers__id__customer_sites__customer_id',
+  );
+
+  $$CustomerSitesTableProcessedTableManager get customerSitesRefs {
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.customerId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_customerSitesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 
@@ -30118,6 +31716,31 @@ class $$CustomersTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get billingRecipient => $composableBuilder(
+    column: $table.billingRecipient,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billingStreet => $composableBuilder(
+    column: $table.billingStreet,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billingPostalCode => $composableBuilder(
+    column: $table.billingPostalCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billingCity => $composableBuilder(
+    column: $table.billingCity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billingCountryCode => $composableBuilder(
+    column: $table.billingCountryCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CompaniesTableFilterComposer get companyId {
     final $$CompaniesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -30139,6 +31762,31 @@ class $$CustomersTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> customerSitesRefs(
+    Expression<bool> Function($$CustomerSitesTableFilterComposer f) f,
+  ) {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.customerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 
   Expression<bool> customerContactsRefs(
@@ -30353,6 +32001,31 @@ class $$CustomersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get billingRecipient => $composableBuilder(
+    column: $table.billingRecipient,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billingStreet => $composableBuilder(
+    column: $table.billingStreet,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billingPostalCode => $composableBuilder(
+    column: $table.billingPostalCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billingCity => $composableBuilder(
+    column: $table.billingCity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billingCountryCode => $composableBuilder(
+    column: $table.billingCountryCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CompaniesTableOrderingComposer get companyId {
     final $$CompaniesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -30464,6 +32137,31 @@ class $$CustomersTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get billingRecipient => $composableBuilder(
+    column: $table.billingRecipient,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billingStreet => $composableBuilder(
+    column: $table.billingStreet,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billingPostalCode => $composableBuilder(
+    column: $table.billingPostalCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billingCity => $composableBuilder(
+    column: $table.billingCity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billingCountryCode => $composableBuilder(
+    column: $table.billingCountryCode,
+    builder: (column) => column,
+  );
+
   $$CompaniesTableAnnotationComposer get companyId {
     final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -30485,6 +32183,31 @@ class $$CustomersTableAnnotationComposer
           ),
     );
     return composer;
+  }
+
+  Expression<T> customerSitesRefs<T extends Object>(
+    Expression<T> Function($$CustomerSitesTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.customerId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 
   Expression<T> customerContactsRefs<T extends Object>(
@@ -30605,6 +32328,7 @@ class $$CustomersTableTableManager
           Customer,
           PrefetchHooks Function({
             bool companyId,
+            bool customerSitesRefs,
             bool customerContactsRefs,
             bool projectsRefs,
             bool invoicesRefs,
@@ -30645,6 +32369,11 @@ class $$CustomersTableTableManager
                 Value<String> skontoMode = const Value.absent(),
                 Value<double?> skontoPercent = const Value.absent(),
                 Value<int?> skontoDays = const Value.absent(),
+                Value<String?> billingRecipient = const Value.absent(),
+                Value<String?> billingStreet = const Value.absent(),
+                Value<String?> billingPostalCode = const Value.absent(),
+                Value<String?> billingCity = const Value.absent(),
+                Value<String?> billingCountryCode = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomersCompanion(
                 id: id,
@@ -30668,6 +32397,11 @@ class $$CustomersTableTableManager
                 skontoMode: skontoMode,
                 skontoPercent: skontoPercent,
                 skontoDays: skontoDays,
+                billingRecipient: billingRecipient,
+                billingStreet: billingStreet,
+                billingPostalCode: billingPostalCode,
+                billingCity: billingCity,
+                billingCountryCode: billingCountryCode,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30693,6 +32427,11 @@ class $$CustomersTableTableManager
                 Value<String> skontoMode = const Value.absent(),
                 Value<double?> skontoPercent = const Value.absent(),
                 Value<int?> skontoDays = const Value.absent(),
+                Value<String?> billingRecipient = const Value.absent(),
+                Value<String?> billingStreet = const Value.absent(),
+                Value<String?> billingPostalCode = const Value.absent(),
+                Value<String?> billingCity = const Value.absent(),
+                Value<String?> billingCountryCode = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomersCompanion.insert(
                 id: id,
@@ -30716,6 +32455,11 @@ class $$CustomersTableTableManager
                 skontoMode: skontoMode,
                 skontoPercent: skontoPercent,
                 skontoDays: skontoDays,
+                billingRecipient: billingRecipient,
+                billingStreet: billingStreet,
+                billingPostalCode: billingPostalCode,
+                billingCity: billingCity,
+                billingCountryCode: billingCountryCode,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -30729,6 +32473,7 @@ class $$CustomersTableTableManager
           prefetchHooksCallback:
               ({
                 companyId = false,
+                customerSitesRefs = false,
                 customerContactsRefs = false,
                 projectsRefs = false,
                 invoicesRefs = false,
@@ -30737,6 +32482,7 @@ class $$CustomersTableTableManager
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
+                    if (customerSitesRefs) db.customerSites,
                     if (customerContactsRefs) db.customerContacts,
                     if (projectsRefs) db.projects,
                     if (invoicesRefs) db.invoices,
@@ -30777,6 +32523,27 @@ class $$CustomersTableTableManager
                       },
                   getPrefetchedDataCallback: (items) async {
                     return [
+                      if (customerSitesRefs)
+                        await $_getPrefetchedData<
+                          Customer,
+                          $CustomersTable,
+                          CustomerSite
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomersTableReferences
+                              ._customerSitesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomersTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerSitesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.customerId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (customerContactsRefs)
                         await $_getPrefetchedData<
                           Customer,
@@ -30883,6 +32650,955 @@ typedef $$CustomersTableProcessedTableManager =
       Customer,
       PrefetchHooks Function({
         bool companyId,
+        bool customerSitesRefs,
+        bool customerContactsRefs,
+        bool projectsRefs,
+        bool invoicesRefs,
+        bool recurringInvoiceTemplatesRefs,
+      })
+    >;
+typedef $$CustomerSitesTableCreateCompanionBuilder =
+    CustomerSitesCompanion Function({
+      required String id,
+      required String companyId,
+      required String customerId,
+      required String name,
+      Value<String?> reference,
+      Value<String?> street,
+      Value<String?> postalCode,
+      Value<String?> city,
+      Value<String> countryCode,
+      Value<String?> notes,
+      Value<bool> archived,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$CustomerSitesTableUpdateCompanionBuilder =
+    CustomerSitesCompanion Function({
+      Value<String> id,
+      Value<String> companyId,
+      Value<String> customerId,
+      Value<String> name,
+      Value<String?> reference,
+      Value<String?> street,
+      Value<String?> postalCode,
+      Value<String?> city,
+      Value<String> countryCode,
+      Value<String?> notes,
+      Value<bool> archived,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$CustomerSitesTableReferences
+    extends BaseReferences<_$AppDatabase, $CustomerSitesTable, CustomerSite> {
+  $$CustomerSitesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CompaniesTable _companyIdTable(_$AppDatabase db) =>
+      db.companies.createAlias('customer_sites__company_id__companies__id');
+
+  $$CompaniesTableProcessedTableManager get companyId {
+    final $_column = $_itemColumn<String>('company_id')!;
+
+    final manager = $$CompaniesTableTableManager(
+      $_db,
+      $_db.companies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_companyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomersTable _customerIdTable(_$AppDatabase db) =>
+      db.customers.createAlias('customer_sites__customer_id__customers__id');
+
+  $$CustomersTableProcessedTableManager get customerId {
+    final $_column = $_itemColumn<String>('customer_id')!;
+
+    final manager = $$CustomersTableTableManager(
+      $_db,
+      $_db.customers,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_customerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$CustomerContactsTable, List<CustomerContact>>
+  _customerContactsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.customerContacts,
+    aliasName: 'customer_sites__id__customer_contacts__site_id',
+  );
+
+  $$CustomerContactsTableProcessedTableManager get customerContactsRefs {
+    final manager = $$CustomerContactsTableTableManager(
+      $_db,
+      $_db.customerContacts,
+    ).filter((f) => f.siteId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _customerContactsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProjectsTable, List<Project>> _projectsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.projects,
+    aliasName: 'customer_sites__id__projects__site_id',
+  );
+
+  $$ProjectsTableProcessedTableManager get projectsRefs {
+    final manager = $$ProjectsTableTableManager(
+      $_db,
+      $_db.projects,
+    ).filter((f) => f.siteId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_projectsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InvoicesTable, List<Invoice>> _invoicesRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.invoices,
+    aliasName: 'customer_sites__id__invoices__site_id',
+  );
+
+  $$InvoicesTableProcessedTableManager get invoicesRefs {
+    final manager = $$InvoicesTableTableManager(
+      $_db,
+      $_db.invoices,
+    ).filter((f) => f.siteId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_invoicesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $RecurringInvoiceTemplatesTable,
+    List<RecurringInvoiceTemplate>
+  >
+  _recurringInvoiceTemplatesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.recurringInvoiceTemplates,
+        aliasName: 'customer_sites__id__recurring_invoice_templates__site_id',
+      );
+
+  $$RecurringInvoiceTemplatesTableProcessedTableManager
+  get recurringInvoiceTemplatesRefs {
+    final manager = $$RecurringInvoiceTemplatesTableTableManager(
+      $_db,
+      $_db.recurringInvoiceTemplates,
+    ).filter((f) => f.siteId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _recurringInvoiceTemplatesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$CustomerSitesTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomerSitesTable> {
+  $$CustomerSitesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reference => $composableBuilder(
+    column: $table.reference,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get street => $composableBuilder(
+    column: $table.street,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get postalCode => $composableBuilder(
+    column: $table.postalCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get city => $composableBuilder(
+    column: $table.city,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CompaniesTableFilterComposer get companyId {
+    final $$CompaniesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableFilterComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableFilterComposer get customerId {
+    final $$CustomersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableFilterComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> customerContactsRefs(
+    Expression<bool> Function($$CustomerContactsTableFilterComposer f) f,
+  ) {
+    final $$CustomerContactsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerContacts,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerContactsTableFilterComposer(
+            $db: $db,
+            $table: $db.customerContacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> projectsRefs(
+    Expression<bool> Function($$ProjectsTableFilterComposer f) f,
+  ) {
+    final $$ProjectsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableFilterComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> invoicesRefs(
+    Expression<bool> Function($$InvoicesTableFilterComposer f) f,
+  ) {
+    final $$InvoicesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoices,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoicesTableFilterComposer(
+            $db: $db,
+            $table: $db.invoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> recurringInvoiceTemplatesRefs(
+    Expression<bool> Function($$RecurringInvoiceTemplatesTableFilterComposer f)
+    f,
+  ) {
+    final $$RecurringInvoiceTemplatesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.recurringInvoiceTemplates,
+          getReferencedColumn: (t) => t.siteId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$RecurringInvoiceTemplatesTableFilterComposer(
+                $db: $db,
+                $table: $db.recurringInvoiceTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$CustomerSitesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomerSitesTable> {
+  $$CustomerSitesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reference => $composableBuilder(
+    column: $table.reference,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get street => $composableBuilder(
+    column: $table.street,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get postalCode => $composableBuilder(
+    column: $table.postalCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get city => $composableBuilder(
+    column: $table.city,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CompaniesTableOrderingComposer get companyId {
+    final $$CompaniesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableOrderingComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableOrderingComposer get customerId {
+    final $$CustomersTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableOrderingComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CustomerSitesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomerSitesTable> {
+  $$CustomerSitesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get reference =>
+      $composableBuilder(column: $table.reference, builder: (column) => column);
+
+  GeneratedColumn<String> get street =>
+      $composableBuilder(column: $table.street, builder: (column) => column);
+
+  GeneratedColumn<String> get postalCode => $composableBuilder(
+    column: $table.postalCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get city =>
+      $composableBuilder(column: $table.city, builder: (column) => column);
+
+  GeneratedColumn<String> get countryCode => $composableBuilder(
+    column: $table.countryCode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$CompaniesTableAnnotationComposer get companyId {
+    final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.companyId,
+      referencedTable: $db.companies,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CompaniesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.companies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomersTableAnnotationComposer get customerId {
+    final $$CustomersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.customerId,
+      referencedTable: $db.customers,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> customerContactsRefs<T extends Object>(
+    Expression<T> Function($$CustomerContactsTableAnnotationComposer a) f,
+  ) {
+    final $$CustomerContactsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.customerContacts,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerContactsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerContacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> projectsRefs<T extends Object>(
+    Expression<T> Function($$ProjectsTableAnnotationComposer a) f,
+  ) {
+    final $$ProjectsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.projects,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProjectsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.projects,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> invoicesRefs<T extends Object>(
+    Expression<T> Function($$InvoicesTableAnnotationComposer a) f,
+  ) {
+    final $$InvoicesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.invoices,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InvoicesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.invoices,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> recurringInvoiceTemplatesRefs<T extends Object>(
+    Expression<T> Function($$RecurringInvoiceTemplatesTableAnnotationComposer a)
+    f,
+  ) {
+    final $$RecurringInvoiceTemplatesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.recurringInvoiceTemplates,
+          getReferencedColumn: (t) => t.siteId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$RecurringInvoiceTemplatesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.recurringInvoiceTemplates,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$CustomerSitesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomerSitesTable,
+          CustomerSite,
+          $$CustomerSitesTableFilterComposer,
+          $$CustomerSitesTableOrderingComposer,
+          $$CustomerSitesTableAnnotationComposer,
+          $$CustomerSitesTableCreateCompanionBuilder,
+          $$CustomerSitesTableUpdateCompanionBuilder,
+          (CustomerSite, $$CustomerSitesTableReferences),
+          CustomerSite,
+          PrefetchHooks Function({
+            bool companyId,
+            bool customerId,
+            bool customerContactsRefs,
+            bool projectsRefs,
+            bool invoicesRefs,
+            bool recurringInvoiceTemplatesRefs,
+          })
+        > {
+  $$CustomerSitesTableTableManager(_$AppDatabase db, $CustomerSitesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomerSitesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomerSitesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomerSitesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> companyId = const Value.absent(),
+                Value<String> customerId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> reference = const Value.absent(),
+                Value<String?> street = const Value.absent(),
+                Value<String?> postalCode = const Value.absent(),
+                Value<String?> city = const Value.absent(),
+                Value<String> countryCode = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerSitesCompanion(
+                id: id,
+                companyId: companyId,
+                customerId: customerId,
+                name: name,
+                reference: reference,
+                street: street,
+                postalCode: postalCode,
+                city: city,
+                countryCode: countryCode,
+                notes: notes,
+                archived: archived,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String companyId,
+                required String customerId,
+                required String name,
+                Value<String?> reference = const Value.absent(),
+                Value<String?> street = const Value.absent(),
+                Value<String?> postalCode = const Value.absent(),
+                Value<String?> city = const Value.absent(),
+                Value<String> countryCode = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomerSitesCompanion.insert(
+                id: id,
+                companyId: companyId,
+                customerId: customerId,
+                name: name,
+                reference: reference,
+                street: street,
+                postalCode: postalCode,
+                city: city,
+                countryCode: countryCode,
+                notes: notes,
+                archived: archived,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomerSitesTable, CustomerSite>(table),
+                  $$CustomerSitesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                companyId = false,
+                customerId = false,
+                customerContactsRefs = false,
+                projectsRefs = false,
+                invoicesRefs = false,
+                recurringInvoiceTemplatesRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (customerContactsRefs) db.customerContacts,
+                    if (projectsRefs) db.projects,
+                    if (invoicesRefs) db.invoices,
+                    if (recurringInvoiceTemplatesRefs)
+                      db.recurringInvoiceTemplates,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (companyId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.companyId,
+                                    referencedTable:
+                                        $$CustomerSitesTableReferences
+                                            ._companyIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerSitesTableReferences
+                                            ._companyIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (customerId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.customerId,
+                                    referencedTable:
+                                        $$CustomerSitesTableReferences
+                                            ._customerIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerSitesTableReferences
+                                            ._customerIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (customerContactsRefs)
+                        await $_getPrefetchedData<
+                          CustomerSite,
+                          $CustomerSitesTable,
+                          CustomerContact
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomerSitesTableReferences
+                              ._customerContactsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomerSitesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).customerContactsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.siteId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (projectsRefs)
+                        await $_getPrefetchedData<
+                          CustomerSite,
+                          $CustomerSitesTable,
+                          Project
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomerSitesTableReferences
+                              ._projectsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomerSitesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).projectsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.siteId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (invoicesRefs)
+                        await $_getPrefetchedData<
+                          CustomerSite,
+                          $CustomerSitesTable,
+                          Invoice
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomerSitesTableReferences
+                              ._invoicesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomerSitesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).invoicesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.siteId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (recurringInvoiceTemplatesRefs)
+                        await $_getPrefetchedData<
+                          CustomerSite,
+                          $CustomerSitesTable,
+                          RecurringInvoiceTemplate
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CustomerSitesTableReferences
+                              ._recurringInvoiceTemplatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CustomerSitesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).recurringInvoiceTemplatesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.siteId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$CustomerSitesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomerSitesTable,
+      CustomerSite,
+      $$CustomerSitesTableFilterComposer,
+      $$CustomerSitesTableOrderingComposer,
+      $$CustomerSitesTableAnnotationComposer,
+      $$CustomerSitesTableCreateCompanionBuilder,
+      $$CustomerSitesTableUpdateCompanionBuilder,
+      (CustomerSite, $$CustomerSitesTableReferences),
+      CustomerSite,
+      PrefetchHooks Function({
+        bool companyId,
+        bool customerId,
         bool customerContactsRefs,
         bool projectsRefs,
         bool invoicesRefs,
@@ -31235,6 +33951,7 @@ typedef $$CustomerContactsTableCreateCompanionBuilder =
       Value<String?> email,
       Value<String?> phone,
       Value<int> sortOrder,
+      Value<String?> siteId,
       Value<int> rowid,
     });
 typedef $$CustomerContactsTableUpdateCompanionBuilder =
@@ -31247,6 +33964,7 @@ typedef $$CustomerContactsTableUpdateCompanionBuilder =
       Value<String?> email,
       Value<String?> phone,
       Value<int> sortOrder,
+      Value<String?> siteId,
       Value<int> rowid,
     });
 
@@ -31287,6 +34005,23 @@ final class $$CustomerContactsTableReferences
       $_db.customers,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_customerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomerSitesTable _siteIdTable(_$AppDatabase db) => db.customerSites
+      .createAlias('customer_contacts__site_id__customer_sites__id');
+
+  $$CustomerSitesTableProcessedTableManager? get siteId {
+    final $_column = $_itemColumn<String>('site_id');
+    if ($_column == null) return null;
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_siteIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -31389,6 +34124,29 @@ class $$CustomerContactsTableFilterComposer
           }) => $$CustomersTableFilterComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableFilterComposer get siteId {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -31508,6 +34266,29 @@ class $$CustomerContactsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CustomerSitesTableOrderingComposer get siteId {
+    final $$CustomerSitesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableOrderingComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CustomerContactsTableAnnotationComposer
@@ -31583,6 +34364,29 @@ class $$CustomerContactsTableAnnotationComposer
     return composer;
   }
 
+  $$CustomerSitesTableAnnotationComposer get siteId {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
   Expression<T> invoicesRefs<T extends Object>(
     Expression<T> Function($$InvoicesTableAnnotationComposer a) f,
   ) {
@@ -31625,6 +34429,7 @@ class $$CustomerContactsTableTableManager
           PrefetchHooks Function({
             bool companyId,
             bool customerId,
+            bool siteId,
             bool invoicesRefs,
           })
         > {
@@ -31651,6 +34456,7 @@ class $$CustomerContactsTableTableManager
                 Value<String?> email = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerContactsCompanion(
                 id: id,
@@ -31661,6 +34467,7 @@ class $$CustomerContactsTableTableManager
                 email: email,
                 phone: phone,
                 sortOrder: sortOrder,
+                siteId: siteId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -31673,6 +34480,7 @@ class $$CustomerContactsTableTableManager
                 Value<String?> email = const Value.absent(),
                 Value<String?> phone = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomerContactsCompanion.insert(
                 id: id,
@@ -31683,6 +34491,7 @@ class $$CustomerContactsTableTableManager
                 email: email,
                 phone: phone,
                 sortOrder: sortOrder,
+                siteId: siteId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -31694,7 +34503,12 @@ class $$CustomerContactsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({companyId = false, customerId = false, invoicesRefs = false}) {
+              ({
+                companyId = false,
+                customerId = false,
+                siteId = false,
+                invoicesRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [if (invoicesRefs) db.invoices],
@@ -31740,6 +34554,21 @@ class $$CustomerContactsTableTableManager
                                     referencedColumn:
                                         $$CustomerContactsTableReferences
                                             ._customerIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
+                        if (siteId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.siteId,
+                                    referencedTable:
+                                        $$CustomerContactsTableReferences
+                                            ._siteIdTable(db),
+                                    referencedColumn:
+                                        $$CustomerContactsTableReferences
+                                            ._siteIdTable(db)
                                             .id,
                                   )
                                   as T;
@@ -31793,6 +34622,7 @@ typedef $$CustomerContactsTableProcessedTableManager =
       PrefetchHooks Function({
         bool companyId,
         bool customerId,
+        bool siteId,
         bool invoicesRefs,
       })
     >;
@@ -34802,6 +37632,7 @@ typedef $$ProjectsTableCreateCompanionBuilder =
       required DateTime createdAt,
       Value<int?> foundingYear,
       Value<int?> projectNumber,
+      Value<String?> siteId,
       Value<int> rowid,
     });
 typedef $$ProjectsTableUpdateCompanionBuilder =
@@ -34815,6 +37646,7 @@ typedef $$ProjectsTableUpdateCompanionBuilder =
       Value<DateTime> createdAt,
       Value<int?> foundingYear,
       Value<int?> projectNumber,
+      Value<String?> siteId,
       Value<int> rowid,
     });
 
@@ -34850,6 +37682,23 @@ final class $$ProjectsTableReferences
       $_db.customers,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_customerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomerSitesTable _siteIdTable(_$AppDatabase db) =>
+      db.customerSites.createAlias('projects__site_id__customer_sites__id');
+
+  $$CustomerSitesTableProcessedTableManager? get siteId {
+    final $_column = $_itemColumn<String>('site_id');
+    if ($_column == null) return null;
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_siteIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -35052,6 +37901,29 @@ class $$ProjectsTableFilterComposer
           }) => $$CustomersTableFilterComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableFilterComposer get siteId {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -35301,6 +38173,29 @@ class $$ProjectsTableOrderingComposer
     );
     return composer;
   }
+
+  $$CustomerSitesTableOrderingComposer get siteId {
+    final $$CustomerSitesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableOrderingComposer(
+            $db: $db,
+            $table: $db.customerSites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$ProjectsTableAnnotationComposer
@@ -35374,6 +38269,29 @@ class $$ProjectsTableAnnotationComposer
           }) => $$CustomersTableAnnotationComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableAnnotationComposer get siteId {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -35551,6 +38469,7 @@ class $$ProjectsTableTableManager
           PrefetchHooks Function({
             bool companyId,
             bool customerId,
+            bool siteId,
             bool invoicesRefs,
             bool vehicleCostEntriesRefs,
             bool expensesRefs,
@@ -35581,6 +38500,7 @@ class $$ProjectsTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int?> foundingYear = const Value.absent(),
                 Value<int?> projectNumber = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion(
                 id: id,
@@ -35592,6 +38512,7 @@ class $$ProjectsTableTableManager
                 createdAt: createdAt,
                 foundingYear: foundingYear,
                 projectNumber: projectNumber,
+                siteId: siteId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -35605,6 +38526,7 @@ class $$ProjectsTableTableManager
                 required DateTime createdAt,
                 Value<int?> foundingYear = const Value.absent(),
                 Value<int?> projectNumber = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ProjectsCompanion.insert(
                 id: id,
@@ -35616,6 +38538,7 @@ class $$ProjectsTableTableManager
                 createdAt: createdAt,
                 foundingYear: foundingYear,
                 projectNumber: projectNumber,
+                siteId: siteId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -35630,6 +38553,7 @@ class $$ProjectsTableTableManager
               ({
                 companyId = false,
                 customerId = false,
+                siteId = false,
                 invoicesRefs = false,
                 vehicleCostEntriesRefs = false,
                 expensesRefs = false,
@@ -35685,6 +38609,19 @@ class $$ProjectsTableTableManager
                                         ._customerIdTable(db),
                                     referencedColumn: $$ProjectsTableReferences
                                         ._customerIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (siteId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.siteId,
+                                    referencedTable: $$ProjectsTableReferences
+                                        ._siteIdTable(db),
+                                    referencedColumn: $$ProjectsTableReferences
+                                        ._siteIdTable(db)
                                         .id,
                                   )
                                   as T;
@@ -35843,6 +38780,7 @@ typedef $$ProjectsTableProcessedTableManager =
       PrefetchHooks Function({
         bool companyId,
         bool customerId,
+        bool siteId,
         bool invoicesRefs,
         bool vehicleCostEntriesRefs,
         bool expensesRefs,
@@ -35903,6 +38841,10 @@ typedef $$InvoicesTableCreateCompanionBuilder =
       Value<DateTime?> dueDate,
       Value<PaymentStatus> paymentStatus,
       Value<DateTime?> paidAt,
+      Value<String?> siteId,
+      Value<String?> siteDetail,
+      Value<String?> siteSnapshot,
+      Value<String?> addressChoice,
       Value<int> rowid,
     });
 typedef $$InvoicesTableUpdateCompanionBuilder =
@@ -35957,6 +38899,10 @@ typedef $$InvoicesTableUpdateCompanionBuilder =
       Value<DateTime?> dueDate,
       Value<PaymentStatus> paymentStatus,
       Value<DateTime?> paidAt,
+      Value<String?> siteId,
+      Value<String?> siteDetail,
+      Value<String?> siteSnapshot,
+      Value<String?> addressChoice,
       Value<int> rowid,
     });
 
@@ -36044,6 +38990,23 @@ final class $$InvoicesTableReferences
       $_db.customerContacts,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_contactIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomerSitesTable _siteIdTable(_$AppDatabase db) =>
+      db.customerSites.createAlias('invoices__site_id__customer_sites__id');
+
+  $$CustomerSitesTableProcessedTableManager? get siteId {
+    final $_column = $_itemColumn<String>('site_id');
+    if ($_column == null) return null;
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_siteIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -36380,6 +39343,21 @@ class $$InvoicesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get siteSnapshot => $composableBuilder(
+    column: $table.siteSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get addressChoice => $composableBuilder(
+    column: $table.addressChoice,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CompaniesTableFilterComposer get companyId {
     final $$CompaniesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -36486,6 +39464,29 @@ class $$InvoicesTableFilterComposer
           }) => $$CustomerContactsTableFilterComposer(
             $db: $db,
             $table: $db.customerContacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableFilterComposer get siteId {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -36855,6 +39856,21 @@ class $$InvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get siteSnapshot => $composableBuilder(
+    column: $table.siteSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get addressChoice => $composableBuilder(
+    column: $table.addressChoice,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CompaniesTableOrderingComposer get companyId {
     final $$CompaniesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -36961,6 +39977,29 @@ class $$InvoicesTableOrderingComposer
           }) => $$CustomerContactsTableOrderingComposer(
             $db: $db,
             $table: $db.customerContacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableOrderingComposer get siteId {
+    final $$CustomerSitesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableOrderingComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -37188,6 +40227,21 @@ class $$InvoicesTableAnnotationComposer
   GeneratedColumn<DateTime> get paidAt =>
       $composableBuilder(column: $table.paidAt, builder: (column) => column);
 
+  GeneratedColumn<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get siteSnapshot => $composableBuilder(
+    column: $table.siteSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get addressChoice => $composableBuilder(
+    column: $table.addressChoice,
+    builder: (column) => column,
+  );
+
   $$CompaniesTableAnnotationComposer get companyId {
     final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -37294,6 +40348,29 @@ class $$InvoicesTableAnnotationComposer
           }) => $$CustomerContactsTableAnnotationComposer(
             $db: $db,
             $table: $db.customerContacts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableAnnotationComposer get siteId {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -37448,6 +40525,7 @@ class $$InvoicesTableTableManager
             bool convertedFromId,
             bool projectId,
             bool contactId,
+            bool siteId,
             bool invoiceItemsRefs,
             bool bankTransactionsRefs,
             bool purchaseOrdersRefs,
@@ -37518,6 +40596,10 @@ class $$InvoicesTableTableManager
                 Value<DateTime?> dueDate = const Value.absent(),
                 Value<PaymentStatus> paymentStatus = const Value.absent(),
                 Value<DateTime?> paidAt = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
+                Value<String?> siteDetail = const Value.absent(),
+                Value<String?> siteSnapshot = const Value.absent(),
+                Value<String?> addressChoice = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoicesCompanion(
                 id: id,
@@ -37570,6 +40652,10 @@ class $$InvoicesTableTableManager
                 dueDate: dueDate,
                 paymentStatus: paymentStatus,
                 paidAt: paidAt,
+                siteId: siteId,
+                siteDetail: siteDetail,
+                siteSnapshot: siteSnapshot,
+                addressChoice: addressChoice,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -37624,6 +40710,10 @@ class $$InvoicesTableTableManager
                 Value<DateTime?> dueDate = const Value.absent(),
                 Value<PaymentStatus> paymentStatus = const Value.absent(),
                 Value<DateTime?> paidAt = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
+                Value<String?> siteDetail = const Value.absent(),
+                Value<String?> siteSnapshot = const Value.absent(),
+                Value<String?> addressChoice = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoicesCompanion.insert(
                 id: id,
@@ -37676,6 +40766,10 @@ class $$InvoicesTableTableManager
                 dueDate: dueDate,
                 paymentStatus: paymentStatus,
                 paidAt: paidAt,
+                siteId: siteId,
+                siteDetail: siteDetail,
+                siteSnapshot: siteSnapshot,
+                addressChoice: addressChoice,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -37693,6 +40787,7 @@ class $$InvoicesTableTableManager
                 convertedFromId = false,
                 projectId = false,
                 contactId = false,
+                siteId = false,
                 invoiceItemsRefs = false,
                 bankTransactionsRefs = false,
                 purchaseOrdersRefs = false,
@@ -37785,6 +40880,19 @@ class $$InvoicesTableTableManager
                                         ._contactIdTable(db),
                                     referencedColumn: $$InvoicesTableReferences
                                         ._contactIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (siteId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.siteId,
+                                    referencedTable: $$InvoicesTableReferences
+                                        ._siteIdTable(db),
+                                    referencedColumn: $$InvoicesTableReferences
+                                        ._siteIdTable(db)
                                         .id,
                                   )
                                   as T;
@@ -37925,6 +41033,7 @@ typedef $$InvoicesTableProcessedTableManager =
         bool convertedFromId,
         bool projectId,
         bool contactId,
+        bool siteId,
         bool invoiceItemsRefs,
         bool bankTransactionsRefs,
         bool purchaseOrdersRefs,
@@ -40572,6 +43681,8 @@ typedef $$RecurringInvoiceTemplatesTableCreateCompanionBuilder =
       Value<String?> notes,
       Value<bool> active,
       required DateTime createdAt,
+      Value<String?> siteId,
+      Value<String?> siteDetail,
       Value<int> rowid,
     });
 typedef $$RecurringInvoiceTemplatesTableUpdateCompanionBuilder =
@@ -40586,6 +43697,8 @@ typedef $$RecurringInvoiceTemplatesTableUpdateCompanionBuilder =
       Value<String?> notes,
       Value<bool> active,
       Value<DateTime> createdAt,
+      Value<String?> siteId,
+      Value<String?> siteDetail,
       Value<int> rowid,
     });
 
@@ -40630,6 +43743,23 @@ final class $$RecurringInvoiceTemplatesTableReferences
       $_db.customers,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_customerIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CustomerSitesTable _siteIdTable(_$AppDatabase db) => db.customerSites
+      .createAlias('recurring_invoice_templates__site_id__customer_sites__id');
+
+  $$CustomerSitesTableProcessedTableManager? get siteId {
+    final $_column = $_itemColumn<String>('site_id');
+    if ($_column == null) return null;
+    final manager = $$CustomerSitesTableTableManager(
+      $_db,
+      $_db.customerSites,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_siteIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -40714,6 +43844,11 @@ class $$RecurringInvoiceTemplatesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$CompaniesTableFilterComposer get companyId {
     final $$CompaniesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -40751,6 +43886,29 @@ class $$RecurringInvoiceTemplatesTableFilterComposer
           }) => $$CustomersTableFilterComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableFilterComposer get siteId {
+    final $$CustomerSitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableFilterComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -40839,6 +43997,11 @@ class $$RecurringInvoiceTemplatesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CompaniesTableOrderingComposer get companyId {
     final $$CompaniesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -40876,6 +44039,29 @@ class $$RecurringInvoiceTemplatesTableOrderingComposer
           }) => $$CustomersTableOrderingComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableOrderingComposer get siteId {
+    final $$CustomerSitesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableOrderingComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -40923,6 +44109,11 @@ class $$RecurringInvoiceTemplatesTableAnnotationComposer
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
+  GeneratedColumn<String> get siteDetail => $composableBuilder(
+    column: $table.siteDetail,
+    builder: (column) => column,
+  );
+
   $$CompaniesTableAnnotationComposer get companyId {
     final $$CompaniesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -40960,6 +44151,29 @@ class $$RecurringInvoiceTemplatesTableAnnotationComposer
           }) => $$CustomersTableAnnotationComposer(
             $db: $db,
             $table: $db.customers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CustomerSitesTableAnnotationComposer get siteId {
+    final $$CustomerSitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.customerSites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CustomerSitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.customerSites,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -41018,6 +44232,7 @@ class $$RecurringInvoiceTemplatesTableTableManager
           PrefetchHooks Function({
             bool companyId,
             bool customerId,
+            bool siteId,
             bool recurringInvoiceTemplateItemsRefs,
           })
         > {
@@ -41055,6 +44270,8 @@ class $$RecurringInvoiceTemplatesTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<String?> siteId = const Value.absent(),
+                Value<String?> siteDetail = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecurringInvoiceTemplatesCompanion(
                 id: id,
@@ -41067,6 +44284,8 @@ class $$RecurringInvoiceTemplatesTableTableManager
                 notes: notes,
                 active: active,
                 createdAt: createdAt,
+                siteId: siteId,
+                siteDetail: siteDetail,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -41081,6 +44300,8 @@ class $$RecurringInvoiceTemplatesTableTableManager
                 Value<String?> notes = const Value.absent(),
                 Value<bool> active = const Value.absent(),
                 required DateTime createdAt,
+                Value<String?> siteId = const Value.absent(),
+                Value<String?> siteDetail = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RecurringInvoiceTemplatesCompanion.insert(
                 id: id,
@@ -41093,6 +44314,8 @@ class $$RecurringInvoiceTemplatesTableTableManager
                 notes: notes,
                 active: active,
                 createdAt: createdAt,
+                siteId: siteId,
+                siteDetail: siteDetail,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -41110,6 +44333,7 @@ class $$RecurringInvoiceTemplatesTableTableManager
               ({
                 companyId = false,
                 customerId = false,
+                siteId = false,
                 recurringInvoiceTemplateItemsRefs = false,
               }) {
                 return PrefetchHooks(
@@ -41164,6 +44388,21 @@ class $$RecurringInvoiceTemplatesTableTableManager
                                   )
                                   as T;
                         }
+                        if (siteId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.siteId,
+                                    referencedTable:
+                                        $$RecurringInvoiceTemplatesTableReferences
+                                            ._siteIdTable(db),
+                                    referencedColumn:
+                                        $$RecurringInvoiceTemplatesTableReferences
+                                            ._siteIdTable(db)
+                                            .id,
+                                  )
+                                  as T;
+                        }
 
                         return state;
                       },
@@ -41214,6 +44453,7 @@ typedef $$RecurringInvoiceTemplatesTableProcessedTableManager =
       PrefetchHooks Function({
         bool companyId,
         bool customerId,
+        bool siteId,
         bool recurringInvoiceTemplateItemsRefs,
       })
     >;
@@ -49315,6 +52555,8 @@ class $AppDatabaseManager {
       $$CompaniesTableTableManager(_db, _db.companies);
   $$CustomersTableTableManager get customers =>
       $$CustomersTableTableManager(_db, _db.customers);
+  $$CustomerSitesTableTableManager get customerSites =>
+      $$CustomerSitesTableTableManager(_db, _db.customerSites);
   $$PaymentTermsTableTableManager get paymentTerms =>
       $$PaymentTermsTableTableManager(_db, _db.paymentTerms);
   $$CustomerContactsTableTableManager get customerContacts =>

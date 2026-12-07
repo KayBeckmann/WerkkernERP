@@ -13,6 +13,7 @@ part 'database.g.dart';
   tables: [
     Companies,
     Customers,
+    CustomerSites,
     PaymentTerms,
     CustomerContacts,
     Suppliers,
@@ -53,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 49;
+  int get schemaVersion => 50;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -521,6 +522,38 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 49 && !(await _columnNames('invoices')).contains('service_date_end')) {
             await migrator.addColumn(invoices, invoices.serviceDateEnd);
+          }
+          if (from < 50) {
+            // Rechnungsanschrift und Standorte (Kay, 07.12.2026). Tabellen,
+            // die ältere Stufen per createTable angelegt haben, tragen die
+            // Spalten schon — deshalb je Spalte prüfen.
+            await migrator.createTable(customerSites);
+            Future<void> add(TableInfo table, String name, List<GeneratedColumn> columns) async {
+              final existing = await _columnNames(name);
+              for (final column in columns) {
+                if (!existing.contains(column.name)) await migrator.addColumn(table, column);
+              }
+            }
+
+            await add(customers, 'customers', [
+              customers.billingRecipient,
+              customers.billingStreet,
+              customers.billingPostalCode,
+              customers.billingCity,
+              customers.billingCountryCode,
+            ]);
+            await add(customerContacts, 'customer_contacts', [customerContacts.siteId]);
+            await add(invoices, 'invoices', [
+              invoices.siteId,
+              invoices.siteDetail,
+              invoices.siteSnapshot,
+              invoices.addressChoice,
+            ]);
+            await add(projects, 'projects', [projects.siteId]);
+            await add(recurringInvoiceTemplates, 'recurring_invoice_templates', [
+              recurringInvoiceTemplates.siteId,
+              recurringInvoiceTemplates.siteDetail,
+            ]);
           }
         },
       );

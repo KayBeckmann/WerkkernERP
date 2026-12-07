@@ -33,7 +33,7 @@ void main() {
   tearDown(() => db.close());
 
   ContactInput input(String name, {String? id, String? role}) =>
-      (id: id, name: name, role: role, email: null, phone: null);
+      (id: id, name: name, role: role, email: null, phone: null, siteId: null);
 
   test('Ersetzen: IDs bleiben, Reihenfolge folgt der Eingabe, fehlende entfallen', () async {
     final first = await contacts.replaceForCustomer(

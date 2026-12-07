@@ -67,7 +67,24 @@ void main() {
     );
     await CompanyRepository(db).update(company);
     final companyId = company.id;
-    final customer = await CustomerRepository(db).create(companyId: companyId, name: 'Meyer', address: 'Weg 2');
+    var customer = await CustomerRepository(db).create(companyId: companyId, name: 'Meyer', address: 'Weg 2');
+    // Rechnungsanschrift und Standort (Kay, 07.12.2026) ziehen mit um.
+    customer = customer.copyWith(
+      billingRecipient: const Value('c/o Hausverwaltung Ostsee'),
+      billingStreet: const Value('Postfach 12'),
+      billingPostalCode: const Value('24103'),
+      billingCity: const Value('Kiel'),
+    );
+    await CustomerRepository(db).update(companyId: companyId, customer: customer);
+    final site = await CustomerSiteRepository(db).create(
+      companyId: companyId,
+      customerId: customer.id,
+      name: 'Objekt Hafen',
+      reference: 'O-7',
+      street: 'Kai 3',
+      postalCode: '24103',
+      city: 'Kiel',
+    );
     final supplier = await SupplierRepository(db).create(companyId: companyId, name: 'Großhandel Nord');
     final articles = ArticleRepository(db);
     final cable = await articles.create(companyId: companyId, name: 'NYM 3x1,5', unit: 'm', manualSalePriceCents: 150);
@@ -166,6 +183,8 @@ void main() {
       issueDate: today,
       serviceDate: today,
       dueDate: today.subtract(const Duration(days: 20)),
+      siteId: Value(site.id),
+      siteDetail: 'Whg. 3',
       items: [
         InvoiceItemInput(
           kind: InvoiceItemKind.text,
@@ -311,6 +330,13 @@ void main() {
       Decimal.parse((await times.totalHoursForProject(companyId: companyId, projectId: project.id)).toString()),
     );
     expect(detail.hoursCostCents, (await times.totalCostForProject(companyId: companyId, projectId: project.id)).cents);
+
+    // Standort und Rechnungsanschrift sind online angekommen.
+    final onlineSites = (await client.customers()).single.sites;
+    expect([for (final s in onlineSites) s.name], ['Objekt Hafen']);
+    final onlineOpen = (await client.documents(siteId: onlineSites.single.id)).single;
+    expect(onlineOpen.siteSnapshot?['detail'], 'Whg. 3');
+    expect(onlineOpen.customerSnapshotAddress, 'c/o Hausverwaltung Ostsee\nPostfach 12\n24103 Kiel');
 
     // Nächste Rechnung online = Offline-Folgenummer.
     final lastInvoice = (await (db.select(

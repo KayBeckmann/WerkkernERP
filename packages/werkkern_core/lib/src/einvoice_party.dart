@@ -8,18 +8,23 @@ library;
 /// Strukturierte Anschrift (BG-5/BG-8): Straße mit Hausnummer, PLZ, Ort,
 /// Ländercode ISO 3166-1 alpha-2.
 class PostalAddress {
-  const PostalAddress({this.street, this.postalCode, this.city, this.countryCode = 'DE'});
+  const PostalAddress({this.street, this.postalCode, this.city, this.countryCode = 'DE', this.additionalLine});
 
   final String? street;
   final String? postalCode;
   final String? city;
   final String countryCode;
 
+  /// Zusatzzeile (BT-51/BT-163), z. B. Empfänger einer abweichenden
+  /// Rechnungsanschrift wie „Buchhaltung“ oder „c/o Hausverwaltung“.
+  final String? additionalLine;
+
   bool get isComplete => _has(street) && _has(postalCode) && _has(city) && countryCode.length == 2;
 
   /// Mehrzeilige Darstellung, z. B. fürs PDF — ohne Land, wenn `DE`.
   String? get display {
     final lines = [
+      if (_has(additionalLine)) additionalLine!.trim(),
       if (_has(street)) street!.trim(),
       if (_has(postalCode) || _has(city)) [postalCode, city].where(_has).map((s) => s!.trim()).join(' '),
       if (countryCode != 'DE') countryNames[countryCode] ?? countryCode,
@@ -27,14 +32,26 @@ class PostalAddress {
     return lines.isEmpty ? null : lines.join('\n');
   }
 
-  Map<String, Object?> toJson() =>
-      {'street': street, 'postalCode': postalCode, 'city': city, 'countryCode': countryCode};
+  /// Einzeilig („Hauptstr. 5, 24103 Kiel“), `null` ohne Angaben.
+  String? get inline {
+    final text = display;
+    return text?.replaceAll('\n', ', ');
+  }
+
+  Map<String, Object?> toJson() => {
+        'street': street,
+        'postalCode': postalCode,
+        'city': city,
+        'countryCode': countryCode,
+        if (_has(additionalLine)) 'additionalLine': additionalLine,
+      };
 
   factory PostalAddress.fromJson(Map<String, Object?> j) => PostalAddress(
         street: j['street'] as String?,
         postalCode: j['postalCode'] as String?,
         city: j['city'] as String?,
         countryCode: (j['countryCode'] as String?)?.toUpperCase() ?? 'DE',
+        additionalLine: j['additionalLine'] as String?,
       );
 }
 
@@ -212,18 +229,51 @@ enum EInvoiceFormat {
 /// Beim Finalisieren eingefrorene Parteien — unabhängig von späteren
 /// Stammdatenänderungen (wie die übrigen Schnappschüsse).
 class EInvoiceSnapshot {
-  const EInvoiceSnapshot({required this.seller, required this.buyer, this.format = EInvoiceFormat.zugferd});
+  const EInvoiceSnapshot({
+    required this.seller,
+    required this.buyer,
+    this.format = EInvoiceFormat.zugferd,
+    this.shipTo,
+  });
 
   final EInvoiceParty seller;
   final EInvoiceParty buyer;
   final EInvoiceFormat format;
 
-  Map<String, Object?> toJson() => {'seller': seller.toJson(), 'buyer': buyer.toJson(), 'format': format.name};
+  /// Standort des Kunden als Lieferanschrift (BG-13/BG-15), Kay 07.12.2026.
+  final EInvoiceShipTo? shipTo;
+
+  Map<String, Object?> toJson() => {
+        'seller': seller.toJson(),
+        'buyer': buyer.toJson(),
+        'format': format.name,
+        if (shipTo != null) 'shipTo': shipTo!.toJson(),
+      };
 
   factory EInvoiceSnapshot.fromJson(Map<String, Object?> j) => EInvoiceSnapshot(
         seller: EInvoiceParty.fromJson((j['seller'] as Map).cast()),
         buyer: EInvoiceParty.fromJson((j['buyer'] as Map).cast()),
         format: EInvoiceFormat.parse(j['format'] as String?),
+        shipTo: j['shipTo'] is Map ? EInvoiceShipTo.fromJson((j['shipTo'] as Map).cast()) : null,
+      );
+}
+
+/// Lieferanschrift (BG-13): Name (BT-70), Standortkennung (BT-71) und
+/// Anschrift (BG-15). Die Anschrift darf unvollständig sein — eine
+/// Baustelle hat nicht immer schon Straße und Hausnummer.
+class EInvoiceShipTo {
+  const EInvoiceShipTo({required this.name, this.locationId, this.address = const PostalAddress()});
+
+  final String name;
+  final String? locationId;
+  final PostalAddress address;
+
+  Map<String, Object?> toJson() => {'name': name, 'locationId': locationId, 'address': address.toJson()};
+
+  factory EInvoiceShipTo.fromJson(Map<String, Object?> j) => EInvoiceShipTo(
+        name: j['name'] as String? ?? '',
+        locationId: j['locationId'] as String?,
+        address: j['address'] is Map ? PostalAddress.fromJson((j['address'] as Map).cast()) : const PostalAddress(),
       );
 }
 

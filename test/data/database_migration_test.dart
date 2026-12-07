@@ -915,4 +915,48 @@ void main() {
       await db.close();
     }
   });
+
+  test('Migration v49→v50: Rechnungsanschrift und Standorte, Bestand unverändert', () async {
+    final file = File(dbPath);
+    var db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    final company = await CompanyRepository(db).create(name: 'Firma vor Standorten');
+    final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Vermietung Nord', address: 'Am Markt 1, 23966 Wismar');
+    final invoice = await InvoiceRepository(db, NumberSequenceRepository(db)).createDraft(
+      companyId: company.id,
+      customerId: customer.id,
+      issueDate: DateTime(2026, 12, 1),
+      serviceDate: DateTime(2026, 12, 1),
+    );
+    await db.close();
+
+    final raw = sqlite3.open(dbPath);
+    for (final c in ['billing_recipient', 'billing_street', 'billing_postal_code', 'billing_city', 'billing_country_code']) {
+      raw.execute('ALTER TABLE customers DROP COLUMN $c;');
+    }
+    raw.execute('ALTER TABLE customer_contacts DROP COLUMN site_id;');
+    for (final c in ['site_id', 'site_detail', 'site_snapshot', 'address_choice']) {
+      raw.execute('ALTER TABLE invoices DROP COLUMN $c;');
+    }
+    raw.execute('ALTER TABLE projects DROP COLUMN site_id;');
+    raw.execute('ALTER TABLE recurring_invoice_templates DROP COLUMN site_id;');
+    raw.execute('ALTER TABLE recurring_invoice_templates DROP COLUMN site_detail;');
+    raw.execute('DROP TABLE customer_sites;');
+    raw.execute('PRAGMA user_version = 49;');
+    raw.close();
+
+    db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    try {
+      final migrated = (await CustomerRepository(db).findById(companyId: company.id, id: customer.id))!;
+      expect(migrated.address, 'Am Markt 1, 23966 Wismar');
+      expect(migrated.billingStreet, isNull);
+      expect(await CustomerSiteRepository(db).listForCustomer(companyId: company.id, customerId: customer.id), isEmpty);
+      final doc = (await InvoiceRepository(db, NumberSequenceRepository(db)).findById(companyId: company.id, id: invoice.id))!;
+      expect(doc.siteId, isNull);
+      expect(doc.addressChoice, isNull);
+      final site = await CustomerSiteRepository(db).create(companyId: company.id, customerId: customer.id, name: 'Objekt Hafen');
+      expect(site.countryCode, 'DE');
+    } finally {
+      await db.close();
+    }
+  });
 }

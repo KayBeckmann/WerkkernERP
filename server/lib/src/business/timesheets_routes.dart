@@ -62,11 +62,24 @@ class TimeSheetRoutes {
     final project = sheet.projectId == null ? null : await business.findProject(companyId, sheet.projectId!);
     final customerId = document?.customerId ?? project?.customerId;
     final customer = customerId == null ? null : await business.findCustomer(companyId, customerId);
+    // Leistungsort (Kay, 07.12.2026): finalisiert eingefroren, sonst live.
+    final site = document?.siteSnapshot != null
+        ? jsonDecode(document!.siteSnapshot!)
+        : customer == null
+            ? null
+            : resolveDocumentAddressing(
+                kind: document?.kind ?? 'order',
+                customer: customer,
+                siteId: document?.siteId ?? project?.siteId,
+                siteDetail: document?.siteDetail,
+                contactId: document?.contactId,
+              ).site?.toJson();
     return jsonOk({
       ...sheet.toJson(withSignature: true),
       'documentNumber': document?.number,
       'projectName': project?.name,
       'customerName': customer?.name,
+      'site': site,
       'entries': [for (final e in entries) e.toJson()],
       'totalHours': entries.fold<Decimal>(Decimal.zero, (sum, e) => sum + Decimal.parse(e.hours)).toString(),
     }, status: status);

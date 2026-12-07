@@ -59,6 +59,8 @@ Future<int> runRecurringInvoiceJob({
           updatedAt: now,
           version: 1,
           projectId: template.projectId,
+          siteId: template.siteId,
+          siteDetail: template.siteDetail,
         ),
         items: [
           for (final i in items)

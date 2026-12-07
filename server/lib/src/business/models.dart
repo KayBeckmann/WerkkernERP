@@ -32,11 +32,47 @@ class Customer {
     this.skontoMode = 'company',
     this.skontoPercent,
     this.skontoDays,
+    this.billingRecipient,
+    this.billingStreet,
+    this.billingPostalCode,
+    this.billingCity,
+    this.billingCountryCode,
+    this.sites = const [],
   });
   final String id;
   final String companyId;
   final String name;
   final String? address;
+
+  /// Abweichende Rechnungsanschrift (Kay, 07.12.2026); gilt erst mit
+  /// Straße, PLZ und Ort ([billingAddress]).
+  final String? billingRecipient;
+  final String? billingStreet;
+  final String? billingPostalCode;
+  final String? billingCity;
+  final String? billingCountryCode;
+
+  /// Standorte (Niederlassung, Objekt, Baustelle …), aktive zuerst.
+  final List<CustomerSite> sites;
+
+  PostalAddress? get billingAddress => billingAddressFromFields(
+        recipient: billingRecipient,
+        street: billingStreet,
+        postalCode: billingPostalCode,
+        city: billingCity,
+        countryCode: billingCountryCode,
+      );
+
+  /// Hauptanschrift strukturiert, Freitext als Rückfall.
+  PostalAddress get mainAddress => addressFromFields(
+        street: street,
+        postalCode: postalCode,
+        city: city,
+        countryCode: countryCode,
+        freeText: address,
+      );
+
+  CustomerSite? site(String? id) => id == null ? null : sites.where((s) => s.id == id).firstOrNull;
 
   /// A2-Nachtrag: abweichende Zahlungsbedingung und Skonto-Modus
   /// (`company`/`none`/`custom`).
@@ -72,7 +108,7 @@ class Customer {
 
   CustomerContact? contact(String? id) => id == null ? null : contacts.where((c) => c.id == id).firstOrNull;
 
-  Customer withContacts(List<CustomerContact> contacts) => Customer(
+  Customer withContacts(List<CustomerContact> contacts, {List<CustomerSite>? sites}) => Customer(
         id: id,
         companyId: companyId,
         name: name,
@@ -95,6 +131,12 @@ class Customer {
         skontoMode: skontoMode,
         skontoPercent: skontoPercent,
         skontoDays: skontoDays,
+        billingRecipient: billingRecipient,
+        billingStreet: billingStreet,
+        billingPostalCode: billingPostalCode,
+        billingCity: billingCity,
+        billingCountryCode: billingCountryCode,
+        sites: sites ?? this.sites,
       );
 
   Customer copyWithPaymentTerm(String? termId) => Customer(
@@ -120,6 +162,12 @@ class Customer {
         skontoMode: skontoMode,
         skontoPercent: skontoPercent,
         skontoDays: skontoDays,
+        billingRecipient: billingRecipient,
+        billingStreet: billingStreet,
+        billingPostalCode: billingPostalCode,
+        billingCity: billingCity,
+        billingCountryCode: billingCountryCode,
+        sites: sites,
       );
 
   Map<String, Object?> toJson() => {
@@ -144,6 +192,60 @@ class Customer {
         'skontoMode': skontoMode,
         'skontoPercent': skontoPercent,
         'skontoDays': skontoDays,
+        'billingRecipient': billingRecipient,
+        'billingStreet': billingStreet,
+        'billingPostalCode': billingPostalCode,
+        'billingCity': billingCity,
+        'billingCountryCode': billingCountryCode,
+        'sites': [for (final s in sites) s.toJson()],
+      };
+}
+
+/// Standort eines Kunden (Kay, 07.12.2026): Niederlassung, Filiale,
+/// Mietobjekt, Baustelle oder Werk. Mit Belegen, Projekten oder
+/// wiederkehrenden Rechnungen wird er archiviert statt gelöscht.
+class CustomerSite {
+  const CustomerSite({
+    required this.id,
+    required this.companyId,
+    required this.customerId,
+    required this.name,
+    this.reference,
+    this.street,
+    this.postalCode,
+    this.city,
+    this.countryCode = 'DE',
+    this.notes,
+    this.archived = false,
+    required this.createdAt,
+  });
+  final String id;
+  final String companyId;
+  final String customerId;
+  final String name;
+
+  /// Standort- oder Kostenstellennummer des Kunden.
+  final String? reference;
+  final String? street;
+  final String? postalCode;
+  final String? city;
+  final String countryCode;
+  final String? notes;
+  final bool archived;
+  final DateTime createdAt;
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'customerId': customerId,
+        'name': name,
+        'reference': reference,
+        'street': street,
+        'postalCode': postalCode,
+        'city': city,
+        'countryCode': countryCode,
+        'notes': notes,
+        'archived': archived,
+        'createdAt': createdAt.toIso8601String(),
       };
 }
 
@@ -159,6 +261,7 @@ class CustomerContact {
     this.email,
     this.phone,
     this.sortOrder = 0,
+    this.siteId,
   });
   final String id;
   final String companyId;
@@ -171,7 +274,11 @@ class CustomerContact {
   final String? phone;
   final int sortOrder;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'role': role, 'email': email, 'phone': phone};
+  /// Ansprechpartner vor Ort an diesem Standort; `null` = ganzer Kunde.
+  final String? siteId;
+
+  Map<String, Object?> toJson() =>
+      {'id': id, 'name': name, 'role': role, 'email': email, 'phone': phone, 'siteId': siteId};
 }
 
 /// Artikel wie offline: [salePriceCents] ist der **manuelle** Netto-
@@ -336,8 +443,21 @@ class Document {
     this.quoteValidUntil,
     this.pdfLayoutSnapshot,
     this.pdfLogoSnapshot,
+    this.siteId,
+    this.siteDetail,
+    this.siteSnapshot,
+    this.addressChoice,
   });
   final String id;
+
+  /// Standort des Kunden, Bereich als Freitext und beim Finalisieren
+  /// eingefrorener Stand (JSON, `SiteSnapshot`) — Kay, 07.12.2026.
+  final String? siteId;
+  final String? siteDetail;
+  final String? siteSnapshot;
+
+  /// `null` = Anschrift nach Dokumentart, sonst `main`/`billing`.
+  final String? addressChoice;
   final String? pdfLayoutSnapshot;
   final String? pdfLogoSnapshot;
   final String companyId;
@@ -464,6 +584,10 @@ class Document {
     QuoteValidity? Function()? quoteValidity,
     String? pdfLayoutSnapshot,
     String? pdfLogoSnapshot,
+    String? Function()? siteId,
+    String? Function()? siteDetail,
+    String? Function()? siteSnapshot,
+    String? Function()? addressChoice,
   }) =>
       Document(
         id: id,
@@ -519,6 +643,10 @@ class Document {
         quoteValidUntil: quoteValidity != null ? quoteValidity()?.until : quoteValidUntil,
         pdfLayoutSnapshot: pdfLayoutSnapshot ?? company?.pdfLayout ?? this.pdfLayoutSnapshot,
         pdfLogoSnapshot: pdfLogoSnapshot ?? company?.pdfLogoBase64 ?? this.pdfLogoSnapshot,
+        siteId: siteId != null ? siteId() : this.siteId,
+        siteDetail: siteDetail != null ? siteDetail() : this.siteDetail,
+        siteSnapshot: siteSnapshot != null ? siteSnapshot() : this.siteSnapshot,
+        addressChoice: addressChoice != null ? addressChoice() : this.addressChoice,
       );
 
   Map<String, Object?> toJson() => {
@@ -560,6 +688,10 @@ class Document {
         'dueDate': dueDate == null ? null : _date(dueDate!),
         'projectId': projectId,
         'contactId': contactId,
+        'siteId': siteId,
+        'siteDetail': siteDetail,
+        'siteSnapshot': siteSnapshot == null ? null : jsonDecode(siteSnapshot!),
+        'addressChoice': addressChoice,
         'eInvoiceSnapshot': eInvoiceSnapshot == null ? null : jsonDecode(eInvoiceSnapshot!),
         'paymentTerm': paymentTermLabel == null
             ? null
@@ -705,11 +837,15 @@ class Project {
     required this.foundingYear,
     required this.projectNumber,
     required this.createdAt,
+    this.siteId,
   });
   final String id;
   final String companyId;
   final String name;
   final String? customerId;
+
+  /// Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+  final String? siteId;
 
   /// Freitext wie offline (z. B. Ansprechpartner vor Ort, Zugang).
   final String? notes;
@@ -734,6 +870,7 @@ class Project {
         'projectNumber': projectNumber,
         'displayNumber': displayNumber,
         'createdAt': createdAt.toIso8601String(),
+        'siteId': siteId,
       };
 }
 
@@ -801,6 +938,7 @@ String? buildEInvoiceSnapshotJson({
   required CompanySnapshot company,
   required Customer customer,
   CustomerContact? contact,
+  DocumentAddressing? addressing,
 }) {
   if (!isEInvoiceDocumentKind(kind)) return null;
   return jsonEncode(
@@ -823,13 +961,7 @@ String? buildEInvoiceSnapshotJson({
       ),
       buyer: EInvoiceParty(
         name: customer.name,
-        address: addressFromFields(
-          street: customer.street,
-          postalCode: customer.postalCode,
-          city: customer.city,
-          countryCode: customer.countryCode,
-          freeText: customer.address,
-        ),
+        address: addressing?.billingAddress ?? customer.mainAddress,
         vatId: customer.vatId,
         email: customer.invoiceEmail ?? contact?.email ?? customer.email,
         phone: customer.phone,
@@ -837,6 +969,51 @@ String? buildEInvoiceSnapshotJson({
         leitwegId: customer.leitwegId,
       ),
       format: EInvoiceFormat.parse(customer.eInvoiceFormat),
+      shipTo: addressing?.site?.shipTo,
     ).toJson(),
+  );
+}
+
+/// Anschrift und Standort eines Belegs zum Finalisierungszeitpunkt (Kay,
+/// 07.12.2026). [billingAddress] ist gesetzt, wenn der Beleg an die
+/// abweichende Rechnungsanschrift geht; [customerAddress] ist der Text
+/// fürs Adressfeld (Empfängerzeile, Straße, PLZ Ort).
+class DocumentAddressing {
+  const DocumentAddressing({this.billingAddress, this.customerAddress, this.site});
+  final PostalAddress? billingAddress;
+  final String? customerAddress;
+  final SiteSnapshot? site;
+}
+
+/// Ansprechpartner vor Ort: die Kontaktperson des Belegs, wenn sie zum
+/// Standort gehört, sonst die erste des Standorts.
+DocumentAddressing resolveDocumentAddressing({
+  required String kind,
+  required Customer customer,
+  String? addressChoice,
+  String? siteId,
+  String? siteDetail,
+  String? contactId,
+}) {
+  final billing = customer.billingAddress;
+  final useBilling = usesBillingAddress(kind: kind, choice: addressChoice, hasBillingAddress: billing != null);
+  final site = customer.site(siteId);
+  final siteContacts = [for (final c in customer.contacts) if (site != null && c.siteId == site.id) c];
+  final onSite = siteContacts.where((c) => c.id == contactId).firstOrNull ?? siteContacts.firstOrNull;
+  return DocumentAddressing(
+    billingAddress: useBilling ? billing : null,
+    // Ohne Freitext die strukturierte Hauptanschrift (bisher blieb das Feld leer).
+    customerAddress: useBilling ? billing!.display : (customer.address ?? customer.mainAddress.display),
+    site: siteSnapshotFrom(
+      name: site?.name,
+      reference: site?.reference,
+      street: site?.street,
+      postalCode: site?.postalCode,
+      city: site?.city,
+      countryCode: site?.countryCode,
+      detail: siteDetail,
+      contactName: onSite?.name,
+      contactPhone: onSite?.phone,
+    ),
   );
 }

@@ -52,6 +52,8 @@ EInvoiceData? eInvoiceDataForInvoice({
     ],
     referencedInvoiceNumber: referencedInvoiceNumber,
     referencedInvoiceDate: referencedInvoiceDate,
+    // Standort als Lieferanschrift (Kay, 07.12.2026).
+    shipTo: snapshot?.shipTo ?? SiteSnapshot.decode(invoice.siteSnapshot)?.shipTo,
     terms: invoice.paymentTermLabel == null || invoice.paymentNetDays == null
         ? null
         : DocumentPaymentTerms(
@@ -154,6 +156,8 @@ EInvoiceData? eInvoiceDataForOnlineDocument(
             skontoDays: document.paymentTerm!.skontoDays,
           ),
     referencedInvoiceNumber: document.kind == 'creditNote' ? document.convertedFromNumber : null,
+    shipTo: snapshot?.shipTo ??
+        (document.siteForPdf == null ? null : SiteSnapshot.fromJson(document.siteForPdf!).shipTo),
     lines: [
       for (final item in document.items)
         EInvoiceLine(

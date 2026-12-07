@@ -10,6 +10,9 @@ import '../../data/repositories/invoice_repository.dart';
 import '../../data/repositories/recurring_invoice_template_repository.dart';
 import '../../domain/models/money.dart';
 import '../../domain/services/active_company_service.dart';
+import 'package:drift/drift.dart' show Value;
+
+import '../widgets/customer_sites.dart';
 import '../widgets/invoice_item_dialog.dart';
 
 /// Anlegen/Bearbeiten einer wiederkehrenden Rechnungsvorlage (C11-Kern,
@@ -89,6 +92,11 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
   DateTime _nextDueDate = DateTime.now();
   String? _customerId;
   List<Customer> _customers = [];
+
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartung je Objekt.
+  List<CustomerSite> _sites = [];
+  String? _siteId;
+  final _siteDetailCtrl = TextEditingController();
   List<Article> _articles = [];
   final List<_TemplateItem> _items = [];
 
@@ -110,7 +118,9 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
     final customerRepo = context.read<CustomerRepository>();
     final articleRepo = context.read<ArticleRepository>();
     final templateRepo = context.read<RecurringInvoiceTemplateRepository>();
+    final siteRepo = context.read<CustomerSiteRepository>();
     _customers = await customerRepo.listForCompany(companyId);
+    _sites = await siteRepo.listForCompany(companyId);
     _articles = await articleRepo.listForCompany(companyId);
     _isSmallBusinessExempt = company.isSmallBusinessExempt;
 
@@ -122,6 +132,8 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
       _interval = template.interval;
       _nextDueDate = template.nextDueDate;
       _customerId = template.customerId;
+      _siteId = template.siteId;
+      _siteDetailCtrl.text = template.siteDetail ?? '';
       final items = await templateRepo.itemsFor(template.id);
       _items.addAll([
         for (final item in items)
@@ -148,6 +160,7 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
     _labelCtrl.dispose();
     _paymentTermsCtrl.dispose();
     _notesCtrl.dispose();
+    _siteDetailCtrl.dispose();
     super.dispose();
   }
 
@@ -223,6 +236,7 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
       final items = [for (final item in _items) item.toInput()];
       final paymentTerms = _paymentTermsCtrl.text.trim().isEmpty ? null : _paymentTermsCtrl.text.trim();
       final notes = _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim();
+      final siteDetail = _siteDetailCtrl.text.trim().isEmpty ? null : _siteDetailCtrl.text.trim();
 
       if (_isEdit) {
         await repo.update(
@@ -234,6 +248,8 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
           paymentTerms: paymentTerms,
           notes: notes,
           items: items,
+          siteId: Value(_siteId),
+          siteDetail: Value(siteDetail),
         );
       } else {
         await repo.create(
@@ -245,6 +261,8 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
           paymentTerms: paymentTerms,
           notes: notes,
           items: items,
+          siteId: _siteId,
+          siteDetail: siteDetail,
         );
       }
       if (mounted) Navigator.of(context).pop();
@@ -335,12 +353,41 @@ class _RecurringInvoiceTemplateEditorScreenState extends State<RecurringInvoiceT
             decoration: const InputDecoration(labelText: 'Kunde *'),
             // Kunde ist nach dem Anlegen nicht mehr änderbar — gleiches
             // Prinzip wie bei einer Rechnung (customer ist final).
-            onChanged: _isEdit ? null : (value) => setState(() => _customerId = value),
+            onChanged: _isEdit
+                ? null
+                : (value) => setState(() {
+                      _customerId = value;
+                      _siteId = null;
+                    }),
             items: [
               for (final customer in _customers)
                 DropdownMenuItem(value: customer.id, child: Text(customer.name)),
             ],
           ),
+          SitePicker(
+            sites: [
+              for (final s in _sites)
+                if (s.customerId == _customerId)
+                  SiteData(
+                    id: s.id,
+                    name: s.name,
+                    reference: s.reference,
+                    street: s.street,
+                    postalCode: s.postalCode,
+                    city: s.city,
+                    countryCode: s.countryCode,
+                    archived: s.archived,
+                  ),
+            ],
+            value: _siteId,
+            onChanged: (value) => setState(() => _siteId = value),
+          ),
+          if (_sites.any((s) => s.customerId == _customerId))
+            TextField(
+              key: const Key('recurring-site-detail'),
+              controller: _siteDetailCtrl,
+              decoration: const InputDecoration(labelText: 'Bereich (optional)', hintText: 'z. B. Aufzug Haus B'),
+            ),
           const SizedBox(height: 8),
           DropdownButtonFormField<RecurrenceInterval>(
             isExpanded: true,

@@ -313,6 +313,26 @@ class _Parser {
     for (final (i, c) in _list(p, 'customers')) {
       final r = _R(c, 'customers[$i]');
       final customerId = _assign('customer', r.str('id'), r.path);
+      // Standorte (Formatversion 3, Kay 07.12.2026) vor den Kontaktpersonen:
+      // die verweisen auf sie. Ältere Umzugsdateien kennen sie nicht.
+      final sites = <CustomerSite>[];
+      for (final (j, x) in _listOf(c['sites'], '${r.path}.sites')) {
+        final sr = _R(x, '${r.path}.sites[$j]');
+        sites.add(CustomerSite(
+          id: _assign('site', sr.str('id'), sr.path),
+          companyId: companyId,
+          customerId: customerId,
+          name: sr.str('name'),
+          reference: sr.optStr('reference'),
+          street: sr.optStr('street'),
+          postalCode: sr.optStr('postalCode'),
+          city: sr.optStr('city'),
+          countryCode: sr.optStr('countryCode') ?? 'DE',
+          notes: sr.optStr('notes'),
+          archived: sr.boolean('archived', fallback: false),
+          createdAt: sr.time('createdAt'),
+        ));
+      }
       // Kontaktpersonen/Rechnungs-E-Mail (2026-11-09) sind optional —
       // ältere Umzugsdateien kennen sie nicht.
       final contacts = <CustomerContact>[];
@@ -327,6 +347,7 @@ class _Parser {
           email: xr.optStr('email'),
           phone: xr.optStr('phone'),
           sortOrder: xr.optInt('sortOrder') ?? j,
+          siteId: _ref('site', xr.optStr('siteId'), xr.path),
         ));
       }
       data.customers.add(
@@ -353,6 +374,12 @@ class _Parser {
           skontoMode: r.optStr('skontoMode') ?? 'company',
           skontoPercent: r.optNumber('skontoPercent'),
           skontoDays: r.optInt('skontoDays'),
+          billingRecipient: r.optStr('billingRecipient'),
+          billingStreet: r.optStr('billingStreet'),
+          billingPostalCode: r.optStr('billingPostalCode'),
+          billingCity: r.optStr('billingCity'),
+          billingCountryCode: r.optStr('billingCountryCode'),
+          sites: sites,
         ),
       );
     }
@@ -544,6 +571,7 @@ class _Parser {
           foundingYear: r.optInt('foundingYear') ?? created.year,
           projectNumber: r.optInt('projectNumber') ?? 0,
           createdAt: created,
+          siteId: _ref('site', r.optStr('siteId'), r.path),
         ),
       );
     }
@@ -603,6 +631,15 @@ class _Parser {
           dueDate: r.optDate('dueDate'),
           projectId: _ref('project', r.optStr('projectId'), r.path),
           contactId: _ref('contact', r.optStr('contactId'), r.path),
+          siteId: _ref('site', r.optStr('siteId'), r.path),
+          siteDetail: r.optStr('siteDetail'),
+          // Eingefrorener Standort wie die übrigen Schnappschüsse unverändert.
+          siteSnapshot: r.optStr('siteSnapshot'),
+          addressChoice: switch (r.optStr('addressChoice')) {
+            'main' => 'main',
+            'billing' => 'billing',
+            _ => null,
+          },
           isAdvancePayment: r.boolean('isAdvancePayment', fallback: false),
           isFixedPrice: r.boolean('isFixedPrice', fallback: false),
           introTextSnapshot: r.optStr('introTextSnapshot'),
@@ -714,6 +751,8 @@ class _Parser {
           active: r.boolean('active', fallback: true),
           createdByUserId: userId,
           createdAt: r.time('createdAt'),
+          siteId: _ref('site', r.optStr('siteId'), r.path),
+          siteDetail: r.optStr('siteDetail'),
         ),
       );
       data.recurringItems.addAll(_items(t['items'], '${r.path}.items', id));

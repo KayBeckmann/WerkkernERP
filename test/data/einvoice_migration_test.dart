@@ -140,7 +140,7 @@ void main() {
       final contact = (await contacts.replaceForCustomer(
         companyId: company.id,
         customerId: customer.id,
-        contacts: [(id: null, name: 'Erika Muster', role: 'Buchhaltung', email: 'erika@example.org', phone: null)],
+        contacts: [(id: null, name: 'Erika Muster', role: 'Buchhaltung', email: 'erika@example.org', phone: null, siteId: null)],
       )).single;
       final repo = InvoiceRepository(db, NumberSequenceRepository(db));
       final draft = await repo.createDraft(

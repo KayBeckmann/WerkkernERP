@@ -18,6 +18,8 @@ import 'package:werkkern_core/werkkern_core.dart'
         facturXAttachmentName,
         paymentTermsText,
         servicePeriodLine,
+        SiteSnapshot,
+        siteContactDocumentKinds,
         summarizePaymentTerms;
 
 import '../data/database/database.dart';
@@ -147,9 +149,14 @@ class PdfDocumentData {
     this.eInvoice,
     this.terms,
     this.quoteValidity,
+    this.site,
   });
 
   final DocumentKind kind;
+
+  /// Standort/Leistungsort (Kay, 07.12.2026): eingefroren am Beleg, in
+  /// der Vorschau aus den Stammdaten. `null` = keine Zeile.
+  final SiteSnapshot? site;
   final bool isAdvancePayment;
   final bool isCancellation;
   final String? invoiceNumber;
@@ -295,6 +302,7 @@ Future<Uint8List> _buildPdf({
       quoteValidity: invoice.kind == DocumentKind.quote
           ? quoteValidityText(days: invoice.quoteValidityDays, validUntil: invoice.quoteValidUntil)
           : null,
+      site: SiteSnapshot.decode(invoice.siteSnapshot),
       // C15: nur finalisierte Rechnungen/Gutschriften werden Hybrid-PDF.
       eInvoice: isPreview
           ? null
@@ -485,6 +493,7 @@ Future<Uint8List> renderDocumentPdf(
         ],
       ),
       build: (context) => [
+        ...buildSiteLines(data.site, kind: data.kind.name),
         // Einleitungstext (Kay-Nachtrag 2026-10-16, je Dokumentart seit
         // zweitem Nachtrag) — vor der Positionstabelle, z.B. ein
         // Rechtstext/freundliche Anrede oder bei einem Angebot der
@@ -559,6 +568,20 @@ Future<Uint8List> renderDocumentPdf(
   );
 
   return doc.save();
+}
+
+/// Leistungsort (Kay, 07.12.2026) über dem Einleitungstext — auf allen
+/// Belegen; der Ansprechpartner vor Ort nur auf Auftrag und Lieferschein
+/// ([siteContactDocumentKinds]), nicht auf der Rechnung. Auch für
+/// Mahnschreiben und Stundenzettel ([showContact]).
+List<pw.Widget> buildSiteLines(SiteSnapshot? site, {required String kind, bool? showContact}) {
+  if (site == null) return const [];
+  final contact = (showContact ?? siteContactDocumentKinds.contains(kind)) ? site.contactLine : null;
+  return [
+    pw.Text('Leistungsort: ${site.line}', style: const pw.TextStyle(fontSize: 10)),
+    if (contact != null) pw.Text('Ansprechpartner vor Ort: $contact', style: const pw.TextStyle(fontSize: 10)),
+    pw.SizedBox(height: 12),
+  ];
 }
 
 /// Titel je Dokumentart.

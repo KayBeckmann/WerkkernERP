@@ -3,6 +3,9 @@ import 'package:werkkern_client/werkkern_client.dart';
 
 import '../../../domain/services/online_session.dart';
 import '../../widgets/customer_contacts.dart';
+import '../../widgets/customer_sites.dart';
+import '../../widgets/site_overview.dart';
+import 'online_document_screen.dart';
 
 /// Kunden der Online-Firma — Liste mit Suche und Detailansicht
 /// (Kontaktpersonen, Anrufen); Anlegen/Bearbeiten nur mit `customers.write`.
@@ -39,7 +42,8 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
         vatId: c.vatId,
         notes: c.notes,
         contacts: [
-          for (final x in c.contacts) ContactData(id: x.id, name: x.name, role: x.role, email: x.email, phone: x.phone),
+          for (final x in c.contacts)
+            ContactData(id: x.id, name: x.name, role: x.role, email: x.email, phone: x.phone, siteId: x.siteId),
         ],
         street: c.street,
         postalCode: c.postalCode,
@@ -51,6 +55,35 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
         skontoMode: c.skontoMode,
         skontoPercent: c.skontoPercent,
         skontoDays: c.skontoDays,
+        billingRecipient: c.billingRecipient,
+        billingStreet: c.billingStreet,
+        billingPostalCode: c.billingPostalCode,
+        billingCity: c.billingCity,
+        billingCountryCode: c.billingCountryCode,
+      );
+
+  static SiteData _site(OnlineSite s) => SiteData(
+        id: s.id,
+        name: s.name,
+        reference: s.reference,
+        street: s.street,
+        postalCode: s.postalCode,
+        city: s.city,
+        countryCode: s.countryCode,
+        notes: s.notes,
+        archived: s.archived,
+      );
+
+  static OnlineSite _onlineSite(SiteData s) => OnlineSite(
+        id: s.id,
+        name: s.name,
+        reference: s.reference,
+        street: s.street,
+        postalCode: s.postalCode,
+        city: s.city,
+        countryCode: s.countryCode,
+        notes: s.notes,
+        archived: s.archived,
       );
 
   static OnlineCustomer _customer(String id, CustomerFormResult r) => OnlineCustomer(
@@ -63,7 +96,8 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
         notes: r.notes,
         invoiceEmail: r.invoiceEmail,
         contacts: [
-          for (final x in r.contacts) OnlineContact(id: x.id, name: x.name, role: x.role, email: x.email, phone: x.phone),
+          for (final x in r.contacts)
+            OnlineContact(id: x.id, name: x.name, role: x.role, email: x.email, phone: x.phone, siteId: x.siteId),
         ],
         street: r.street,
         postalCode: r.postalCode,
@@ -75,6 +109,11 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
         skontoMode: r.skontoMode,
         skontoPercent: r.skontoPercent,
         skontoDays: r.skontoDays,
+        billingRecipient: r.billingRecipient,
+        billingStreet: r.billingStreet,
+        billingPostalCode: r.billingPostalCode,
+        billingCity: r.billingCity,
+        billingCountryCode: r.billingCountryCode,
       );
 
   /// Formular öffnen und speichern; liefert den gespeicherten Stand.
@@ -93,6 +132,7 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
         existing: existing == null ? null : _form(existing),
         nameKey: const Key('online-customer-name'),
         paymentTerms: terms,
+        sites: [for (final s in existing?.sites ?? const <OnlineSite>[]) _site(s)],
       ),
     );
     if (result == null || !mounted) return null;
@@ -108,23 +148,123 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
     }
   }
 
+  Future<SiteData?> _saveSite(OnlineCustomer customer, SiteData site) async {
+    try {
+      return _site(await widget.session.client.saveSite(customer.id, _onlineSite(site)));
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeOnlineError(e))));
+      return null;
+    }
+  }
+
+  Future<bool?> _deleteSite(OnlineCustomer customer, SiteData site) async {
+    try {
+      return await widget.session.client.deleteSite(customer.id, site.id!);
+    } on Exception catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeOnlineError(e))));
+      return null;
+    }
+  }
+
+  /// Standortübersicht (Kay, 07.12.2026): Belege über den Standortfilter
+  /// des Servers, Projekte mit diesem Standort, Ansprechpartner vor Ort.
+  Future<SiteData?> _openSite(OnlineCustomer customer, SiteData site) async {
+    var latest = site;
+    final session = widget.session;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SiteOverviewPage(
+          site: site,
+          onEdit: session.can('customers.write')
+              ? (data) async {
+                  final saved = await _saveSite(customer, data);
+                  if (saved != null) latest = saved;
+                  return saved;
+                }
+              : null,
+          load: () async {
+            final documents = session.can('invoices.read')
+                ? await session.client.documents(siteId: site.id)
+                : const <OnlineDocument>[];
+            var projects = const <OnlineProject>[];
+            if (session.can('projects.read') && session.modules.contains('projects')) {
+              try {
+                projects = await session.client.projects(includeArchived: true);
+              } on Exception {
+                // Ohne Projekte bleibt der Abschnitt leer.
+              }
+            }
+            return SiteOverviewData(
+              documents: [
+                for (final d in documents)
+                  SiteDocumentRow(
+                    id: d.id,
+                    kind: d.kind,
+                    kindLabel: d.isCancellation ? 'Storno' : onlineDocumentKindLabels[d.kind] ?? d.kind,
+                    number: d.number,
+                    date: d.issueDate,
+                    grossCents: d.grossCents ?? 0,
+                    isDraft: d.isDraft,
+                  ),
+              ],
+              projects: [for (final p in projects) if (p.siteId == site.id) '${p.displayNumber} · ${p.name}'],
+              contacts: [
+                for (final c in customer.contacts)
+                  if (c.siteId == site.id) [c.name, ?c.phone].join(', '),
+              ],
+            );
+          },
+          onOpenDocument: (row) => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => OnlineDocumentScreen(session: session, documentId: row.id)),
+          ),
+        ),
+      ),
+    );
+    return latest;
+  }
+
   Future<void> _open(OnlineCustomer customer) async {
     var current = customer;
+    final canWrite = widget.session.can('customers.write');
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CustomerDetailPage(
           customer: _form(customer),
-          onEdit: widget.session.can('customers.write')
+          sites: [for (final s in customer.sites) _site(s)],
+          onEdit: canWrite
               ? (_) async {
+                  // Standorte können sich seit dem Öffnen geändert haben.
+                  try {
+                    current = await widget.session.client.customer(current.id);
+                  } on Exception {
+                    // Mit dem bekannten Stand weiter.
+                  }
                   final saved = await _save(current);
                   if (saved == null) return null;
                   current = saved;
                   return _form(saved);
                 }
               : null,
+          onSaveSite: canWrite ? (site) => _saveSite(current, site) : null,
+          onDeleteSite: canWrite ? (site) => _deleteSite(current, site) : null,
+          onOpenSite: (site) => _openSite(current, site),
         ),
       ),
     );
+    _reload();
+  }
+
+  /// Anschrift; bei einer Suche über einen Standort dessen Name.
+  Widget? _subtitle(OnlineCustomer c) {
+    final q = _query.toLowerCase();
+    final hit = q.isEmpty
+        ? null
+        : c.sites
+            .where((s) => [s.name, s.reference, s.street, s.postalCode, s.city]
+                .any((v) => v != null && v.toLowerCase().contains(q)))
+            .firstOrNull;
+    final lines = [?c.address, if (hit != null) 'Standort: ${hit.name}'];
+    return lines.isEmpty ? null : Text(lines.join('\n'));
   }
 
   @override
@@ -136,7 +276,10 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             child: TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Kunden suchen'),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Kunden suchen (auch Standort/Anschrift)',
+              ),
               onSubmitted: (value) {
                 _query = value.trim();
                 _reload();
@@ -167,7 +310,7 @@ class _OnlineCustomersScreenState extends State<OnlineCustomersScreen> {
                         child: ListTile(
                           leading: const Icon(Icons.person_outline),
                           title: Text(c.name),
-                          subtitle: c.address != null ? Text(c.address!) : null,
+                          subtitle: _subtitle(c),
                           trailing: c.phone == null
                               ? const Icon(Icons.chevron_right)
                               : IconButton(

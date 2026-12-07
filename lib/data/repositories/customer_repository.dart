@@ -94,8 +94,9 @@ class CustomerRepository {
   }
 }
 
-/// Eingabe für eine Kontaktperson; [id] `null` = neu.
-typedef ContactInput = ({String? id, String name, String? role, String? email, String? phone});
+/// Eingabe für eine Kontaktperson; [id] `null` = neu. `siteId` ordnet
+/// sie einem Standort zu (Ansprechpartner vor Ort), `null` = ganzer Kunde.
+typedef ContactInput = ({String? id, String name, String? role, String? email, String? phone, String? siteId});
 
 /// Kontaktpersonen je Kunde (Kay 2026-11-09) — wie [CustomerRepository]
 /// zwingend firmengebunden.
@@ -129,6 +130,11 @@ class CustomerContactRepository {
           for (final c in await listForCustomer(companyId: companyId, customerId: customerId)) c.id,
         };
         final keep = {for (final c in contacts) if (c.id != null && existing.contains(c.id)) c.id!};
+        // Nur Standorte desselben Kunden zulassen.
+        final sites = {
+          for (final site in await CustomerSiteRepository(_db).listForCustomer(companyId: companyId, customerId: customerId))
+            site.id,
+        };
         await (_db.delete(_db.customerContacts)
               ..where((c) =>
                   c.companyId.equals(companyId) & c.customerId.equals(customerId) & c.id.isNotIn(keep)))
@@ -140,6 +146,7 @@ class CustomerContactRepository {
             email: Value(c.email),
             phone: Value(c.phone),
             sortOrder: Value(index),
+            siteId: Value(sites.contains(c.siteId) ? c.siteId : null),
           );
           if (c.id != null && keep.contains(c.id)) {
             await (_db.update(_db.customerContacts)..where((x) => x.id.equals(c.id!))).write(companion);
@@ -154,5 +161,120 @@ class CustomerContactRepository {
           }
         }
         return listForCustomer(companyId: companyId, customerId: customerId);
+      });
+}
+
+/// Standorte je Kunde (Kay, 07.12.2026) — wie [CustomerRepository]
+/// zwingend firmengebunden. Ein Standort, auf den Belege, Projekte oder
+/// wiederkehrende Rechnungen zeigen, wird beim Löschen archiviert.
+class CustomerSiteRepository {
+  CustomerSiteRepository(this._db);
+
+  final AppDatabase _db;
+  static const _uuid = Uuid();
+
+  /// Aktive zuerst, dann nach Name.
+  Future<List<CustomerSite>> listForCustomer({
+    required String companyId,
+    required String customerId,
+    bool includeArchived = true,
+  }) =>
+      (_db.select(_db.customerSites)
+            ..where((s) =>
+                s.companyId.equals(companyId) &
+                s.customerId.equals(customerId) &
+                (includeArchived ? const Constant(true) : s.archived.equals(false)))
+            ..orderBy([(s) => OrderingTerm.asc(s.archived), (s) => OrderingTerm.asc(s.name)]))
+          .get();
+
+  Future<List<CustomerSite>> listForCompany(String companyId) =>
+      (_db.select(_db.customerSites)
+            ..where((s) => s.companyId.equals(companyId))
+            ..orderBy([(s) => OrderingTerm.asc(s.name)]))
+          .get();
+
+  Future<CustomerSite?> findById({required String companyId, required String id}) =>
+      (_db.select(_db.customerSites)..where((s) => s.id.equals(id) & s.companyId.equals(companyId)))
+          .getSingleOrNull();
+
+  /// Wirft [StateError], wenn der Kunde nicht zu [companyId] gehört.
+  Future<CustomerSite> create({
+    required String companyId,
+    required String customerId,
+    required String name,
+    String? reference,
+    String? street,
+    String? postalCode,
+    String? city,
+    String? countryCode,
+    String? notes,
+  }) async {
+    final customer = await CustomerRepository(_db).findById(companyId: companyId, id: customerId);
+    if (customer == null) throw StateError('Kunde nicht gefunden.');
+    if (name.trim().isEmpty) throw ArgumentError('Der Standort braucht eine Bezeichnung.');
+    final id = _uuid.v4();
+    await _db.into(_db.customerSites).insert(
+          CustomerSitesCompanion.insert(
+            id: id,
+            companyId: companyId,
+            customerId: customerId,
+            name: name.trim(),
+            reference: Value(reference),
+            street: Value(street),
+            postalCode: Value(postalCode),
+            city: Value(city),
+            countryCode: Value(countryCode ?? 'DE'),
+            notes: Value(notes),
+            createdAt: DateTime.now(),
+          ),
+        );
+    return (await findById(companyId: companyId, id: id))!;
+  }
+
+  /// Kunde und Firma bleiben unverändert, auch wenn [site] andere Werte trägt.
+  Future<bool> update({required String companyId, required CustomerSite site}) async {
+    final existing = await findById(companyId: companyId, id: site.id);
+    if (existing == null || site.name.trim().isEmpty) return false;
+    final rows = await (_db.update(_db.customerSites)
+          ..where((s) => s.id.equals(site.id) & s.companyId.equals(companyId)))
+        .write(site.copyWith(companyId: existing.companyId, customerId: existing.customerId, name: site.name.trim()).toCompanion(false));
+    return rows > 0;
+  }
+
+  Future<bool> setArchived({required String companyId, required String id, required bool archived}) async {
+    final rows = await (_db.update(_db.customerSites)..where((s) => s.id.equals(id) & s.companyId.equals(companyId)))
+        .write(CustomerSitesCompanion(archived: Value(archived)));
+    return rows > 0;
+  }
+
+  /// Ob Belege, Projekte oder wiederkehrende Rechnungen auf den Standort zeigen.
+  Future<bool> isInUse({required String companyId, required String id}) async {
+    final invoice = await (_db.select(_db.invoices)
+          ..where((i) => i.companyId.equals(companyId) & i.siteId.equals(id))
+          ..limit(1))
+        .getSingleOrNull();
+    if (invoice != null) return true;
+    final project = await (_db.select(_db.projects)
+          ..where((p) => p.companyId.equals(companyId) & p.siteId.equals(id))
+          ..limit(1))
+        .getSingleOrNull();
+    if (project != null) return true;
+    final template = await (_db.select(_db.recurringInvoiceTemplates)
+          ..where((t) => t.companyId.equals(companyId) & t.siteId.equals(id))
+          ..limit(1))
+        .getSingleOrNull();
+    return template != null;
+  }
+
+  /// Löscht einen unbenutzten Standort; ein benutzter wird archiviert.
+  /// `null` = nicht gefunden, `true` = gelöscht, `false` = archiviert.
+  Future<bool?> deleteOrArchive({required String companyId, required String id}) => _db.transaction(() async {
+        if (await findById(companyId: companyId, id: id) == null) return null;
+        if (await isInUse(companyId: companyId, id: id)) {
+          await setArchived(companyId: companyId, id: id, archived: true);
+          return false;
+        }
+        await (_db.delete(_db.customerSites)..where((s) => s.id.equals(id) & s.companyId.equals(companyId))).go();
+        return true;
       });
 }

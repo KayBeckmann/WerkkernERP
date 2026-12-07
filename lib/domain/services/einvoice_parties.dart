@@ -27,15 +27,19 @@ EInvoiceParty sellerPartyFromCompany(Company company) => EInvoiceParty(
       bic: company.bic,
     );
 
-EInvoiceParty buyerPartyFromCustomer(Customer customer, {String? contactName, String? contactEmail}) => EInvoiceParty(
+/// [address] ersetzt die Hauptanschrift, wenn der Beleg an die
+/// abweichende Rechnungsanschrift geht (Kay, 07.12.2026).
+EInvoiceParty buyerPartyFromCustomer(Customer customer, {String? contactName, String? contactEmail, PostalAddress? address}) =>
+    EInvoiceParty(
       name: customer.name,
-      address: addressFromFields(
-        street: customer.street,
-        postalCode: customer.postalCode,
-        city: customer.city,
-        countryCode: customer.countryCode,
-        freeText: customer.address,
-      ),
+      address: address ??
+          addressFromFields(
+            street: customer.street,
+            postalCode: customer.postalCode,
+            city: customer.city,
+            countryCode: customer.countryCode,
+            freeText: customer.address,
+          ),
       vatId: customer.vatId,
       // Rechnungs-E-Mail vor Kontakt vor allgemeiner E-Mail (wie beim Versand).
       email: customer.invoiceEmail ?? contactEmail ?? customer.email,
@@ -45,11 +49,19 @@ EInvoiceParty buyerPartyFromCustomer(Customer customer, {String? contactName, St
     );
 
 /// Schnappschuss fürs Finalisieren (`Invoices.eInvoiceSnapshot`).
-String encodeEInvoiceSnapshot(Company company, Customer customer, {CustomerContact? contact}) => jsonEncode(
+String encodeEInvoiceSnapshot(
+  Company company,
+  Customer customer, {
+  CustomerContact? contact,
+  PostalAddress? buyerAddress,
+  EInvoiceShipTo? shipTo,
+}) =>
+    jsonEncode(
       EInvoiceSnapshot(
         seller: sellerPartyFromCompany(company),
-        buyer: buyerPartyFromCustomer(customer, contactName: contact?.name, contactEmail: contact?.email),
+        buyer: buyerPartyFromCustomer(customer, contactName: contact?.name, contactEmail: contact?.email, address: buyerAddress),
         format: EInvoiceFormat.parse(customer.eInvoiceFormat),
+        shipTo: shipTo,
       ).toJson(),
     );
 

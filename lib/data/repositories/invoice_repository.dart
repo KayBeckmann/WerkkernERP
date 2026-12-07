@@ -2,9 +2,10 @@ import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import 'package:werkkern_core/werkkern_core.dart'
-    show BillingRole, PlannedHoursItem, isInvoiceClosedByCredit, billBookedHoursByRole, documentConversionTargets, documentKindUsesPaymentTerms, resolvePaymentDefaults, isValidQuoteValidityDays, quoteValidityDaysBetween, quoteValidUntil;
+    show BillingRole, PlannedHoursItem, isInvoiceClosedByCredit, billBookedHoursByRole, documentConversionTargets, documentKindUsesPaymentTerms, resolvePaymentDefaults, isValidQuoteValidityDays, quoteValidityDaysBetween, quoteValidUntil, DocumentAddressChoice;
 
 import '../../domain/models/money.dart';
+import '../../domain/services/document_addressing.dart';
 import '../../domain/services/document_text_resolver.dart';
 import '../../domain/services/einvoice_parties.dart';
 import '../../domain/services/invoice_totals_service.dart';
@@ -213,8 +214,20 @@ class InvoiceRepository {
     DocumentTermsInput? terms,
     // A5-Nachtrag: Bindefrist eines Angebots in Tagen; absent = Firmenstandard.
     Value<int?> quoteValidityDays = const Value.absent(),
+    // Standort des Kunden (Kay, 07.12.2026); absent = Standort des Projekts.
+    Value<String?> siteId = const Value.absent(),
+    String? siteDetail,
+    // `null` = Anschrift nach Dokumentart, sonst `main`/`billing`.
+    String? addressChoice,
   }) async {
     _validateItemsForKind(kind, items);
+    var resolvedSite = siteId.present ? siteId.value : null;
+    if (!siteId.present && projectId != null) {
+      final project = await (_db.select(_db.projects)..where((p) => p.id.equals(projectId) & p.companyId.equals(companyId)))
+          .getSingleOrNull();
+      resolvedSite = project?.siteId;
+    }
+    resolvedSite = await _validSite(companyId: companyId, customerId: customerId, siteId: resolvedSite, explicit: siteId.present);
     int? validityDays;
     if (kind == DocumentKind.quote) {
       validityDays = quoteValidityDays.present
@@ -249,6 +262,9 @@ class InvoiceRepository {
               dueDate: Value(resolvedDue),
               isFixedPrice: Value(isFixedPrice),
               contactId: Value(contactId),
+              siteId: Value(resolvedSite),
+              siteDetail: Value(siteDetail),
+              addressChoice: Value(DocumentAddressChoice.parse(addressChoice).stored),
               paymentTermId: Value(resolvedTerms?.termId),
               paymentTermLabel: Value(resolvedTerms?.label),
               paymentNetDays: Value(resolvedTerms?.netDays),
@@ -262,6 +278,51 @@ class InvoiceRepository {
       await _replaceItems(id, items);
       return (await findById(companyId: companyId, id: id))!;
     });
+  }
+
+  /// Standort prüfen: nur einer des Belegkunden derselben Firma. Ein
+  /// ausdrücklich gewählter fremder oder neu gewählter archivierter
+  /// Standort ist ein Fehler, eine Vorbelegung (Projekt) fällt still weg.
+  Future<String?> _validSite({
+    required String companyId,
+    required String customerId,
+    required String? siteId,
+    required bool explicit,
+    String? previous,
+  }) async {
+    if (siteId == null) return null;
+    final site = await (_db.select(_db.customerSites)
+          ..where((s) => s.id.equals(siteId) & s.companyId.equals(companyId) & s.customerId.equals(customerId)))
+        .getSingleOrNull();
+    final usable = site != null && (!site.archived || site.id == previous);
+    if (usable) return siteId;
+    if (explicit) throw ArgumentError('Standort gehört nicht zu diesem Kunden oder ist archiviert.');
+    return null;
+  }
+
+  /// Anschrift und Standort, wie die Finalisierung sie einfrieren würde
+  /// (Kay, 07.12.2026) — auch für die Entwurfsvorschau.
+  Future<DocumentAddressing> addressingFor(Invoice invoice, {Customer? customer}) async {
+    final c = customer ??
+        await (_db.select(_db.customers)..where((x) => x.id.equals(invoice.customerId))).getSingle();
+    final site = invoice.siteId == null
+        ? null
+        : await (_db.select(_db.customerSites)..where((s) => s.id.equals(invoice.siteId!))).getSingleOrNull();
+    final siteContacts = site == null
+        ? const <CustomerContact>[]
+        : await (_db.select(_db.customerContacts)
+              ..where((x) => x.siteId.equals(site.id))
+              ..orderBy([(x) => OrderingTerm.asc(x.sortOrder), (x) => OrderingTerm.asc(x.name)]))
+            .get();
+    return resolveDocumentAddressing(
+      kind: invoice.kind.name,
+      customer: c,
+      addressChoice: invoice.addressChoice,
+      site: site,
+      siteDetail: invoice.siteDetail,
+      siteContacts: siteContacts,
+      contactId: invoice.contactId,
+    );
   }
 
   /// A2-Nachtrag: Vorbelegung — Kundenstandard vor Firmenstandard, Skonto
@@ -350,10 +411,23 @@ class InvoiceRepository {
     // folgt daraus. Absent = unverändert (Antwort „Nein“).
     Value<int?> quoteValidityDays = const Value.absent(),
     Value<DateTime?> quoteValidUntil = const Value.absent(),
+    // Standort, Bereich und Anschriftwahl (Kay, 07.12.2026); absent = unverändert.
+    Value<String?> siteId = const Value.absent(),
+    Value<String?> siteDetail = const Value.absent(),
+    Value<String?> addressChoice = const Value.absent(),
   }) async {
     return _db.transaction(() async {
       final existing = await findById(companyId: companyId, id: id);
       if (existing == null || !(await isEditable(existing))) return null;
+      final checkedSite = siteId.present
+          ? Value(await _validSite(
+              companyId: companyId,
+              customerId: existing.customerId,
+              siteId: siteId.value,
+              explicit: true,
+              previous: existing.siteId,
+            ))
+          : const Value<String?>.absent();
       if (items != null) _validateItemsForKind(existing.kind, items);
       var validityCompanion = const InvoicesCompanion();
       if (existing.kind == DocumentKind.quote) {
@@ -406,6 +480,11 @@ class InvoiceRepository {
           paymentNetDays: terms.present ? Value(terms.value?.netDays) : const Value.absent(),
           skontoPercent: terms.present ? Value(terms.value?.skontoPercent) : const Value.absent(),
           skontoDays: terms.present ? Value(terms.value?.skontoDays) : const Value.absent(),
+          siteId: checkedSite,
+          siteDetail: siteDetail,
+          addressChoice: addressChoice.present
+              ? Value(DocumentAddressChoice.parse(addressChoice.value).stored)
+              : const Value.absent(),
           updatedAt: Value(DateTime.now()),
         ),
       );
@@ -457,6 +536,9 @@ class InvoiceRepository {
             customerSnapshotAddress: Value(customer.address),
             customerSnapshotVatId: Value(customer.vatId),
             contactId: const Value(null),
+            // Standorte gehören zum bisherigen Kunden.
+            siteId: const Value(null),
+            siteSnapshot: const Value(null),
             updatedAt: Value(DateTime.now()),
           ),
         );
@@ -552,6 +634,8 @@ class InvoiceRepository {
       final contact = invoice.contactId == null
           ? null
           : await (_db.select(_db.customerContacts)..where((c) => c.id.equals(invoice.contactId!))).getSingleOrNull();
+      // Rechnungsanschrift und Standort (Kay, 07.12.2026) einfrieren.
+      final addressing = await addressingFor(invoice, customer: customer);
 
       final now = DateTime.now();
 
@@ -598,8 +682,9 @@ class InvoiceRepository {
           finalizedAt: Value(now),
           updatedAt: Value(now),
           customerSnapshotName: Value(customer.name),
-          customerSnapshotAddress: Value(customer.address),
+          customerSnapshotAddress: Value(addressing.customerAddress),
           customerSnapshotVatId: Value(customer.vatId),
+          siteSnapshot: Value(addressing.site?.encode()),
           companySnapshotName: Value(company.name),
           companySnapshotAddress: Value(company.address),
           companySnapshotTaxNumber: Value(company.taxNumber),
@@ -621,7 +706,15 @@ class InvoiceRepository {
           // C15 E-Rechnung: strukturierte Parteien einfrieren (nur bei
           // E-Rechnungs-Dokumentarten; Angebote & Co. brauchen sie nicht).
           eInvoiceSnapshot: Value(
-            isEInvoiceKind(invoice.kind) ? encodeEInvoiceSnapshot(company, customer, contact: contact) : null,
+            isEInvoiceKind(invoice.kind)
+                ? encodeEInvoiceSnapshot(
+                    company,
+                    customer,
+                    contact: contact,
+                    buyerAddress: addressing.billingAddress,
+                    shipTo: addressing.site?.shipTo,
+                  )
+                : null,
           ),
           // Audit-Befund 2026-10-17 (Abweichungen.md Abschnitt 2.1):
           // Texte zum Finalisierungszeitpunkt einfrieren, damit eine
@@ -961,6 +1054,10 @@ class InvoiceRepository {
               // Entwurfsfeld ändern.
               projectId: Value(source.projectId),
               contactId: Value(source.contactId),
+              // Standort wandert mit; die Anschriftwahl nicht, weil die
+              // Dokumentart wechselt (Kay, 07.12.2026).
+              siteId: Value(source.siteId),
+              siteDetail: Value(source.siteDetail),
               // C3.2: Festpreis-Kennzeichen wandert mit, gleiches Prinzip
               // wie projectId.
               isFixedPrice: Value(source.isFixedPrice),
@@ -978,6 +1075,13 @@ class InvoiceRepository {
   /// — für die Anzeige "Daraus erstellt: ..." auf dem Quelldokument.
   Future<List<Invoice>> listConvertedFrom(String sourceId) =>
       (_db.select(_db.invoices)..where((i) => i.convertedFromId.equals(sourceId))).get();
+
+  /// Alle Belege eines Standorts (Kay, 07.12.2026), neueste zuerst.
+  Future<List<Invoice>> listForSite({required String companyId, required String siteId}) =>
+      (_db.select(_db.invoices)
+            ..where((i) => i.companyId.equals(companyId) & i.siteId.equals(siteId))
+            ..orderBy([(i) => OrderingTerm.desc(i.issueDate)]))
+          .get();
 
   /// Alle einem Projekt zugeordneten Dokumente, **über alle
   /// [DocumentKind]s hinweg** (C1) — die Projektansicht zeigt bewusst
@@ -1097,6 +1201,8 @@ class InvoiceRepository {
               serviceDateEnd: Value(source.serviceDateEnd),
               projectId: Value(source.projectId),
               contactId: Value(source.contactId),
+              siteId: Value(source.siteId),
+              siteDetail: Value(source.siteDetail),
               isAdvancePayment: const Value(true),
               convertedFromId: Value(sourceOrderId),
               createdAt: now,
@@ -1128,6 +1234,15 @@ class InvoiceRepository {
       notes: source.notes,
       projectId: source.projectId,
       contactId: source.contactId,
+      // Ein inzwischen archivierter Standort wird nicht übernommen.
+      siteId: Value(await _validSite(
+        companyId: companyId,
+        customerId: source.customerId,
+        siteId: source.siteId,
+        explicit: false,
+      )),
+      siteDetail: source.siteDetail,
+      addressChoice: source.addressChoice,
       isAdvancePayment: source.isAdvancePayment,
       isFixedPrice: source.isFixedPrice,
       terms: source.paymentTermLabel == null || source.paymentNetDays == null
@@ -1288,6 +1403,9 @@ class InvoiceRepository {
               serviceDateEnd: Value(source.serviceDateEnd),
               projectId: Value(source.projectId),
               contactId: Value(source.contactId),
+              siteId: Value(source.siteId),
+              siteDetail: Value(source.siteDetail),
+              addressChoice: Value(source.addressChoice),
               convertedFromId: Value(invoiceId),
               createdAt: now,
               updatedAt: now,
