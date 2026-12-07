@@ -101,6 +101,7 @@ class EInvoiceData {
     this.referencedInvoiceDate,
     this.currency = 'EUR',
     this.terms,
+    this.shipTo,
   });
 
   final EInvoiceProfile profile;
@@ -140,6 +141,9 @@ class EInvoiceData {
   /// am Beleg). Ergibt Fälligkeit und Text; bei XRechnung zusätzlich die
   /// maschinenlesbare Skonto-Zeile.
   final DocumentPaymentTerms? terms;
+
+  /// Standort des Kunden als Lieferanschrift (BG-13), `null` = keiner.
+  final EInvoiceShipTo? shipTo;
 
   InvoiceTotals get totals => calculateInvoiceTotals([for (final l in lines) l.totalsInput]);
 
@@ -317,8 +321,9 @@ String buildEInvoiceXml(EInvoiceData d, {bool allowProblems = false}) {
   _writeParty(b, 'ram:BuyerTradeParty', d.buyer, isSeller: false);
   b.close('ram:ApplicableHeaderTradeAgreement');
 
-  // Lieferung (BT-72 Leistungsdatum)
+  // Lieferung (BG-13 Lieferanschrift, BT-72 Leistungsdatum)
   b.open('ram:ApplicableHeaderTradeDelivery');
+  if (d.shipTo != null) _writeShipTo(b, d.shipTo!);
   b.open('ram:ActualDeliverySupplyChainEvent');
   b.open('ram:OccurrenceDateTime');
   b.leaf('udt:DateTimeString', _date(d.serviceDate), {'format': '102'});
@@ -503,9 +508,7 @@ void _writeParty(_Xml b, String element, EInvoiceParty p, {required bool isSelle
   }
   b.open('ram:PostalTradeAddress');
   if (!_blank(p.address.postalCode)) b.leaf('ram:PostcodeCode', p.address.postalCode!.trim());
-  if (!_blank(p.address.street)) b.leaf('ram:LineOne', p.address.street!.trim());
-  if (!_blank(p.address.city)) b.leaf('ram:CityName', p.address.city!.trim());
-  b.leaf('ram:CountryID', p.address.countryCode.toUpperCase());
+  _writeAddressLines(b, p.address);
   b.close('ram:PostalTradeAddress');
   if (!_blank(p.email)) {
     b.open('ram:URIUniversalCommunication');
@@ -523,6 +526,31 @@ void _writeParty(_Xml b, String element, EInvoiceParty p, {required bool isSelle
     b.close('ram:SpecifiedTaxRegistration');
   }
   b.close(element);
+}
+
+/// Straße, Zusatzzeile, Ort und Land in CII-Reihenfolge (die PLZ steht
+/// davor und wird vom Aufrufer geschrieben).
+void _writeAddressLines(_Xml b, PostalAddress a) {
+  if (!_blank(a.street)) {
+    b.leaf('ram:LineOne', a.street!.trim());
+    if (!_blank(a.additionalLine)) b.leaf('ram:LineTwo', a.additionalLine!.trim());
+  } else if (!_blank(a.additionalLine)) {
+    b.leaf('ram:LineOne', a.additionalLine!.trim());
+  }
+  if (!_blank(a.city)) b.leaf('ram:CityName', a.city!.trim());
+  b.leaf('ram:CountryID', a.countryCode.toUpperCase());
+}
+
+/// BG-13: Name (BT-70), Kennung (BT-71) und Anschrift (BG-15).
+void _writeShipTo(_Xml b, EInvoiceShipTo s) {
+  b.open('ram:ShipToTradeParty');
+  if (!_blank(s.locationId)) b.leaf('ram:ID', s.locationId!.trim());
+  if (!_blank(s.name)) b.leaf('ram:Name', s.name.trim());
+  b.open('ram:PostalTradeAddress');
+  if (!_blank(s.address.postalCode)) b.leaf('ram:PostcodeCode', s.address.postalCode!.trim());
+  _writeAddressLines(b, s.address);
+  b.close('ram:PostalTradeAddress');
+  b.close('ram:ShipToTradeParty');
 }
 
 String _date(DateTime d) =>
