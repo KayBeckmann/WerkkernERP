@@ -581,7 +581,7 @@ class BusinessRoutes {
                 kind: document.kind,
                 company: CompanySnapshot(
                   name: company?.name ?? '',
-                  address: profile.address,
+                  address: profile.displayAddress,
                   taxNumber: profile.taxNumber,
                   vatId: profile.vatId,
                   iban: profile.iban,
@@ -1329,7 +1329,7 @@ class BusinessRoutes {
         expectedVersion: version,
         company: CompanySnapshot(
           name: company?.name ?? '',
-          address: profile.address,
+          address: profile.displayAddress,
           taxNumber: profile.taxNumber,
           vatId: profile.vatId,
           iban: profile.iban,

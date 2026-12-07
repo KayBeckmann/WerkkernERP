@@ -982,6 +982,10 @@ class PhaseBRouter {
       quoteValidityDays: body.containsKey('quoteValidityDays') ? body['quoteValidityDays'] as int? : current.quoteValidityDays,
       pdfLayout: layout as String,
     );
+    // Eindeutige Firmenanschrift (A5/C15-Nachtrag): sind Straße/PLZ/Ort
+    // gepflegt, ist der gespeicherte Text nur ihre Anzeige — ein mitgesandter
+    // Freitext älterer Clients überschreibt sie nicht mehr.
+    final profileWithAddress = profile.copyWithAddress(profile.displayAddress);
     if (!isValidQuoteValidityDays(profile.quoteValidityDays)) {
       return jsonError('quoteValidityDays muss 0 bis 3650 Tage sein (oder leer).');
     }
@@ -990,9 +994,9 @@ class PhaseBRouter {
         (profile.skontoDays != null && profile.skontoDays! < 0)) {
       return jsonError('Skonto braucht skontoPercent (0–100) und skontoDays (≥ 0) — oder beides leer.');
     }
-    await repository.saveCompanyProfile(profile);
+    await repository.saveCompanyProfile(profileWithAddress);
     await _auth.audit(auth, 'company.profile', 'company', auth.session.companyId);
-    return jsonOk(profile.toJson());
+    return jsonOk(profileWithAddress.toJson());
   }
 
   Future<Response> _listAudit(Request request) async {
