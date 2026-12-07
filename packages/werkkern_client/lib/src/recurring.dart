@@ -17,6 +17,8 @@ class OnlineRecurringTemplate {
     this.active = true,
     this.items = const [],
     this.grossCents = 0,
+    this.siteId,
+    this.siteDetail,
   });
   factory OnlineRecurringTemplate.fromJson(Map<String, Object?> j) => OnlineRecurringTemplate(
         id: j['id'] as String,
@@ -30,6 +32,8 @@ class OnlineRecurringTemplate {
         active: j['active'] as bool,
         items: [for (final i in (j['items'] as List? ?? const [])) OnlineDocumentItem.fromJson(i as Map<String, Object?>)],
         grossCents: j['grossCents'] as int? ?? 0,
+        siteId: j['siteId'] as String?,
+        siteDetail: j['siteDetail'] as String?,
       );
   final String id;
   final String customerId;
@@ -44,6 +48,10 @@ class OnlineRecurringTemplate {
   final bool active;
   final List<OnlineDocumentItem> items;
   final int grossCents;
+
+  /// Standort und Bereich (Kay, 07.12.2026), z. B. Wartung je Objekt.
+  final String? siteId;
+  final String? siteDetail;
 }
 
 Map<String, Object?> _map(Object? value) => value as Map<String, Object?>;
@@ -67,6 +75,8 @@ extension RecurringApi on WerkkernApiClient {
     String? notes,
     bool active = true,
     required List<OnlineDocumentItem> items,
+    String? siteId,
+    String? siteDetail,
   }) async {
     final body = {
       'customerId': customerId,
@@ -77,6 +87,8 @@ extension RecurringApi on WerkkernApiClient {
       'notes': notes,
       'active': active,
       'items': [for (final i in items) i.toJson()],
+      'siteId': siteId,
+      'siteDetail': siteDetail,
     };
     return OnlineRecurringTemplate.fromJson(_map(id == null
         ? await request('POST', '/recurring-templates', body: body)

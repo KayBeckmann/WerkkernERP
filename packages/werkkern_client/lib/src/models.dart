@@ -57,6 +57,12 @@ class OnlineCustomer {
     this.skontoMode = 'company',
     this.skontoPercent,
     this.skontoDays,
+    this.billingRecipient,
+    this.billingStreet,
+    this.billingPostalCode,
+    this.billingCity,
+    this.billingCountryCode,
+    this.sites = const [],
   });
   factory OnlineCustomer.fromJson(Map<String, Object?> j) => OnlineCustomer(
         id: j['id'] as String,
@@ -81,9 +87,31 @@ class OnlineCustomer {
         skontoMode: j['skontoMode'] as String? ?? 'company',
         skontoPercent: (j['skontoPercent'] as num?)?.toDouble(),
         skontoDays: j['skontoDays'] as int?,
+        billingRecipient: j['billingRecipient'] as String?,
+        billingStreet: j['billingStreet'] as String?,
+        billingPostalCode: j['billingPostalCode'] as String?,
+        billingCity: j['billingCity'] as String?,
+        billingCountryCode: j['billingCountryCode'] as String?,
+        sites: [
+          for (final s in (j['sites'] as List? ?? const [])) OnlineSite.fromJson(s as Map<String, Object?>),
+        ],
       );
   final String id;
   final String name;
+
+  /// Abweichende Rechnungsanschrift (Kay, 07.12.2026); gilt erst mit
+  /// Straße, PLZ und Ort.
+  final String? billingRecipient;
+  final String? billingStreet;
+  final String? billingPostalCode;
+  final String? billingCity;
+  final String? billingCountryCode;
+
+  /// Standorte, aktive zuerst (nur lesend; gepflegt über die
+  /// Standort-Endpunkte).
+  final List<OnlineSite> sites;
+
+  OnlineSite? site(String? id) => id == null ? null : sites.where((s) => s.id == id).firstOrNull;
 
   /// A2-Nachtrag: abweichende Zahlungsbedingung und Skonto-Modus.
   final String? paymentTermId;
@@ -132,18 +160,78 @@ class OnlineCustomer {
         'skontoMode': skontoMode,
         'skontoPercent': skontoPercent,
         'skontoDays': skontoDays,
+        'billingRecipient': billingRecipient,
+        'billingStreet': billingStreet,
+        'billingPostalCode': billingPostalCode,
+        'billingCity': billingCity,
+        'billingCountryCode': billingCountryCode,
+      };
+}
+
+/// Standort eines Kunden (Kay, 07.12.2026): Niederlassung, Filiale,
+/// Mietobjekt, Baustelle oder Werk.
+class OnlineSite {
+  const OnlineSite({
+    this.id,
+    this.customerId,
+    required this.name,
+    this.reference,
+    this.street,
+    this.postalCode,
+    this.city,
+    this.countryCode = 'DE',
+    this.notes,
+    this.archived = false,
+  });
+  factory OnlineSite.fromJson(Map<String, Object?> j) => OnlineSite(
+        id: j['id'] as String?,
+        customerId: j['customerId'] as String?,
+        name: j['name'] as String,
+        reference: j['reference'] as String?,
+        street: j['street'] as String?,
+        postalCode: j['postalCode'] as String?,
+        city: j['city'] as String?,
+        countryCode: j['countryCode'] as String? ?? 'DE',
+        notes: j['notes'] as String?,
+        archived: j['archived'] as bool? ?? false,
+      );
+
+  /// `null` bei einem neuen, noch nicht gespeicherten Standort.
+  final String? id;
+  final String? customerId;
+  final String name;
+
+  /// Standort- oder Kostenstellennummer des Kunden.
+  final String? reference;
+  final String? street;
+  final String? postalCode;
+  final String? city;
+  final String countryCode;
+  final String? notes;
+  final bool archived;
+
+  Map<String, Object?> toWriteJson() => {
+        'name': name,
+        'reference': reference,
+        'street': street,
+        'postalCode': postalCode,
+        'city': city,
+        'countryCode': countryCode,
+        'notes': notes,
+        'archived': archived,
       };
 }
 
 /// Kontaktperson eines Kunden (z. B. Erika, Buchhaltung).
 class OnlineContact {
-  const OnlineContact({this.id, required this.name, this.role, this.email, this.phone});
+  const OnlineContact({this.id, required this.name, this.role, this.email, this.phone, this.siteId});
   factory OnlineContact.fromJson(Map<String, Object?> j) => OnlineContact(
         id: j['id'] as String?,
         name: j['name'] as String,
         role: j['role'] as String?,
         email: j['email'] as String?,
         phone: j['phone'] as String?,
+        siteId: j['siteId'] as String?,
       );
 
   /// `null` bei einer neuen, noch nicht gespeicherten Kontaktperson.
@@ -153,10 +241,14 @@ class OnlineContact {
   final String? email;
   final String? phone;
 
+  /// Ansprechpartner vor Ort an diesem Standort; `null` = ganzer Kunde.
+  final String? siteId;
+
   /// „Max (Betriebstechniker)“
   String get label => role == null ? name : '$name ($role)';
 
-  Map<String, Object?> toWriteJson() => {'id': ?id, 'name': name, 'role': role, 'email': email, 'phone': phone};
+  Map<String, Object?> toWriteJson() =>
+      {'id': ?id, 'name': name, 'role': role, 'email': email, 'phone': phone, 'siteId': siteId};
 }
 
 class OnlineArticle {
@@ -345,6 +437,12 @@ class OnlineDocument {
     this.quoteValidityDays,
     this.quoteValidFrom,
     this.quoteValidUntil,
+    this.siteId,
+    this.siteDetail,
+    this.siteSnapshot,
+    this.addressChoice,
+    this.addressPreview,
+    this.sitePreview,
     bool? editable,
   }) : editable = editable ?? status == 'draft';
 
@@ -423,8 +521,32 @@ class OnlineDocument {
       quoteValidityDays: j['quoteValidityDays'] as int?,
       quoteValidFrom: j['quoteValidFrom'] == null ? null : DateTime.parse(j['quoteValidFrom'] as String),
       quoteValidUntil: j['quoteValidUntil'] == null ? null : DateTime.parse(j['quoteValidUntil'] as String),
+      siteId: j['siteId'] as String?,
+      siteDetail: j['siteDetail'] as String?,
+      siteSnapshot: j['siteSnapshot'] as Map<String, Object?>?,
+      addressChoice: j['addressChoice'] as String?,
+      addressPreview: j['addressPreview'] as String?,
+      sitePreview: j['sitePreview'] as Map<String, Object?>?,
     );
   }
+
+  /// Standort des Kunden und Bereich (Kay, 07.12.2026).
+  final String? siteId;
+  final String? siteDetail;
+
+  /// Beim Finalisieren eingefrorener Standort (`SiteSnapshot` als JSON).
+  final Map<String, Object?>? siteSnapshot;
+
+  /// `null` = automatisch nach Dokumentart, sonst `main`/`billing`.
+  final String? addressChoice;
+
+  /// Entwurf: Adressfeld und Standort, wie die Finalisierung sie
+  /// einfrieren würde (vom Server berechnet).
+  final String? addressPreview;
+  final Map<String, Object?>? sitePreview;
+
+  /// Standort fürs PDF: Schnappschuss, im Entwurf die Vorschau.
+  Map<String, Object?>? get siteForPdf => isDraft ? sitePreview : siteSnapshot;
 
   /// A5-Nachtrag: Bindefrist eines Angebots (Dauer; finalisiert mit
   /// Fristbeginn und „bindend bis“).
@@ -779,6 +901,7 @@ class OnlineProject {
     this.notes,
     required this.status,
     required this.displayNumber,
+    this.siteId,
   });
   factory OnlineProject.fromJson(Map<String, Object?> j) => OnlineProject(
         id: j['id'] as String,
@@ -787,10 +910,14 @@ class OnlineProject {
         notes: j['notes'] as String?,
         status: j['status'] as String,
         displayNumber: j['displayNumber'] as String,
+        siteId: j['siteId'] as String?,
       );
   final String id;
   final String name;
   final String? customerId;
+
+  /// Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+  final String? siteId;
   final String? notes;
   final String status;
   final String displayNumber;
