@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:werkkern_client/werkkern_client.dart';
-import 'package:werkkern_core/werkkern_core.dart' show Money, parsePostalAddress;
+import 'package:werkkern_core/werkkern_core.dart' show Money;
 
 import '../../../domain/services/online_session.dart';
+import '../../widgets/legacy_company_address.dart';
 import '../../widgets/pdf_branding_fields.dart';
 
 export '../../widgets/pdf_branding_fields.dart' show footerEditorInitialText;
@@ -884,7 +885,8 @@ class _ProfileTab extends StatefulWidget {
 class _ProfileTabState extends State<_ProfileTab> {
   String _pdfLayout = 'classic';
   String? _pdfLogoBase64;
-  final _address = TextEditingController();
+  /// Alte Freitext-Anschrift (A5/C15-Nachtrag): nur Hinweis/Vorschlag.
+  String? _legacyAddress;
   final _taxNumber = TextEditingController();
   final _vatId = TextEditingController();
   final _iban = TextEditingController();
@@ -924,7 +926,7 @@ class _ProfileTabState extends State<_ProfileTab> {
 
   @override
   void dispose() {
-    for (final c in [_address, _taxNumber, _vatId, _iban, _email, _phone, _footer, _footerLeft, _footerCenter, _footerRight, _street, _postalCode, _city, _countryCode, _bic, _quoteValidity]) {
+    for (final c in [_taxNumber, _vatId, _iban, _email, _phone, _footer, _footerLeft, _footerCenter, _footerRight, _street, _postalCode, _city, _countryCode, _bic, _quoteValidity]) {
       c.dispose();
     }
     for (final t in _texts.values) {
@@ -938,7 +940,7 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final p = await widget.session.client.companyProfile();
       if (!mounted) return;
-      _address.text = p.address ?? '';
+      _legacyAddress = p.address;
       _taxNumber.text = p.taxNumber ?? '';
       _vatId.text = p.vatId ?? '';
       _iban.text = p.iban ?? '';
@@ -990,7 +992,9 @@ class _ProfileTabState extends State<_ProfileTab> {
         pdfLayout: _pdfLayout,
         pdfLogoBase64: _pdfLogoBase64,
         quoteValidityDays: validity.days,
-        address: _v(_address),
+        // Der Server leitet die Anzeige aus Straße/PLZ/Ort ab; ohne diese
+        // bleibt der bisherige Freitext.
+        address: _legacyAddress,
         taxNumber: _v(_taxNumber),
         vatId: _v(_vatId),
         iban: _v(_iban),
@@ -1038,33 +1042,42 @@ class _ProfileTabState extends State<_ProfileTab> {
             ],
             onChanged: _busy ? null : (value) => setState(() => _pdfLayout = value ?? 'classic'),
           ),
-          TextField(controller: _address, maxLines: 3, decoration: const InputDecoration(labelText: 'Anschrift')),
-          // C15 E-Rechnung: strukturierte Anschrift (BG-5) und BIC.
-          Row(
-            children: [
-              Expanded(
-                child: TextField(controller: _street, decoration: const InputDecoration(labelText: 'Straße und Hausnummer')),
-              ),
-              IconButton(
-                tooltip: 'Aus der Anschrift übernehmen',
-                icon: const Icon(Icons.call_split),
-                onPressed: () {
-                  final parsed = parsePostalAddress(_address.text);
-                  setState(() {
-                    if (_street.text.trim().isEmpty && parsed.street != null) _street.text = parsed.street!;
-                    if (_postalCode.text.trim().isEmpty && parsed.postalCode != null) _postalCode.text = parsed.postalCode!;
-                    if (_city.text.trim().isEmpty && parsed.city != null) _city.text = parsed.city!;
-                    _countryCode.text = parsed.countryCode;
-                  });
-                },
-              ),
-            ],
+          LegacyCompanyAddressNotice(
+            legacy: _legacyAddress,
+            street: _street.text,
+            postalCode: _postalCode.text,
+            city: _city.text,
+            onApply: (parsed) => setState(() {
+              _street.text = parsed.street ?? '';
+              _postalCode.text = parsed.postalCode ?? '';
+              _city.text = parsed.city ?? '';
+              _countryCode.text = parsed.countryCode;
+            }),
+          ),
+          // Einzige Firmenanschrift (BG-5 der E-Rechnung und PDF).
+          TextField(
+            controller: _street,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Straße und Hausnummer'),
           ),
           Row(
             children: [
-              SizedBox(width: 110, child: TextField(controller: _postalCode, decoration: const InputDecoration(labelText: 'PLZ'))),
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _postalCode,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'PLZ'),
+                ),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: TextField(controller: _city, decoration: const InputDecoration(labelText: 'Ort'))),
+              Expanded(
+                child: TextField(
+                  controller: _city,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'Ort'),
+                ),
+              ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 70,

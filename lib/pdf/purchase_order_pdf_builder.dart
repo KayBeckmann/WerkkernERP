@@ -10,6 +10,7 @@ import 'package:werkkern_core/werkkern_core.dart' show decodeFooterColumns;
 import '../data/database/database.dart';
 import '../data/database/tables.dart';
 import '../domain/models/money.dart';
+import '../domain/services/company_address.dart';
 import 'invoice_pdf_builder.dart'
     show PdfDocumentData, interpolateFooter, configuredFooterHasContent;
 
@@ -41,7 +42,7 @@ Future<Uint8List> buildPurchaseOrderPdf({
       supplierAddress: order.supplierSnapshotAddress,
       ourCustomerNumber: order.supplierSnapshotCustomerNumber,
       companyName: company.name,
-      companyAddress: company.address,
+      companyAddress: companyAddressOf(company),
       companyEmail: company.email,
       companyPhone: company.phone,
       companyTaxNumber: company.taxNumber,

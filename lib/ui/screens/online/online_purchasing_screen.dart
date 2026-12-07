@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import 'package:werkkern_client/werkkern_client.dart';
 import 'package:werkkern_core/werkkern_core.dart';
 
+import '../../../domain/services/company_address.dart';
 import '../../../domain/services/online_session.dart';
 import '../../../pdf/purchase_order_pdf_builder.dart';
 import 'online_articles_screen.dart' show formatQuantity;
@@ -567,7 +568,7 @@ class _OnlinePurchaseOrderScreenState extends State<OnlinePurchaseOrderScreen> {
               supplierAddress: order.supplierAddress,
               ourCustomerNumber: order.ourCustomerNumber,
               companyName: widget.session.companyName,
-              companyAddress: company.address,
+              companyAddress: company.displayAddress,
               companyEmail: company.email,
               companyPhone: company.phone,
               companyTaxNumber: company.taxNumber,

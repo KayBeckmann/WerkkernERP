@@ -1,9 +1,10 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:werkkern_core/werkkern_core.dart' show normalizePdfLayout, parsePostalAddress;
+import 'package:werkkern_core/werkkern_core.dart' show PostalAddress, companyAddressDisplay, normalizePdfLayout;
 
 import '../../data/repositories/company_repository.dart';
+import '../widgets/legacy_company_address.dart';
 import '../widgets/pdf_branding_fields.dart' show pdfLayoutLabels;
 import '../widgets/quote_validity_dialog.dart' show parseQuoteValidityDays;
 import '../../domain/services/active_company_service.dart';
@@ -23,7 +24,10 @@ class SettingsCompanyScreen extends StatefulWidget {
 
 class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
   final _name = TextEditingController();
-  final _address = TextEditingController();
+
+  /// Alte Freitext-Anschrift (A5/C15-Nachtrag): nur noch Hinweis und
+  /// Übernahmevorschlag, nicht mehr bearbeitbar.
+  String? _legacyAddress;
   final _street = TextEditingController();
   final _postalCode = TextEditingController();
   final _city = TextEditingController();
@@ -44,7 +48,7 @@ class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
   bool _loaded = false;
 
   List<TextEditingController> get _all =>
-      [_name, _address, _street, _postalCode, _city, _countryCode, _taxNumber, _vatId, _iban, _bic, _email, _phone, _quoteValidity];
+      [_name, _street, _postalCode, _city, _countryCode, _taxNumber, _vatId, _iban, _bic, _email, _phone, _quoteValidity];
 
   @override
   void didChangeDependencies() {
@@ -53,7 +57,7 @@ class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
     final company = context.read<ActiveCompanyService>().active;
     if (company == null) return;
     _name.text = company.name;
-    _address.text = company.address ?? '';
+    _legacyAddress = company.address;
     _street.text = company.street ?? '';
     _postalCode.text = company.postalCode ?? '';
     _city.text = company.city ?? '';
@@ -79,16 +83,13 @@ class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
 
   String? _v(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
 
-  /// Freitext-Anschrift in die strukturierten Felder übernehmen (nur leere).
-  void _splitAddress() {
-    final parsed = parsePostalAddress(_address.text);
-    setState(() {
-      if (_street.text.trim().isEmpty && parsed.street != null) _street.text = parsed.street!;
-      if (_postalCode.text.trim().isEmpty && parsed.postalCode != null) _postalCode.text = parsed.postalCode!;
-      if (_city.text.trim().isEmpty && parsed.city != null) _city.text = parsed.city!;
-      _countryCode.text = parsed.countryCode;
-    });
-  }
+  /// Übernahmevorschlag aus der alten Freitext-Anschrift.
+  void _applyLegacy(PostalAddress parsed) => setState(() {
+        _street.text = parsed.street ?? '';
+        _postalCode.text = parsed.postalCode ?? '';
+        _city.text = parsed.city ?? '';
+        _countryCode.text = parsed.countryCode;
+      });
 
   Future<void> _save() async {
     final service = context.read<ActiveCompanyService>();
@@ -106,7 +107,15 @@ class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
       await context.read<CompanyRepository>().update(
             company.copyWith(
               name: _name.text.trim(),
-              address: Value(_v(_address)),
+              // Gespeichert wird nur die Anzeige der strukturierten Felder;
+              // der alte Freitext bleibt, solange sie leer sind.
+              address: Value(companyAddressDisplay(
+                street: _v(_street),
+                postalCode: _v(_postalCode),
+                city: _v(_city),
+                countryCode: _v(_countryCode),
+                legacy: _legacyAddress,
+              )),
               street: Value(_v(_street)),
               postalCode: Value(_v(_postalCode)),
               city: Value(_v(_city)),
@@ -157,34 +166,39 @@ class _SettingsCompanyScreenState extends State<SettingsCompanyScreen> {
             onChanged: _busy ? null : (value) => setState(() => _pdfLayout = value ?? 'classic'),
           ),
           TextField(controller: _name, decoration: const InputDecoration(labelText: 'Firmenname *')),
-          TextField(
-            controller: _address,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Anschrift (Freitext, fürs PDF)'),
+          LegacyCompanyAddressNotice(
+            legacy: _legacyAddress,
+            street: _street.text,
+            postalCode: _postalCode.text,
+            city: _city.text,
+            onApply: _applyLegacy,
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _street,
-                  decoration: const InputDecoration(labelText: 'Straße und Hausnummer'),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Aus der Anschrift übernehmen',
-                icon: const Icon(Icons.call_split),
-                onPressed: _splitAddress,
-              ),
-            ],
+          TextField(
+            key: const Key('company-street'),
+            controller: _street,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Straße und Hausnummer'),
           ),
           Row(
             children: [
               SizedBox(
                 width: 110,
-                child: TextField(controller: _postalCode, decoration: const InputDecoration(labelText: 'PLZ')),
+                child: TextField(
+                  key: const Key('company-postal-code'),
+                  controller: _postalCode,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'PLZ'),
+                ),
               ),
               const SizedBox(width: 12),
-              Expanded(child: TextField(controller: _city, decoration: const InputDecoration(labelText: 'Ort'))),
+              Expanded(
+                child: TextField(
+                  key: const Key('company-city'),
+                  controller: _city,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(labelText: 'Ort'),
+                ),
+              ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 70,

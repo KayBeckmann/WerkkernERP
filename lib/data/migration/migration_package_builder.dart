@@ -6,6 +6,7 @@ import 'package:werkkern_core/werkkern_core.dart';
 
 import '../database/database.dart';
 import '../database/tables.dart';
+import '../../domain/services/company_address.dart';
 
 /// B4 Umzug Einzelplatz → Online-Firma: baut aus der lokalen Datenbank
 /// das Umzugspaket einer Firma (`POST /company/import`). Nur lesen — die
@@ -58,7 +59,7 @@ class MigrationPackageBuilder {
       'createdAt': _ts(DateTime.now()),
       'company': {
         'name': company.name,
-        'address': company.address,
+        'address': companyAddressOf(company),
         'taxNumber': company.taxNumber,
         'vatId': company.vatId,
         'iban': company.iban,
