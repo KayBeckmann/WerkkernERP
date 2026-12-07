@@ -134,6 +134,7 @@ DunningLetterPdfData onlineDunningLetterData({
       companyVatId: document.companySnapshot?.vatId,
       companyIban: document.companySnapshot?.iban,
       companyBic: document.companySnapshot?.bic,
+      site: document.siteSnapshot == null ? null : SiteSnapshot.fromJson(document.siteSnapshot!),
     );
 
 /// Mahnschreiben aus Rechnungs-Schnappschuss und protokollierter Mahnung.

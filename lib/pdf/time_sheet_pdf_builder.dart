@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import 'package:werkkern_core/werkkern_core.dart' show SiteSnapshot;
+
 import '../ui/widgets/signature_pad.dart' show signatureDisclaimer;
 
 /// Transport-neutral snapshot for a signed time sheet. Callers must persist
@@ -20,7 +22,11 @@ class TimeSheetPdfData {
     this.customerName,
     this.signerName,
     this.supersedesId,
+    this.site,
   });
+
+  /// Leistungsort mit Ansprechpartner vor Ort (Kay, 07.12.2026).
+  final SiteSnapshot? site;
 
   final String id;
   final DateTime date;
@@ -44,6 +50,7 @@ class TimeSheetPdfData {
     signerName: signerName,
     supersedesId: supersedesId,
     entries: entries,
+    site: site,
   );
 }
 
@@ -77,6 +84,8 @@ Future<Uint8List> buildTimeSheetPdf(TimeSheetPdfData data) async {
       pw.Text('Datum: ${_date(data.date)}'),
       pw.Text('Bezug: ${data.reference}'),
       if (data.customerName != null) pw.Text('Kunde: ${data.customerName}'),
+      if (data.site != null) pw.Text('Leistungsort: ${data.site!.line}'),
+      if (data.site?.contactLine != null) pw.Text('Ansprechpartner vor Ort: ${data.site!.contactLine}'),
       if (data.supersedesId != null) pw.Text('Korrektur zu: ${data.supersedesId}'),
       pw.SizedBox(height: 16),
       pw.TableHelper.fromTextArray(

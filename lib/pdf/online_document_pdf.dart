@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:werkkern_client/werkkern_client.dart';
-import 'package:werkkern_core/werkkern_core.dart' show DocumentPaymentTerms, quoteValidityText;
+import 'package:werkkern_core/werkkern_core.dart' show DocumentPaymentTerms, SiteSnapshot, quoteValidityText;
 
 import '../data/database/tables.dart' show DocumentKind;
 import '../data/repositories/invoice_repository.dart' show AdvancePaymentEntry;
@@ -71,8 +71,10 @@ PdfDocumentData onlineDocumentPdfData(
     customerSnapshotName: isPreview
         ? (liveCustomer?.name ?? document.customerName)
         : document.customerSnapshotName,
+    // Entwurf: Anschrift, die der Server beim Finalisieren einfrieren würde
+    // (Rechnungs- oder Hauptanschrift, Kay 07.12.2026).
     customerSnapshotAddress: isPreview
-        ? liveCustomer?.address
+        ? (document.addressPreview ?? liveCustomer?.address)
         : document.customerSnapshotAddress,
     customerSnapshotVatId: isPreview
         ? liveCustomer?.vatId
@@ -97,6 +99,7 @@ PdfDocumentData onlineDocumentPdfData(
           groupLabel: item.groupLabel,
         ),
     ],
+    site: document.siteForPdf == null ? null : SiteSnapshot.fromJson(document.siteForPdf!),
     quoteValidity: document.kind == 'quote'
         ? quoteValidityText(days: document.quoteValidityDays, validUntil: document.quoteValidUntil)
         : null,

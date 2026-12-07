@@ -1,6 +1,7 @@
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
 import '../../data/repositories/invoice_repository.dart' show DocumentTermsInput;
+import 'document_addressing.dart';
 
 /// Unverbindlicher Beleg für die Entwurfsvorschau (`buildDraftPreviewPdf`)
 /// aus dem aktuellen Editorstand und den Live-Stammdaten — vor der
@@ -26,6 +27,12 @@ Invoice draftPreviewInvoice({
   DocumentTermsInput? terms,
   int? quoteValidityDays,
   DateTime? quoteValidUntil,
+  // Rechnungsanschrift und Standort (Kay, 07.12.2026), wie die
+  // Finalisierung sie einfrieren würde (`InvoiceRepository.addressingFor`).
+  DocumentAddressing? addressing,
+  String? siteId,
+  String? siteDetail,
+  String? addressChoice,
 }) =>
     Invoice(
       id: id,
@@ -41,7 +48,7 @@ Invoice draftPreviewInvoice({
       paymentTerms: paymentTerms,
       notes: notes,
       customerSnapshotName: customer.name,
-      customerSnapshotAddress: customer.address,
+      customerSnapshotAddress: addressing == null ? customer.address : addressing.customerAddress,
       customerSnapshotVatId: customer.vatId,
       companySnapshotName: company.name,
       companySnapshotAddress: company.address,
@@ -67,4 +74,8 @@ Invoice draftPreviewInvoice({
       quoteRejected: false,
       paymentStatus: PaymentStatus.open,
       paidAt: null,
+      siteId: siteId,
+      siteDetail: siteDetail,
+      siteSnapshot: addressing?.site?.encode(),
+      addressChoice: addressChoice,
     );

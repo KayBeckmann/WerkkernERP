@@ -4,13 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:werkkern_core/werkkern_core.dart' show decodeFooterColumns;
+import 'package:werkkern_core/werkkern_core.dart' show SiteSnapshot, decodeFooterColumns;
 
 import '../data/database/database.dart';
 import '../data/database/tables.dart';
 import '../domain/models/money.dart';
 import '../domain/services/dunning_service.dart';
-import 'invoice_pdf_builder.dart' show PdfDocumentData, buildConfiguredFooter;
+import 'invoice_pdf_builder.dart' show PdfDocumentData, buildConfiguredFooter, buildSiteLines;
 
 /// Eigenständig gestaltetes Mahnschreiben (C12, Kay-Feedback 2026-10-17:
 /// "Mahngebühren und Mahnschreiben-PDF bitte umsetzen"). Bezieht sich
@@ -70,6 +70,7 @@ Future<Uint8List> buildDunningLetterPdf({
     companyVatId: invoice.companySnapshotVatId,
     companyIban: invoice.companySnapshotIban,
     companyBic: invoice.companySnapshotBic,
+    site: SiteSnapshot.decode(invoice.siteSnapshot),
   ));
 }
 
@@ -100,8 +101,12 @@ class DunningLetterPdfData {
     this.companyVatId,
     this.companyIban,
     this.companyBic,
+    this.site,
   });
   final DunningLevel level;
+
+  /// Leistungsort der Rechnung (Kay, 07.12.2026), ohne Ansprechpartner.
+  final SiteSnapshot? site;
   final DateTime date;
   final String companyName;
   final String? companyAddress;
@@ -215,6 +220,7 @@ Future<Uint8List> buildDunningLetterPdfFromData(DunningLetterPdfData data) async
             pw.SizedBox(height: 16),
           ],
         ),
+        ...buildSiteLines(data.site, kind: 'invoice', showContact: false),
         if (data.introText != null) ...[
           pw.Text(data.introText!, style: const pw.TextStyle(fontSize: 10)),
           pw.SizedBox(height: 12),

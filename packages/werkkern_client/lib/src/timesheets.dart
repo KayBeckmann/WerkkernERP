@@ -22,6 +22,7 @@ class OnlineTimeSheet {
     this.supersedesId,
     this.entries = const [],
     this.totalHours = '0',
+    this.site,
   });
   factory OnlineTimeSheet.fromJson(Map<String, Object?> j) => OnlineTimeSheet(
         id: j['id'] as String,
@@ -38,6 +39,7 @@ class OnlineTimeSheet {
         supersedesId: j['supersedesId'] as String?,
         entries: [for (final e in (j['entries'] as List? ?? const [])) OnlineTimeEntry.fromJson(e as Map<String, Object?>)],
         totalHours: j['totalHours'] as String? ?? '0',
+        site: j['site'] as Map<String, Object?>?,
       );
   final String id;
   final DateTime date;
@@ -53,6 +55,9 @@ class OnlineTimeSheet {
   final String? supersedesId;
   final List<OnlineTimeEntry> entries;
   final String totalHours;
+
+  /// Leistungsort (`SiteSnapshot` als JSON), Kay 07.12.2026.
+  final Map<String, Object?>? site;
   bool get isSigned => status == 'signed';
 }
 
