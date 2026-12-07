@@ -36,7 +36,7 @@ void main() {
     final contacts = await CustomerContactRepository(db).replaceForCustomer(
       companyId: company.id,
       customerId: old.id,
-      contacts: [(id: null, name: 'Alter Kontakt', role: null, email: 'alt@example.org', phone: null)],
+      contacts: [(id: null, name: 'Alter Kontakt', role: null, email: 'alt@example.org', phone: null, siteId: null)],
     );
     final d = await repo.createDraft(
       contactId: contacts.single.id,

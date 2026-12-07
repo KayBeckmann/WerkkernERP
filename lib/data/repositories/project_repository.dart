@@ -52,6 +52,8 @@ class ProjectRepository {
     required String name,
     String? customerId,
     String? notes,
+    // Standort des Kunden (Kay, 07.12.2026) — Vorbelegung neuer Belege.
+    String? siteId,
   }) async {
     return _db.transaction(() async {
       final id = _uuid.v4();
@@ -69,6 +71,7 @@ class ProjectRepository {
               name: name,
               customerId: Value(customerId),
               notes: Value(notes),
+              siteId: Value(siteId),
               createdAt: now,
               foundingYear: Value(foundingYear),
               projectNumber: Value(projectNumber),
@@ -120,9 +123,15 @@ class ProjectRepository {
     String? name,
     String? customerId,
     String? notes,
+    // `Value.absent()` = unverändert; ein Kundenwechsel ohne Angabe nimmt
+    // den Standort des alten Kunden mit weg.
+    Value<String?> siteId = const Value.absent(),
   }) async {
     final existing = await findById(companyId: companyId, id: id);
     if (existing == null) return false;
+    final effectiveSite = siteId.present
+        ? siteId
+        : (customerId != existing.customerId && existing.siteId != null ? const Value<String?>(null) : siteId);
     final rows = await (_db.update(_db.projects)
           ..where((p) => p.id.equals(id) & p.companyId.equals(companyId)))
         .write(
@@ -130,6 +139,7 @@ class ProjectRepository {
         name: name == null ? const Value.absent() : Value(name),
         customerId: Value(customerId),
         notes: Value(notes),
+        siteId: effectiveSite,
       ),
     );
     return rows > 0;
