@@ -98,6 +98,14 @@ class VehicleRepository {
     int? principalAmountCents,
     int? interestAmountCents,
   }) async {
+    // Wie online (P4-Paritätsdurchgang): keine negativen Beträge, Tilgung
+    // + Zins höchstens der Gesamtbetrag.
+    if (amountCents < 0 || (principalAmountCents ?? 0) < 0 || (interestAmountCents ?? 0) < 0) {
+      throw ArgumentError('Beträge dürfen nicht negativ sein.');
+    }
+    if ((principalAmountCents ?? 0) + (interestAmountCents ?? 0) > amountCents) {
+      throw ArgumentError('Tilgung + Zins dürfen den Gesamtbetrag nicht übersteigen.');
+    }
     final id = _uuid.v4();
     await _db.into(_db.vehicleCostEntries).insert(
           VehicleCostEntriesCompanion.insert(

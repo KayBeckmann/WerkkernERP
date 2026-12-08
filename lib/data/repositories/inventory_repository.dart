@@ -166,14 +166,15 @@ class InventoryRepository {
             ..where((i) => i.id.equals(itemId) & i.inventoryCountId.equals(inventoryCountId)))
           .go();
 
+  /// [countedQuantity] `null` = wieder ungezählt (wie online).
   Future<void> setCountedQuantity({
     required String itemId,
-    required double countedQuantity,
+    required double? countedQuantity,
   }) =>
       (_db.update(_db.inventoryCountItems)..where((i) => i.id.equals(itemId))).write(
         InventoryCountItemsCompanion(
           countedQuantity: Value(countedQuantity),
-          countedAt: Value(DateTime.now()),
+          countedAt: Value(countedQuantity == null ? null : DateTime.now()),
         ),
       );
 

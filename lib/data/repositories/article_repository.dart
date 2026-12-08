@@ -190,6 +190,7 @@ class ArticleRepository {
     Value<bool> priceIsGross = const Value.absent(),
     Value<double> vatRatePercent = const Value.absent(),
   }) async {
+    if (purchasePriceCents < 0) throw ArgumentError('Der Einkaufspreis darf nicht negativ sein.');
     if (packQuantity.present && packQuantity.value != null) {
       final q = Decimal.tryParse(packQuantity.value!.replaceAll(',', '.'));
       if (q == null || q <= Decimal.zero) throw ArgumentError('Inhalt der Bestelleinheit muss größer 0 sein.');

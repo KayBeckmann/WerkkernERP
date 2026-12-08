@@ -745,6 +745,7 @@ class _PurchaseOrderItemDialogState extends State<_PurchaseOrderItemDialog> {
             if (description.isEmpty || quantity == null || quantity <= 0) return;
             final priceText = _priceCtrl.text.trim().replaceAll(',', '.');
             final priceEuro = priceText.isEmpty ? null : double.tryParse(priceText);
+            if (priceEuro != null && priceEuro < 0) return;
             Navigator.pop(
               context,
               PurchaseOrderItemInput(

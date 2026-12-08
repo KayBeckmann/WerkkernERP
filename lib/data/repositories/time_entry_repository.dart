@@ -121,6 +121,7 @@ class TimeEntryRepository {
     if (invoiceId == null && projectId == null) {
       throw ArgumentError('Eine Zeitbuchung braucht einen Auftrag/eine Rechnung oder ein Projekt.');
     }
+    _checkHours(hours);
     await _checkRole(companyId, staffRoleId);
 
     var resolvedProjectId = projectId;
@@ -153,6 +154,13 @@ class TimeEntryRepository {
   /// Eine Korrektur geht nur über `TimeSheetRepository.
   /// createCorrectionDraft()` + eine neue Zeitbuchung, nie über eine
   /// stille Änderung dieser hier.
+  /// Wie online (P4-Paritätsdurchgang): mehr als 0 und höchstens 24 Stunden.
+  static void _checkHours(double hours) {
+    if (hours <= 0 || hours > 24) {
+      throw ArgumentError('Stunden müssen größer als 0 und höchstens 24 sein.');
+    }
+  }
+
   Future<void> _assertNotLocked(TimeEntry entry) async {
     if (entry.timeSheetId == null) return;
     final sheet =
@@ -185,6 +193,7 @@ class TimeEntryRepository {
     if (nextInvoiceId == null && nextProjectId == null) {
       throw ArgumentError('Eine Zeitbuchung braucht einen Auftrag/eine Rechnung oder ein Projekt.');
     }
+    if (hours != null) _checkHours(hours);
     await _checkRole(companyId, staffRoleId.present ? staffRoleId.value : existing.staffRoleId);
 
     await (_db.update(_db.timeEntries)..where((t) => t.id.equals(id))).write(

@@ -289,6 +289,7 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
   late double _vatRate;
   String? _categoryId;
   String? _projectId;
+  String? _error;
 
   @override
   void initState() {
@@ -407,6 +408,10 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
                 controller: _supplierCtrl,
                 decoration: const InputDecoration(labelText: 'Lieferant/Belegnummer (optional)'),
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
             ],
           ),
         ),
@@ -423,6 +428,10 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
               return;
             }
             if (_amountCtrl.text.trim().isEmpty) return;
+            if (amount.cents < 0) {
+              setState(() => _error = 'Der Betrag darf nicht negativ sein.');
+              return;
+            }
             Navigator.pop(
               context,
               _ExpenseFormResult(

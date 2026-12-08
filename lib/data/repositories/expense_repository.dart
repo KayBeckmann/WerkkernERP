@@ -24,6 +24,11 @@ class ExpenseRepository {
       (_db.select(_db.expenses)..where((e) => e.id.equals(id) & e.companyId.equals(companyId)))
           .getSingleOrNull();
 
+  /// Wie online (P4-Paritätsdurchgang): kein negativer Bruttobetrag.
+  static void _checkAmount(int amountGrossCents) {
+    if (amountGrossCents < 0) throw ArgumentError('Der Betrag darf nicht negativ sein.');
+  }
+
   Future<Expense> create({
     required String companyId,
     required DateTime date,
@@ -38,6 +43,7 @@ class ExpenseRepository {
     // Projektzuordnung") — optional, wie bei allen übrigen Dokumenten.
     String? projectId,
   }) async {
+    _checkAmount(amountGrossCents);
     final id = _uuid.v4();
     final now = DateTime.now();
     await _db.into(_db.expenses).insert(
@@ -71,6 +77,7 @@ class ExpenseRepository {
     // = Zuordnung entfernen, `Value(id)` = (neu) zuordnen.
     Value<String?> projectId = const Value.absent(),
   }) async {
+    if (amountGrossCents != null) _checkAmount(amountGrossCents);
     final rows = await (_db.update(_db.expenses)
           ..where((e) => e.id.equals(id) & e.companyId.equals(companyId)))
         .write(

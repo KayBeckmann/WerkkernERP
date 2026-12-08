@@ -420,6 +420,7 @@ class _CostFormDialogState extends State<_CostFormDialog> {
   final _interestCtrl = TextEditingController();
   DateTime _date = DateTime.now();
   VehicleCostCategory _category = VehicleCostCategory.fuel;
+  String? _error;
 
   @override
   void dispose() {
@@ -499,6 +500,10 @@ class _CostFormDialogState extends State<_CostFormDialog> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
             ],
           ),
         ),
@@ -514,6 +519,10 @@ class _CostFormDialogState extends State<_CostFormDialog> {
               return;
             }
             if (_amountCtrl.text.trim().isEmpty) return;
+            if (amount.cents < 0) {
+              setState(() => _error = 'Der Betrag darf nicht negativ sein.');
+              return;
+            }
             int? principalCents;
             int? interestCents;
             if (_category == VehicleCostCategory.leasing) {
@@ -530,6 +539,14 @@ class _CostFormDialogState extends State<_CostFormDialog> {
                 } catch (_) {
                   return;
                 }
+              }
+              if ((principalCents ?? 0) < 0 || (interestCents ?? 0) < 0) {
+                setState(() => _error = 'Tilgung und Zins dürfen nicht negativ sein.');
+                return;
+              }
+              if ((principalCents ?? 0) + (interestCents ?? 0) > amount.cents) {
+                setState(() => _error = 'Tilgung + Zins dürfen den Gesamtbetrag nicht übersteigen.');
+                return;
               }
             }
             Navigator.pop(

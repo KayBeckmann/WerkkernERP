@@ -577,6 +577,7 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
             final supplierId = _supplierId;
             if (supplierId == null || _priceCtrl.text.trim().isEmpty) return;
             final cents = Money.fromEuroString(_priceCtrl.text).cents;
+            if (cents < 0) return;
             final pack = _pack.read();
             if (pack.values == null) {
               setState(() => _packError = pack.error);

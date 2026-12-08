@@ -346,7 +346,7 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
         FilledButton(
           onPressed: () {
             final hours = double.tryParse(_hoursCtrl.text.trim().replaceAll(',', '.'));
-            if (hours == null || hours <= 0) return;
+            if (hours == null || hours <= 0 || hours > 24) return;
             final referenceId =
                 _referenceKind == _ReferenceKind.document ? _invoiceId : _projectId;
             if (referenceId == null) return;
