@@ -82,9 +82,12 @@ class _OnlineTimeScreenState extends State<OnlineTimeScreen> {
   Future<void> _edit([OnlineTimeEntry? existing]) async {
     final List<OnlineDocument> documents;
     try {
+      // C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
+      // Aufträge und Rechnungen; der bisherige Bezug einer bestehenden
+      // Buchung bleibt wählbar, auch wenn er inzwischen finalisiert ist.
       documents = [
         for (final d in await _session.client.documents())
-          if (d.kind == 'order' || d.kind == 'invoice') d,
+          if ((d.kind == 'order' || d.kind == 'invoice') && (d.status == 'draft' || d.id == existing?.documentId)) d,
       ];
     } on Exception catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeOnlineError(e))));
@@ -336,7 +339,7 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
               ),
               const SizedBox(height: 8),
               if (widget.documents.isEmpty && widget.projects.isEmpty)
-                const Text('Keine Aufträge/Rechnungen oder Projekte sichtbar — Zeiten brauchen immer einen Bezug.'),
+                const Text('Keine offenen Aufträge/Rechnungen oder Projekte sichtbar — Zeiten brauchen immer einen Bezug.'),
               if (widget.projects.isNotEmpty)
                 SegmentedButton<_ReferenceKind>(
                   segments: const [

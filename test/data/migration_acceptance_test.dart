@@ -151,8 +151,8 @@ void main() {
         ),
       ],
     );
-    await invoices.finalize(companyId: companyId, id: order.id);
     await times.create(companyId: companyId, date: today, hours: 2.5, staffRoleId: monteur.id, invoiceId: order.id);
+    await invoices.finalize(companyId: companyId, id: order.id);
     // Altbestand ohne Rolle (vor C3.4 gebucht) — neu verlangt die App eine
     // Rolle, sobald es Rollen gibt.
     await db.into(db.timeEntries).insert(TimeEntriesCompanion.insert(

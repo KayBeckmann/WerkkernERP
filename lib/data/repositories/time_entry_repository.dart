@@ -123,6 +123,7 @@ class TimeEntryRepository {
     }
     _checkHours(hours);
     await _checkRole(companyId, staffRoleId);
+    if (invoiceId != null) await _checkBookableDocument(companyId, invoiceId);
 
     var resolvedProjectId = projectId;
     if (invoiceId != null && resolvedProjectId == null) {
@@ -148,12 +149,6 @@ class TimeEntryRepository {
     return (await findById(companyId: companyId, id: id))!;
   }
 
-  /// C3-Rest (Nachtrag 2026-10-21) — ist die Buchung einem bereits
-  /// `signed` [TimeSheet] zugeordnet, ist sie unveränderlich (F3-
-  /// Prinzip, gleiche Begründung wie bei einer finalisierten Rechnung).
-  /// Eine Korrektur geht nur über `TimeSheetRepository.
-  /// createCorrectionDraft()` + eine neue Zeitbuchung, nie über eine
-  /// stille Änderung dieser hier.
   /// Wie online (P4-Paritätsdurchgang): mehr als 0 und höchstens 24 Stunden.
   static void _checkHours(double hours) {
     if (hours <= 0 || hours > 24) {
@@ -161,6 +156,34 @@ class TimeEntryRepository {
     }
   }
 
+  /// Kann auf [invoiceId] neu gebucht werden? Nur offene (Entwurfs-)
+  /// Aufträge und Rechnungen der Firma (C3-Nachtrag, Kay 08.12.2026).
+  /// Wird unmittelbar vor dem Speichern geprüft, damit eine veraltete
+  /// Auswahl keinen inzwischen finalisierten Vorgang bebucht.
+  static bool isBookableDocument(Invoice document) =>
+      (document.kind == DocumentKind.order || document.kind == DocumentKind.invoice) &&
+      document.status == InvoiceStatus.draft;
+
+  Future<void> _checkBookableDocument(String companyId, String invoiceId) async {
+    final document = await (_db.select(_db.invoices)
+          ..where((i) => i.id.equals(invoiceId) & i.companyId.equals(companyId)))
+        .getSingleOrNull();
+    if (document == null || (document.kind != DocumentKind.order && document.kind != DocumentKind.invoice)) {
+      throw ArgumentError('Auftrag/Rechnung nicht gefunden.');
+    }
+    if (!isBookableDocument(document)) {
+      throw StateError(
+        'Der Vorgang ist bereits finalisiert — Zeiten nur auf offene Aufträge und Rechnungen buchen.',
+      );
+    }
+  }
+
+  /// C3-Rest (Nachtrag 2026-10-21) — ist die Buchung einem bereits
+  /// `signed` [TimeSheet] zugeordnet, ist sie unveränderlich (F3-
+  /// Prinzip, gleiche Begründung wie bei einer finalisierten Rechnung).
+  /// Eine Korrektur geht nur über `TimeSheetRepository.
+  /// createCorrectionDraft()` + eine neue Zeitbuchung, nie über eine
+  /// stille Änderung dieser hier.
   Future<void> _assertNotLocked(TimeEntry entry) async {
     if (entry.timeSheetId == null) return;
     final sheet =
@@ -195,6 +218,11 @@ class TimeEntryRepository {
     }
     if (hours != null) _checkHours(hours);
     await _checkRole(companyId, staffRoleId.present ? staffRoleId.value : existing.staffRoleId);
+    // Ein bestehender Bezug bleibt erhalten, auch wenn der Vorgang
+    // inzwischen finalisiert ist; nur ein Wechsel muss offen sein.
+    if (nextInvoiceId != null && nextInvoiceId != existing.invoiceId) {
+      await _checkBookableDocument(companyId, nextInvoiceId);
+    }
 
     await (_db.update(_db.timeEntries)..where((t) => t.id.equals(id))).write(
       TimeEntriesCompanion(

@@ -192,7 +192,10 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   Ergebnisrechnung (Erlöse − Belege − Stundenkosten, Stunden Soll/Ist).
 - **Zeiterfassung** mit Rollen-Stundensätzen, Festpreis-Kennzeichen,
   Materialabschlag und **Kunden-Stundenzettel mit Touch-Unterschrift**
-  (keine qualifizierte elektronische Signatur).
+  (keine qualifizierte elektronische Signatur). Neu gebucht wird nur auf
+  offene (noch nicht finalisierte) Aufträge und Rechnungen oder auf ein
+  Projekt; bestehende Buchungen an inzwischen finalisierten Vorgängen
+  bleiben erhalten.
 - **Stunden je Rolle abrechnen**: jede Rolle hat einen Verrechnungssatz
   (Preis je Stunde für den Kunden) neben dem Kostensatz. Stunden-Positionen
   bekommen die Einheit „h“ und eine Rolle, deren Satz als Preis

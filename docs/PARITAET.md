@@ -104,6 +104,7 @@ Plattformgrenze eingeordnet oder als Entscheidung für Kay offen.
 |---|---|---|
 | Zeiterfassung | Stunden über 24 nur offline möglich | offline wie online 0 < h ≤ 24, auch beim Ändern |
 | Zeiterfassung | Buchung ändern fehlte offline | Tippen auf die Buchung öffnet den Dialog |
+| Zeiterfassung | Buchungsziel: alle Aufträge/Rechnungen, offline auch fremder Firmen (nur Repository) | nur offene (Entwurfs-)Aufträge/Rechnungen der Firma, beim Speichern erneut geprüft; bestehender Bezug bleibt (C3-Nachtrag 08.12.2026) |
 | Stundenzettel | Projekt-Zettel bot online fremde Buchungen an; Server prüfte den Bezug nicht | nur Buchungen zum Auftrag bzw. Projekt (Server, Online-Auswahl, offline Repository) |
 | Stundenzettel | offline stilles Umhängen von einem anderen Zettel | abgelehnt wie online |
 | Stundenzettel | Entwurf löschen fehlte offline | vorhanden, Buchungen werden frei |
@@ -172,4 +173,3 @@ IDs, „nur eigene Buchungen“ ohne Leserecht, Versand über den Server.
   Neustart, Backup → Restore.
 - Sichtprüfung der erzeugten PDFs durch Kay.
 - Entscheidungen aus Abschnitt 5 („Offen“).
-- Die P4-Änderungen (App und Server) sind noch nicht auf Strato ausgerollt.

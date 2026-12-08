@@ -53,11 +53,16 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
     {'kind': 'hours', 'description': 'Montage', 'quantity': '10', 'unitPriceCents': 6500, 'vatRatePercent': 19, 'unit': 'h'},
   ];
 
-  Future<Map<String, Object?>> finalizedOrder({bool fixedPrice = false}) async {
+  /// [bookings] werden gebucht, solange der Auftrag noch offen ist —
+  /// danach nimmt er keine neuen Zeiten mehr an (C3-Nachtrag 08.12.2026).
+  Future<Map<String, Object?>> finalizedOrder({bool fixedPrice = false, List<Map<String, Object?>> bookings = const []}) async {
     final order = await post('/documents', {'kind': 'order', 'customerId': customerId, 'items': orderItems});
     var version = order['version'] as int;
     if (fixedPrice) {
       version = (await put('/documents/${order['id']}', {'version': version, 'items': orderItems, 'isFixedPrice': true}))['version'] as int;
+    }
+    for (final booking in bookings) {
+      await post('/time-entries', {...booking, 'documentId': order['id']});
     }
     return post('/documents/${order['id']}/finalize', {'version': version});
   }
@@ -162,9 +167,10 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
   });
 
   test('Ohne Festpreis: Rechnung übernimmt die gebuchten Ist-Stunden statt der geplanten', () async {
-    final order = await finalizedOrder();
-    await post('/time-entries', {'date': '2026-10-24', 'hours': '2', 'documentId': order['id']});
-    await post('/time-entries', {'date': '2026-10-25', 'hours': '1.5', 'documentId': order['id']});
+    final order = await finalizedOrder(bookings: [
+      {'date': '2026-10-24', 'hours': '2'},
+      {'date': '2026-10-25', 'hours': '1.5'},
+    ]);
     final invoice = await post('/documents/${order['id']}/convert', {'kind': 'invoice'});
     final items = (invoice['items'] as List).cast<Map>();
     expect(items.map((i) => i['description']), ['Kabel', 'Geleistete Stunden (Ist-Zeit)']);
@@ -193,15 +199,15 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
     );
     final order = await post('/documents', {'kind': 'order', 'customerId': customerId, 'items': items});
     expect(((order['items'] as List).last as Map)['staffRoleId'], monteur['id']);
-    final finalized = await post('/documents/${order['id']}/finalize', {'version': order['version']});
     for (final (hours, role) in [('4', monteur['id']), ('3.5', monteur['id']), ('2', meister['id'])]) {
-      await post('/time-entries', {'date': '2026-10-24', 'hours': hours, 'documentId': finalized['id'], 'staffRoleId': role});
+      await post('/time-entries', {'date': '2026-10-24', 'hours': hours, 'documentId': order['id'], 'staffRoleId': role});
     }
     // Neue Buchung ohne Rolle geht nicht mehr, sobald es Rollen gibt …
     await expectLater(
-      post('/time-entries', {'date': '2026-10-24', 'hours': '1', 'documentId': finalized['id']}),
+      post('/time-entries', {'date': '2026-10-24', 'hours': '1', 'documentId': order['id']}),
       throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 422)),
     );
+    final finalized = await post('/documents/${order['id']}/finalize', {'version': order['version']});
     // … Altbestand ohne Rolle (vor C3.4 gebucht) wird trotzdem abgerechnet.
     final (_, business) = repositories;
     final now = DateTime.now().toUtc();
@@ -240,9 +246,10 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
   });
 
   test('Mit Festpreis: geplante Stunden bleiben, Kennzeichen wandert mit', () async {
-    final order = await finalizedOrder(fixedPrice: true);
+    final order = await finalizedOrder(fixedPrice: true, bookings: [
+      {'date': '2026-10-24', 'hours': '2'},
+    ]);
     expect(order['isFixedPrice'], isTrue);
-    await post('/time-entries', {'date': '2026-10-24', 'hours': '2', 'documentId': order['id']});
     final invoice = await post('/documents/${order['id']}/convert', {'kind': 'invoice'});
     expect((invoice['items'] as List).cast<Map>().last['quantity'], '10');
   });

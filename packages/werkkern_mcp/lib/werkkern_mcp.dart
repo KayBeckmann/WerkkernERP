@@ -323,7 +323,8 @@ final List<_Tool> _tools = [
   ),
   _Tool(
     'create_time_entry',
-    'Eigene Arbeitszeit buchen — auf einen Auftrag/eine Rechnung (documentId) oder ein Projekt (projectId).',
+    'Eigene Arbeitszeit buchen — auf einen offenen (noch nicht finalisierten) Auftrag/eine offene Rechnung (documentId) '
+        'oder ein Projekt (projectId).',
     _object({
       'date': _date,
       'hours': {'type': 'string', 'description': 'Stunden als Dezimaltext, > 0 und <= 24'},
