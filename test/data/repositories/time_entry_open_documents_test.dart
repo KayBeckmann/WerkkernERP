@@ -10,9 +10,9 @@ import 'package:werkkernerp/data/repositories/invoice_repository.dart';
 import 'package:werkkernerp/data/repositories/number_sequence_repository.dart';
 import 'package:werkkernerp/data/repositories/time_entry_repository.dart';
 
-/// C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
-/// Aufträge und Rechnungen der Firma; bestehende Buchungen an inzwischen
-/// finalisierten Vorgängen bleiben erhalten.
+/// C3-Nachtrag (Kay 08.12.2026): die Dialoge filtern nach offenen
+/// Vorgängen; gebucht werden darf auf Aufträge und Rechnungen der Firma,
+/// auch finalisierte (Zeit und Material, C3.2).
 void main() {
   late AppDatabase db;
   late InvoiceRepository invoices;
@@ -54,13 +54,13 @@ void main() {
   Future<TimeEntry> book(String invoiceId) =>
       timeEntries.create(companyId: companyId, date: DateTime(2026, 12, 8), hours: 2, invoiceId: invoiceId);
 
-  test('offener Auftrag und offene Rechnung sind buchbar, Angebot nicht', () async {
+  test('Auftrag und Rechnung sind buchbar, Angebot nicht', () async {
     final order = await draft(DocumentKind.order);
     final invoice = await draft(DocumentKind.invoice);
     final quote = await draft(DocumentKind.quote);
     expect((await book(order.id)).invoiceId, order.id);
     expect((await book(invoice.id)).invoiceId, invoice.id);
-    expect(TimeEntryRepository.isBookableDocument(quote), isFalse);
+    expect(TimeEntryRepository.isOpenDocument(quote), isFalse);
     expect(() => book(quote.id), throwsArgumentError);
   });
 
@@ -71,31 +71,16 @@ void main() {
     expect(() => book(foreign.id), throwsArgumentError);
   });
 
-  test('nach dem Finalisieren: keine neuen Buchungen, bestehende bleiben und lassen sich ändern', () async {
+  test('finalisierter Auftrag: nicht offen, aber weiter buchbar', () async {
     final order = await draft(DocumentKind.order);
-    final entry = await book(order.id);
     final finalized = (await invoices.finalize(companyId: companyId, id: order.id))!;
-    expect(TimeEntryRepository.isBookableDocument(finalized), isFalse);
+    expect(TimeEntryRepository.isOpenDocument(finalized), isFalse);
+    expect((await book(order.id)).invoiceId, order.id);
 
-    // Veraltete Auswahl: Status wird beim Speichern erneut geprüft.
-    expect(() => book(order.id), throwsStateError);
-
-    final edited = await timeEntries.update(
-      companyId: companyId,
-      id: entry.id,
-      hours: 3,
-      invoiceId: Value(order.id),
-      note: const Value('nachgetragen'),
-    );
-    expect((edited!.invoiceId, edited.hours), (order.id, 3.0));
-    expect(await timeEntries.listForInvoice(order.id), hasLength(1));
-
-    // Eine andere Buchung lässt sich nicht auf den finalisierten Auftrag umhängen.
     final open = await draft(DocumentKind.invoice);
     final other = await book(open.id);
-    expect(
-      () => timeEntries.update(companyId: companyId, id: other.id, invoiceId: Value(order.id)),
-      throwsStateError,
-    );
+    final moved = await timeEntries.update(companyId: companyId, id: other.id, invoiceId: Value(order.id));
+    expect(moved!.invoiceId, order.id);
+    expect(await timeEntries.listForInvoice(order.id), hasLength(2));
   });
 }

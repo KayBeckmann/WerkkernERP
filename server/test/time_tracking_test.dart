@@ -179,7 +179,7 @@ void runTimeTrackingTests(Future<(PhaseBRepository, BusinessRepository)> Functio
     );
   });
 
-  test('C3-Nachtrag: neu nur auf offene Aufträge/Rechnungen, bestehender Bezug bleibt', () async {
+  test('C3-Nachtrag: Aufträge/Rechnungen der Firma buchbar, auch finalisiert — Angebote nicht', () async {
     Matcher status(int code) => throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', code));
     await chef.setModules({'orders', 'quotes', 'timeTracking'});
     final customer = (await chef.customers()).single.id;
@@ -196,22 +196,14 @@ void runTimeTrackingTests(Future<(PhaseBRepository, BusinessRepository)> Functio
       ],
     }) as Map;
     final orderId = order['id'] as String;
-    final entry = await book(chef, documentId: orderId);
     await chef.finalizeDocument(orderId, version: order['version'] as int);
-    await expectLater(book(chef, documentId: orderId), status(409), reason: 'finalisierter Auftrag nimmt keine neuen Zeiten');
-    await expectLater(
-      chef.request('PUT', '/time-entries/${(await book(chef, documentId: invoiceDraft.id))['id']}',
-          body: {'date': '2026-10-24', 'hours': '1', 'documentId': orderId}),
-      status(409),
-      reason: 'auch nicht durch Umhängen',
-    );
-    // Bestehende Buchung bleibt am finalisierten Auftrag und lässt sich ändern.
-    final edited = await chef.request('PUT', '/time-entries/${entry['id']}',
-        body: {'date': '2026-10-25', 'hours': '3', 'documentId': orderId}) as Map;
-    expect(edited['documentId'], orderId);
-    expect(edited['hours'], '3');
+    // Zeit und Material (C3.2): nach der Auftragsbestätigung wird gebucht.
+    expect((await book(chef, documentId: orderId))['documentId'], orderId);
+    final moved = await chef.request('PUT', '/time-entries/${(await book(chef, documentId: invoiceDraft.id))['id']}',
+        body: {'date': '2026-10-24', 'hours': '1', 'documentId': orderId}) as Map;
+    expect(moved['documentId'], orderId);
     final onOrder = await chef.request('GET', '/time-entries', query: {'documentId': orderId}) as Map;
-    expect(onOrder['entries'] as List, hasLength(1));
+    expect(onOrder['entries'] as List, hasLength(2));
 
     // Fremde Firma: wie nicht vorhanden.
     final other = WerkkernApiClient(baseUrl: base);

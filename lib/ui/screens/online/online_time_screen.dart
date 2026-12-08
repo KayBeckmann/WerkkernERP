@@ -82,12 +82,9 @@ class _OnlineTimeScreenState extends State<OnlineTimeScreen> {
   Future<void> _edit([OnlineTimeEntry? existing]) async {
     final List<OnlineDocument> documents;
     try {
-      // C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
-      // Aufträge und Rechnungen; der bisherige Bezug einer bestehenden
-      // Buchung bleibt wählbar, auch wenn er inzwischen finalisiert ist.
       documents = [
         for (final d in await _session.client.documents())
-          if ((d.kind == 'order' || d.kind == 'invoice') && (d.status == 'draft' || d.id == existing?.documentId)) d,
+          if (d.kind == 'order' || d.kind == 'invoice') d,
       ];
     } on Exception catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeOnlineError(e))));
@@ -271,6 +268,14 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
     return widget.roles.any((r) => r.id == wanted) ? wanted : null;
   }();
   late final _hours = TextEditingController(text: widget.existing?.hours.replaceAll('.', ',') ?? '1');
+
+  /// C3-Nachtrag (Kay 08.12.2026): Filter, standardmäßig an. Die
+  /// aktuelle Auswahl bleibt auch bei aktivem Filter sichtbar.
+  bool _hideFinalized = true;
+  List<OnlineDocument> get _visibleDocuments => [
+        for (final d in widget.documents)
+          if (!_hideFinalized || d.status == 'draft' || d.id == _documentId) d,
+      ];
   late final _note = TextEditingController(text: widget.existing?.note);
   String? _error;
 
@@ -339,7 +344,7 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
               ),
               const SizedBox(height: 8),
               if (widget.documents.isEmpty && widget.projects.isEmpty)
-                const Text('Keine offenen Aufträge/Rechnungen oder Projekte sichtbar — Zeiten brauchen immer einen Bezug.'),
+                const Text('Keine Aufträge/Rechnungen oder Projekte sichtbar — Zeiten brauchen immer einen Bezug.'),
               if (widget.projects.isNotEmpty)
                 SegmentedButton<_ReferenceKind>(
                   segments: const [
@@ -350,18 +355,32 @@ class _TimeEntryDialogState extends State<_TimeEntryDialog> {
                   onSelectionChanged: (selection) => setState(() => _referenceKind = selection.first),
                 ),
               const SizedBox(height: 8),
-              if (_referenceKind == _ReferenceKind.document && widget.documents.isNotEmpty)
+              if (_referenceKind == _ReferenceKind.document && widget.documents.isNotEmpty) ...[
+                SwitchListTile(
+                  key: const Key('online-time-hide-finalized'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Finalisierte ausblenden'),
+                  value: _hideFinalized,
+                  onChanged: (v) => setState(() => _hideFinalized = v),
+                ),
                 DropdownButtonFormField<String?>(
                   key: const Key('online-time-document'),
                   initialValue: _documentId,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Auftrag/Rechnung *'),
+                  decoration: InputDecoration(
+                    labelText: 'Auftrag/Rechnung *',
+                    helperText: _visibleDocuments.isEmpty
+                        ? 'Keine offenen Aufträge/Rechnungen — Filter ausschalten für finalisierte.'
+                        : null,
+                  ),
                   items: [
-                    for (final d in widget.documents)
+                    for (final d in _visibleDocuments)
                       DropdownMenuItem<String?>(value: d.id, child: Text(widget.label(d), overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) => setState(() => _documentId = v),
                 ),
+              ],
               if (_referenceKind == _ReferenceKind.project)
                 DropdownButtonFormField<String?>(
                   key: const Key('online-time-project'),

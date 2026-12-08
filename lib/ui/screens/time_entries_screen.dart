@@ -85,19 +85,10 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
     final customerNames = {for (final c in await customerRepo.listForCompany(companyId)) c.id: c.name};
     if (!mounted) return;
 
-    // C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
-    // Aufträge und Rechnungen. Der bisherige Bezug einer bestehenden
-    // Buchung bleibt sichtbar, auch wenn der Vorgang inzwischen
-    // finalisiert ist.
-    final selectable = [
-      for (final doc in [...orders, ...invoices])
-        if (TimeEntryRepository.isBookableDocument(doc) || doc.id == existing?.invoiceId) doc,
-    ];
-
     final result = await showDialog<_TimeEntryFormResult>(
       context: context,
       builder: (context) => _TimeEntryFormDialog(
-        documents: selectable,
+        documents: [...orders, ...invoices],
         customerNames: customerNames,
         projects: projects,
         roles: roles,
@@ -288,6 +279,14 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
   late String? _invoiceId = widget.existing?.invoiceId;
   late String? _projectId = widget.existing?.invoiceId == null ? widget.existing?.projectId : null;
   late String? _staffRoleId = widget.existing == null ? widget.initialRoleId : widget.existing!.staffRoleId;
+
+  /// C3-Nachtrag (Kay 08.12.2026): Filter, standardmäßig an. Die
+  /// aktuelle Auswahl bleibt auch bei aktivem Filter sichtbar.
+  bool _hideFinalized = true;
+  List<Invoice> get _visibleDocuments => [
+        for (final document in widget.documents)
+          if (!_hideFinalized || TimeEntryRepository.isOpenDocument(document) || document.id == _invoiceId) document,
+      ];
   String? _roleError;
   late DateTime _date = widget.existing?.date ?? DateTime.now();
   late final _hoursCtrl = TextEditingController(
@@ -361,21 +360,36 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
                 onSelectionChanged: (selection) => setState(() => _referenceKind = selection.first),
               ),
               const SizedBox(height: 8),
-              if (_referenceKind == _ReferenceKind.document)
+              if (_referenceKind == _ReferenceKind.document) ...[
+                SwitchListTile(
+                  key: const Key('time-entry-hide-finalized'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Finalisierte ausblenden'),
+                  value: _hideFinalized,
+                  onChanged: (value) => setState(() => _hideFinalized = value),
+                ),
                 DropdownButtonFormField<String?>(
                   isExpanded: true,
                   initialValue: _invoiceId,
-                  decoration: const InputDecoration(labelText: 'Auftrag/Rechnung *'),
+                  decoration: InputDecoration(
+                    labelText: 'Auftrag/Rechnung *',
+                    helperText: _visibleDocuments.isEmpty
+                        ? _hideFinalized
+                            ? 'Keine offenen Aufträge/Rechnungen — Filter ausschalten für finalisierte.'
+                            : 'Keine Aufträge/Rechnungen vorhanden.'
+                        : null,
+                  ),
                   items: [
-                    for (final document in widget.documents)
+                    for (final document in _visibleDocuments)
                       DropdownMenuItem(
                         value: document.id,
                         child: Text(_documentLabel(document)),
                       ),
                   ],
                   onChanged: (value) => setState(() => _invoiceId = value),
-                )
-              else
+                ),
+              ] else
                 DropdownButtonFormField<String?>(
                   isExpanded: true,
                   initialValue: _projectId,
