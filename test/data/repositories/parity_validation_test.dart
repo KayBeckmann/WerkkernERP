@@ -219,4 +219,28 @@ void main() {
     await sheets.sign(companyId: company.id, id: signed.id, signatureImage: Uint8List.fromList([1, 2, 3]));
     await expectLater(sheets.deleteDraft(companyId: company.id, id: signed.id), throwsStateError);
   });
+
+  test('Lieferant löschen: mit Bestellung gesperrt, sonst Preise weg und Standardlieferant gelöst', () async {
+    final suppliers = SupplierRepository(db);
+    final articles = ArticleRepository(db);
+    final used = await suppliers.create(companyId: company.id, name: 'Großhandel');
+    final unused = await suppliers.create(companyId: company.id, name: 'Baumarkt');
+    final article = await articles.create(companyId: company.id, name: 'Dose', defaultSupplierId: unused.id);
+    await articles.setSupplierPrice(companyId: company.id, articleId: article.id, supplierId: unused.id, purchasePriceCents: 50);
+    await articles.setSupplierPrice(companyId: company.id, articleId: article.id, supplierId: used.id, purchasePriceCents: 40);
+    await PurchaseOrderRepository(db, NumberSequenceRepository(db)).createDraft(
+      companyId: company.id,
+      supplierId: used.id,
+      issueDate: DateTime(2026, 12, 8),
+      items: const [PurchaseOrderItemInput(description: 'Dosen', quantity: 10)],
+    );
+    await expectLater(suppliers.delete(companyId: company.id, id: used.id), throwsStateError);
+    expect(await suppliers.delete(companyId: company.id, id: unused.id), isTrue);
+    expect((await articles.supplierPricesFor(article.id)).map((p) => p.supplierId), [used.id]);
+    final after = await (db.select(db.articles)..where((a) => a.id.equals(article.id))).getSingle();
+    expect(after.defaultSupplierId, isNull);
+
+    expect(await articles.removeSupplierPrice(companyId: company.id, articleId: article.id, supplierId: used.id), isTrue);
+    expect(await articles.supplierPricesFor(article.id), isEmpty);
+  });
 }
