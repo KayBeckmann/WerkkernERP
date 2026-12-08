@@ -91,6 +91,12 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
     _reload();
   }
 
+  Future<void> _removeItem(InventoryCountItem item) async {
+    await context.read<InventoryRepository>().removeItem(inventoryCountId: widget.inventoryCountId, itemId: item.id);
+    _invalidCounts.remove(item.id);
+    _reload();
+  }
+
   /// C5.4: Fund an einem Platz (auch leerer Platz) nachtragen.
   Future<void> _addFound(List<Article> allArticles, String binKey) async {
     final selected = await showDialog<List<String>>(
@@ -115,6 +121,15 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
         child: ListTile(
           title: Text(data.articleNames[item.articleId] ?? '(unbekannt)'),
           subtitle: Text('Soll: ${formatArticleQuantity(item.expectedQuantity)}'),
+          // Wie online (P4-Paritätsdurchgang): Position entfernen.
+          leading: isDraft
+              ? IconButton(
+                  key: Key('inventory-remove-${item.id}'),
+                  tooltip: 'Position entfernen',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _removeItem(item),
+                )
+              : null,
           trailing: isDraft
               ? SizedBox(
                   width: 120,
