@@ -25,6 +25,8 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
   late Future<_DetailData> _future;
   bool _busy = false;
   final Map<String, TextEditingController> _controllers = {};
+  // Felder mit ungültiger (z. B. negativer) Zählmenge — wird nicht gespeichert.
+  final Set<String> _invalidCounts = {};
 
   @override
   void initState() {
@@ -89,6 +91,12 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
     _reload();
   }
 
+  Future<void> _removeItem(InventoryCountItem item) async {
+    await context.read<InventoryRepository>().removeItem(inventoryCountId: widget.inventoryCountId, itemId: item.id);
+    _invalidCounts.remove(item.id);
+    _reload();
+  }
+
   /// C5.4: Fund an einem Platz (auch leerer Platz) nachtragen.
   Future<void> _addFound(List<Article> allArticles, String binKey) async {
     final selected = await showDialog<List<String>>(
@@ -113,6 +121,15 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
         child: ListTile(
           title: Text(data.articleNames[item.articleId] ?? '(unbekannt)'),
           subtitle: Text('Soll: ${formatArticleQuantity(item.expectedQuantity)}'),
+          // Wie online (P4-Paritätsdurchgang): Position entfernen.
+          leading: isDraft
+              ? IconButton(
+                  key: Key('inventory-remove-${item.id}'),
+                  tooltip: 'Position entfernen',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: () => _removeItem(item),
+                )
+              : null,
           trailing: isDraft
               ? SizedBox(
                   width: 120,
@@ -120,7 +137,10 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
                     key: Key('inventory-count-${item.id}'),
                     controller: _controllers[item.id],
                     textAlign: TextAlign.right,
-                    decoration: const InputDecoration(labelText: 'Ist'),
+                    decoration: InputDecoration(
+                      labelText: 'Ist',
+                      errorText: _invalidCounts.contains(item.id) ? 'ungültig' : null,
+                    ),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (text) => _saveCountedQuantity(item.id, text),
                   ),
@@ -170,8 +190,15 @@ class _InventoryCountDetailScreenState extends State<InventoryCountDetailScreen>
   }
 
   Future<void> _saveCountedQuantity(String itemId, String text) async {
-    final value = double.tryParse(text.trim().replaceAll(',', '.'));
-    if (value == null) return;
+    // Wie online (P4-Paritätsdurchgang): leer = wieder ungezählt, keine
+    // negative Zählmenge.
+    final trimmed = text.trim();
+    final value = trimmed.isEmpty ? null : double.tryParse(trimmed.replaceAll(',', '.'));
+    final invalid = trimmed.isNotEmpty && (value == null || value < 0);
+    if (invalid != _invalidCounts.contains(itemId)) {
+      setState(() => invalid ? _invalidCounts.add(itemId) : _invalidCounts.remove(itemId));
+    }
+    if (invalid) return;
     await context.read<InventoryRepository>().setCountedQuantity(
           itemId: itemId,
           countedQuantity: value,

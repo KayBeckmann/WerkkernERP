@@ -84,6 +84,29 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     _reload();
   }
 
+  /// Wie online (P4-Paritätsdurchgang); Lieferanten mit Bestellungen bleiben.
+  Future<void> _delete(Supplier supplier) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Lieferant löschen?'),
+        content: const Text('Seine Einkaufspreise werden entfernt; Artikel verlieren ihn als Standardlieferanten.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    try {
+      await context.read<SupplierRepository>().delete(companyId: companyId, id: supplier.id);
+    } on StateError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+    _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -108,7 +131,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   leading: const Icon(Icons.local_shipping_outlined),
                   title: Text(supplier.name),
                   subtitle: supplier.address != null ? Text(supplier.address!) : null,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: IconButton(
+                    key: Key('supplier-delete-${supplier.id}'),
+                    tooltip: 'Lieferant löschen',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _delete(supplier),
+                  ),
                   onTap: () => _edit(supplier),
                 ),
               );

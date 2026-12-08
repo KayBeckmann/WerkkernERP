@@ -327,6 +327,7 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
       final sheet = data.sheet;
       final siteRepo = CustomerSiteRepository(context.read<AppDatabase>());
       final contactRepo = CustomerContactRepository(context.read<AppDatabase>());
+      final customerRepo = CustomerRepository(context.read<AppDatabase>());
       final invoice = sheet.invoiceId == null ? null : await invoiceRepo.findById(companyId: company.id, id: sheet.invoiceId!);
       final project = sheet.projectId == null ? null : await projectRepo.findById(companyId: company.id, id: sheet.projectId!);
       final reference = sheet.invoiceId != null
@@ -355,10 +356,15 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
           contactPhone: onSite?.phone,
         );
       }
+      // Wie online (P4-Paritätsdurchgang): Kunde und Unterzeichner im PDF.
+      final customerId = invoice?.customerId ?? project?.customerId;
+      final customer = customerId == null ? null : await customerRepo.findById(companyId: company.id, id: customerId);
       final pdf = await buildTimeSheetPdf(TimeSheetPdfData(
         id: sheet.id,
         date: sheet.date,
         signedAt: sheet.signedAt,
+        customerName: customer?.name,
+        signerName: sheet.signerName,
         signaturePng: sheet.signatureImage,
         companyName: company.name,
         reference: reference,
@@ -453,7 +459,33 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
     _reload();
   }
 
+  /// Wie online (P4-Paritätsdurchgang): Entwurf löschen, die Buchungen
+  /// bleiben erhalten.
+  Future<void> _deleteDraft() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Entwurf löschen?'),
+        content: const Text('Die Zeitbuchungen bleiben erhalten.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    await context.read<TimeSheetRepository>().deleteDraft(companyId: companyId, id: widget.timeSheetId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _sign() async {
+    // Wie online (P4-Paritätsdurchgang): Name des Unterzeichners vorab.
+    final signerName = await showDialog<String>(
+      context: context,
+      builder: (context) => const _SignerNameDialog(),
+    );
+    if (signerName == null || !mounted) return;
     final signatureBytes = await showSignatureDialog(context);
     if (signatureBytes == null || !mounted) return;
 
@@ -464,6 +496,7 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
             companyId: companyId,
             id: widget.timeSheetId,
             signatureImage: signatureBytes,
+            signerName: signerName,
           );
       _reload();
     } catch (e) {
@@ -566,12 +599,20 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
                   icon: const Icon(Icons.edit_note_outlined),
                   label: const Text('Korrektur erstellen'),
                 ),
-              ] else
+              ] else ...[
                 FilledButton.icon(
                   onPressed: _busy || data.assigned.isEmpty ? null : _sign,
                   icon: const Icon(Icons.draw_outlined),
                   label: const Text('Unterschreiben'),
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('time-sheet-delete-draft'),
+                  onPressed: _busy ? null : _deleteDraft,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Entwurf löschen'),
+                ),
+              ],
             ],
           );
         },
@@ -586,4 +627,42 @@ class _DetailData {
   final List<TimeEntry> assigned;
   final List<TimeEntry> candidates;
   final String? archivedPdfId;
+}
+
+/// Name des Unterzeichners vor der Unterschrift (leer erlaubt).
+class _SignerNameDialog extends StatefulWidget {
+  const _SignerNameDialog();
+
+  @override
+  State<_SignerNameDialog> createState() => _SignerNameDialogState();
+}
+
+class _SignerNameDialogState extends State<_SignerNameDialog> {
+  final _nameCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Unterschrift'),
+      content: TextField(
+        key: const Key('time-sheet-signer-name'),
+        controller: _nameCtrl,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'Name des Unterzeichners'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _nameCtrl.text.trim()),
+          child: const Text('Weiter zur Unterschrift'),
+        ),
+      ],
+    );
+  }
 }

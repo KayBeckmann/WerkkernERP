@@ -135,6 +135,10 @@ void main() {
       // deaktiviert (noch nichts gezeichnet).
       await tester.tap(find.text('Unterschreiben'));
       await tester.pumpAndSettle();
+      // P4-Parität: erst der (optionale) Name des Unterzeichners, wie online.
+      await tester.enterText(find.byKey(const Key('time-sheet-signer-name')), 'Frau Meyer');
+      await tester.tap(find.text('Weiter zur Unterschrift'));
+      await tester.pumpAndSettle();
       final confirmButton = find.descendant(
         of: find.byType(AlertDialog),
         matching: find.widgetWithText(FilledButton, 'Unterschreiben'),

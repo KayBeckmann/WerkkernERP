@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -60,7 +61,13 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
         _future = _load();
       });
 
-  Future<void> _create() async {
+  Future<void> _create() => _openForm();
+
+  /// Wie online (P4-Paritätsdurchgang): Buchungen lassen sich ändern,
+  /// solange kein unterschriebener Stundenzettel sie sperrt.
+  Future<void> _edit(TimeEntry entry) => _openForm(existing: entry);
+
+  Future<void> _openForm({TimeEntry? existing}) async {
     final companyId = context.read<ActiveCompanyService>().active!.id;
     final invoiceRepo = context.read<InvoiceRepository>();
     final projectRepo = context.read<ProjectRepository>();
@@ -81,10 +88,13 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
         projects: projects,
         roles: roles,
         initialRoleId: roles.any((r) => r.id == lastRoleId) ? lastRoleId : null,
+        existing: existing,
       ),
     );
     if (result == null || !mounted) return;
-    await timeEntryRepo.create(
+    try {
+      if (existing == null) {
+        await timeEntryRepo.create(
           companyId: companyId,
           date: result.date,
           hours: result.hours,
@@ -93,6 +103,25 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
           projectId: result.projectId,
           note: result.note,
         );
+      } else {
+        // Wie beim Anlegen: ein Beleg bringt sein Projekt mit.
+        final documentProjectId = result.invoiceId == null
+            ? null
+            : [...orders, ...invoices].where((d) => d.id == result.invoiceId).firstOrNull?.projectId;
+        await timeEntryRepo.update(
+          companyId: companyId,
+          id: existing.id,
+          date: result.date,
+          hours: result.hours,
+          staffRoleId: Value(result.staffRoleId),
+          invoiceId: Value(result.invoiceId),
+          projectId: Value(result.projectId ?? documentProjectId),
+          note: Value(result.note),
+        );
+      }
+    } on StateError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
     _reload();
   }
 
@@ -147,6 +176,7 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
               final roleLabel = entry.staffRoleId == null ? null : data.roleNames[entry.staffRoleId];
               return Card(
                 child: ListTile(
+                  onTap: () => _edit(entry),
                   leading: const Icon(Icons.schedule_outlined),
                   title: Text('${_formatHours(entry.hours)} Std. · $reference'),
                   subtitle: Text(
@@ -217,8 +247,12 @@ class _TimeEntryFormDialog extends StatefulWidget {
     required this.projects,
     required this.roles,
     this.initialRoleId,
+    this.existing,
   });
   final List<Invoice> documents;
+
+  /// `null` = neue Buchung.
+  final TimeEntry? existing;
   final List<Project> projects;
   final List<StaffRole> roles;
 
@@ -230,14 +264,21 @@ class _TimeEntryFormDialog extends StatefulWidget {
 }
 
 class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
-  _ReferenceKind _referenceKind = _ReferenceKind.document;
-  String? _invoiceId;
-  String? _projectId;
-  late String? _staffRoleId = widget.initialRoleId;
+  late _ReferenceKind _referenceKind = widget.existing == null || widget.existing!.invoiceId != null
+      ? _ReferenceKind.document
+      : _ReferenceKind.project;
+  late String? _invoiceId = widget.existing?.invoiceId;
+  late String? _projectId = widget.existing?.invoiceId == null ? widget.existing?.projectId : null;
+  late String? _staffRoleId = widget.existing == null ? widget.initialRoleId : widget.existing!.staffRoleId;
   String? _roleError;
-  DateTime _date = DateTime.now();
-  final _hoursCtrl = TextEditingController(text: '1');
-  final _noteCtrl = TextEditingController();
+  late DateTime _date = widget.existing?.date ?? DateTime.now();
+  late final _hoursCtrl = TextEditingController(
+    text: widget.existing == null ? '1' : _hoursText(widget.existing!.hours),
+  );
+  late final _noteCtrl = TextEditingController(text: widget.existing?.note);
+
+  static String _hoursText(double hours) =>
+      (hours == hours.roundToDouble() ? hours.toStringAsFixed(0) : hours.toString()).replaceAll('.', ',');
 
   @override
   void dispose() {
@@ -346,7 +387,7 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
         FilledButton(
           onPressed: () {
             final hours = double.tryParse(_hoursCtrl.text.trim().replaceAll(',', '.'));
-            if (hours == null || hours <= 0) return;
+            if (hours == null || hours <= 0 || hours > 24) return;
             final referenceId =
                 _referenceKind == _ReferenceKind.document ? _invoiceId : _projectId;
             if (referenceId == null) return;
@@ -366,7 +407,7 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
               ),
             );
           },
-          child: const Text('Buchen'),
+          child: Text(widget.existing == null ? 'Buchen' : 'Speichern'),
         ),
       ],
     );

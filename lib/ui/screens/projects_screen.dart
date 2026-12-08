@@ -180,19 +180,22 @@ SiteData _siteData(CustomerSite s) => SiteData(
     );
 
 class _ProjectFormDialog extends StatefulWidget {
-  const _ProjectFormDialog({required this.customers, this.sites = const []});
+  const _ProjectFormDialog({required this.customers, this.sites = const [], this.existing});
   final List<Customer> customers;
   final List<CustomerSite> sites;
+
+  /// `null` = neues Projekt; sonst bearbeiten (wie online).
+  final Project? existing;
 
   @override
   State<_ProjectFormDialog> createState() => _ProjectFormDialogState();
 }
 
 class _ProjectFormDialogState extends State<_ProjectFormDialog> {
-  final _nameCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  String? _customerId;
-  String? _siteId;
+  late final _nameCtrl = TextEditingController(text: widget.existing?.name);
+  late final _notesCtrl = TextEditingController(text: widget.existing?.notes);
+  late String? _customerId = widget.existing?.customerId;
+  late String? _siteId = widget.existing?.siteId;
 
   @override
   void dispose() {
@@ -204,7 +207,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Neues Projekt'),
+      title: Text(widget.existing == null ? 'Neues Projekt' : 'Projekt bearbeiten'),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -261,7 +264,7 @@ class _ProjectFormDialogState extends State<_ProjectFormDialog> {
               ),
             );
           },
-          child: const Text('Anlegen'),
+          child: Text(widget.existing == null ? 'Anlegen' : 'Speichern'),
         ),
       ],
     );
@@ -308,6 +311,34 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   bool _busy = false;
   late Project _project = widget.project;
   List<CustomerSite> _sites = const [];
+
+  /// Name, Kunde, Standort und Notizen ändern (P4-Paritätsdurchgang: wie online).
+  Future<void> _edit() async {
+    final repo = context.read<ProjectRepository>();
+    final customers = await context.read<CustomerRepository>().listForCompany(_project.companyId);
+    if (!mounted) return;
+    final sites = await context.read<CustomerSiteRepository>().listForCompany(_project.companyId);
+    if (!mounted) return;
+    final result = await showDialog<_ProjectFormResult>(
+      context: context,
+      builder: (context) => _ProjectFormDialog(customers: customers, sites: sites, existing: _project),
+    );
+    if (result == null || !mounted) return;
+    await repo.update(
+      companyId: _project.companyId,
+      id: _project.id,
+      name: result.name,
+      customerId: result.customerId,
+      notes: result.notes,
+      siteId: Value(result.siteId),
+    );
+    final updated = await repo.findById(companyId: _project.companyId, id: _project.id);
+    if (updated == null || !mounted) return;
+    setState(() {
+      _project = updated;
+      _future = _load();
+    });
+  }
 
   /// Standort ändern (Kay, 07.12.2026) — nur Standorte des Projektkunden.
   Future<void> _changeSite() async {
@@ -358,7 +389,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     final expenseRepo = context.read<ExpenseRepository>();
     final timeEntryRepo = context.read<TimeEntryRepository>();
     final siteRepo = context.read<CustomerSiteRepository>();
-    final customerId = widget.project.customerId;
+    final customerId = _project.customerId;
+    _sites = const [];
     if (customerId != null) {
       _sites = await siteRepo.listForCustomer(companyId: company.id, customerId: customerId);
     }
@@ -442,11 +474,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _projectNumberLabel(widget.project) == null
-              ? widget.project.name
-              : '${_projectNumberLabel(widget.project)} · ${widget.project.name}',
+          _projectNumberLabel(_project) == null
+              ? _project.name
+              : '${_projectNumberLabel(_project)} · ${_project.name}',
         ),
         actions: [
+          IconButton(
+            key: const Key('project-edit'),
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Bearbeiten',
+            onPressed: _busy ? null : _edit,
+          ),
           IconButton(
             icon: Icon(
               widget.project.status == ProjectStatus.active
@@ -468,8 +506,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (widget.project.notes != null) ...[
-                Text(widget.project.notes!, style: Theme.of(context).textTheme.bodyMedium),
+              if (_project.notes != null) ...[
+                Text(_project.notes!, style: Theme.of(context).textTheme.bodyMedium),
                 const SizedBox(height: 16),
               ],
               if (_sites.isNotEmpty)

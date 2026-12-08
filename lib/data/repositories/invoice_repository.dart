@@ -629,6 +629,13 @@ class InvoiceRepository {
 
       final company = await (_db.select(_db.companies)..where((c) => c.id.equals(companyId)))
           .getSingle();
+      // Wie online (P4-Paritätsdurchgang): § 19 UStG erlaubt keine USt.
+      if (company.isSmallBusinessExempt && items.any((i) => i.vatRatePercent != 0)) {
+        throw StateError(
+          'Kleinunternehmerregelung (§ 19 UStG) aktiv, aber Positionen enthalten USt — '
+          'Entwurf vorher auf 0 % ändern.',
+        );
+      }
       final customer = await (_db.select(_db.customers)
             ..where((c) => c.id.equals(invoice.customerId)))
           .getSingle();
@@ -1509,6 +1516,11 @@ class InvoiceRepository {
   Future<bool> deleteDraft({required String companyId, required String id}) async {
     final existing = await findById(companyId: companyId, id: id);
     if (existing == null || existing.status != InvoiceStatus.draft) return false;
+    // Wie online: gebuchte Zeiten sperren das Löschen.
+    final times = await (_db.select(_db.timeEntries)..where((t) => t.invoiceId.equals(id))).get();
+    if (times.isNotEmpty) {
+      throw StateError('Auf diesen Entwurf sind Zeiten gebucht — erst die Zeitbuchungen umhängen oder löschen.');
+    }
     final rows = await (_db.delete(_db.invoices)
           ..where((i) => i.id.equals(id) & i.companyId.equals(companyId)))
         .go();

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' show Value;
@@ -13,8 +14,11 @@ import 'package:werkkernerp/data/repositories/company_repository.dart';
 import 'package:werkkernerp/data/repositories/customer_repository.dart';
 import 'package:werkkernerp/data/repositories/invoice_repository.dart';
 import 'package:werkkernerp/data/repositories/number_sequence_repository.dart';
+import 'package:werkkernerp/data/repositories/project_repository.dart';
 import 'package:werkkernerp/data/repositories/staff_role_repository.dart';
 import 'package:werkkernerp/data/repositories/supplier_repository.dart';
+import 'package:werkkernerp/data/repositories/time_entry_repository.dart';
+import 'package:werkkernerp/data/repositories/time_sheet_repository.dart';
 
 /// Migrationen dieser App (v1→v2 A5: Angebot/Auftrag; v2→v3: erweiterte
 /// Kunden-/Lieferantenfelder; v3→v4: anpassbare PDF-Texte; v4→v5:
@@ -980,6 +984,38 @@ void main() {
       expect(await rates.ratesFor(companyId: company.id, customerId: customer.id), isEmpty);
       await rates.setRate(companyId: company.id, customerId: customer.id, staffRoleId: role.id, billingRateCents: 5900);
       expect(await rates.ratesFor(companyId: company.id, customerId: customer.id), {role.id: 5900});
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('Migration v52→v53: Name des Unterzeichners am Stundenzettel, Altdaten leer', () async {
+    final file = File(dbPath);
+    var db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    final company = await CompanyRepository(db).create(name: 'Firma vor Unterzeichnername');
+    final project = await ProjectRepository(db, NumberSequenceRepository(db)).create(companyId: company.id, name: 'Altbau');
+    final sheet = await TimeSheetRepository(db).createDraft(companyId: company.id, date: DateTime(2026, 12, 1), projectId: project.id);
+    await db.close();
+
+    final raw = sqlite3.open(dbPath);
+    raw.execute('ALTER TABLE time_sheets DROP COLUMN signer_name;');
+    raw.execute('PRAGMA user_version = 52;');
+    raw.close();
+
+    db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    try {
+      final sheets = TimeSheetRepository(db);
+      expect((await sheets.findById(companyId: company.id, id: sheet.id))!.signerName, isNull);
+      final entry = await TimeEntryRepository(db)
+          .create(companyId: company.id, date: DateTime(2026, 12, 1), hours: 2, projectId: project.id);
+      await sheets.addEntries(companyId: company.id, timeSheetId: sheet.id, entryIds: {entry.id});
+      final signed = await sheets.sign(
+        companyId: company.id,
+        id: sheet.id,
+        signatureImage: Uint8List.fromList([1, 2, 3]),
+        signerName: ' Frau Meyer ',
+      );
+      expect(signed.signerName, 'Frau Meyer');
     } finally {
       await db.close();
     }

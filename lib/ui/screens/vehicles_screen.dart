@@ -131,17 +131,20 @@ class _VehicleFormResult {
 }
 
 class _VehicleFormDialog extends StatefulWidget {
-  const _VehicleFormDialog();
+  const _VehicleFormDialog({this.existing});
+
+  /// `null` = neues Fahrzeug.
+  final Vehicle? existing;
 
   @override
   State<_VehicleFormDialog> createState() => _VehicleFormDialogState();
 }
 
 class _VehicleFormDialogState extends State<_VehicleFormDialog> {
-  final _nameCtrl = TextEditingController();
-  final _plateCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  DateTime? _nextInspectionDate;
+  late final _nameCtrl = TextEditingController(text: widget.existing?.name);
+  late final _plateCtrl = TextEditingController(text: widget.existing?.licensePlate);
+  late final _notesCtrl = TextEditingController(text: widget.existing?.notes);
+  late DateTime? _nextInspectionDate = widget.existing?.nextInspectionDate;
 
   @override
   void dispose() {
@@ -164,7 +167,7 @@ class _VehicleFormDialogState extends State<_VehicleFormDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Neues Fahrzeug'),
+      title: Text(widget.existing == null ? 'Neues Fahrzeug' : 'Fahrzeug bearbeiten'),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
@@ -216,7 +219,7 @@ class _VehicleFormDialogState extends State<_VehicleFormDialog> {
               ),
             );
           },
-          child: const Text('Anlegen'),
+          child: Text(widget.existing == null ? 'Anlegen' : 'Speichern'),
         ),
       ],
     );
@@ -239,6 +242,7 @@ class VehicleDetailScreen extends StatefulWidget {
 class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
   late Future<List<VehicleCostEntry>> _future;
   bool _busy = false;
+  late Vehicle _vehicle = widget.vehicle;
 
   @override
   void initState() {
@@ -273,6 +277,43 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
     }
   }
 
+  /// Stammdaten ändern (P4-Paritätsdurchgang: wie online).
+  Future<void> _edit() async {
+    final result = await showDialog<_VehicleFormResult>(
+      context: context,
+      builder: (context) => _VehicleFormDialog(existing: _vehicle),
+    );
+    if (result == null || !mounted) return;
+    final repo = context.read<VehicleRepository>();
+    await repo.update(
+      companyId: _vehicle.companyId,
+      id: _vehicle.id,
+      name: result.name,
+      licensePlate: result.licensePlate,
+      notes: result.notes,
+      nextInspectionDate: result.nextInspectionDate,
+    );
+    final updated = await repo.findById(companyId: _vehicle.companyId, id: _vehicle.id);
+    if (updated != null && mounted) setState(() => _vehicle = updated);
+  }
+
+  /// Fehlbuchung entfernen (P4-Paritätsdurchgang: wie online).
+  Future<void> _deleteCost(VehicleCostEntry cost) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Kostenbuchung löschen?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await context.read<VehicleRepository>().deleteCostEntry(companyId: _vehicle.companyId, id: cost.id);
+    _reload();
+  }
+
   Future<void> _addCost() async {
     final result = await showDialog<_CostFormResult>(
       context: context,
@@ -305,8 +346,14 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.vehicle.name),
+        title: Text(_vehicle.name),
         actions: [
+          IconButton(
+            key: const Key('vehicle-edit'),
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Bearbeiten',
+            onPressed: _busy ? null : _edit,
+          ),
           IconButton(
             icon: const Icon(Icons.block_outlined),
             tooltip: 'Deaktivieren',
@@ -328,12 +375,12 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (widget.vehicle.licensePlate != null) Text(widget.vehicle.licensePlate!),
-              if (widget.vehicle.nextInspectionDate != null)
-                Text('Nächster TÜV: ${_formatDate(widget.vehicle.nextInspectionDate!)}'),
-              if (widget.vehicle.notes != null) ...[
+              if (_vehicle.licensePlate != null) Text(_vehicle.licensePlate!),
+              if (_vehicle.nextInspectionDate != null)
+                Text('Nächster TÜV: ${_formatDate(_vehicle.nextInspectionDate!)}'),
+              if (_vehicle.notes != null) ...[
                 const SizedBox(height: 8),
-                Text(widget.vehicle.notes!, style: Theme.of(context).textTheme.bodySmall),
+                Text(_vehicle.notes!, style: Theme.of(context).textTheme.bodySmall),
               ],
               const SizedBox(height: 16),
               Card(
@@ -369,7 +416,18 @@ class _VehicleDetailScreenState extends State<VehicleDetailScreen> {
                       '${cost.description != null ? ' · ${cost.description}' : ''}'
                       '${cost.principalAmountCents != null || cost.interestAmountCents != null ? ' · Tilgung ${Money.fromCents(cost.principalAmountCents ?? 0)} / Zins ${Money.fromCents(cost.interestAmountCents ?? 0)}' : ''}',
                     ),
-                    trailing: Text(Money.fromCents(cost.amountCents).toString()),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(Money.fromCents(cost.amountCents).toString()),
+                        IconButton(
+                          key: Key('vehicle-cost-delete-${cost.id}'),
+                          icon: const Icon(Icons.delete_outline),
+                          tooltip: 'Löschen',
+                          onPressed: () => _deleteCost(cost),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
@@ -420,6 +478,7 @@ class _CostFormDialogState extends State<_CostFormDialog> {
   final _interestCtrl = TextEditingController();
   DateTime _date = DateTime.now();
   VehicleCostCategory _category = VehicleCostCategory.fuel;
+  String? _error;
 
   @override
   void dispose() {
@@ -499,6 +558,10 @@ class _CostFormDialogState extends State<_CostFormDialog> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 ),
               ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
             ],
           ),
         ),
@@ -514,6 +577,10 @@ class _CostFormDialogState extends State<_CostFormDialog> {
               return;
             }
             if (_amountCtrl.text.trim().isEmpty) return;
+            if (amount.cents < 0) {
+              setState(() => _error = 'Der Betrag darf nicht negativ sein.');
+              return;
+            }
             int? principalCents;
             int? interestCents;
             if (_category == VehicleCostCategory.leasing) {
@@ -530,6 +597,14 @@ class _CostFormDialogState extends State<_CostFormDialog> {
                 } catch (_) {
                   return;
                 }
+              }
+              if ((principalCents ?? 0) < 0 || (interestCents ?? 0) < 0) {
+                setState(() => _error = 'Tilgung und Zins dürfen nicht negativ sein.');
+                return;
+              }
+              if ((principalCents ?? 0) + (interestCents ?? 0) > amount.cents) {
+                setState(() => _error = 'Tilgung + Zins dürfen den Gesamtbetrag nicht übersteigen.');
+                return;
               }
             }
             Navigator.pop(

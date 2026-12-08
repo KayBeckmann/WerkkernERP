@@ -67,7 +67,14 @@ class SupplierRepository {
     return rows > 0;
   }
 
+  /// Wie online (P4-Paritätsdurchgang): ein Lieferant mit Bestellungen
+  /// bleibt; sonst gehen seine Preise mit, Artikel verlieren ihn als
+  /// Standardlieferanten (Fremdschlüssel).
   Future<bool> delete({required String companyId, required String id}) async {
+    final orders = await (_db.select(_db.purchaseOrders)..where((p) => p.supplierId.equals(id))).get();
+    if (orders.isNotEmpty) {
+      throw StateError('Lieferant hat Bestellungen (${orders.length}) und kann nicht gelöscht werden.');
+    }
     final rows = await (_db.delete(_db.suppliers)
           ..where((s) => s.id.equals(id) & s.companyId.equals(companyId)))
         .go();

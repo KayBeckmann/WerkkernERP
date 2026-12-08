@@ -226,6 +226,10 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
     if (_documents.any((d) => d.companyId == companyId && d.customerId == id)) {
       throw const BusinessConflict('Kunde ist noch Dokumenten zugeordnet und kann nicht gelöscht werden.');
     }
+    // Wie offline (Fremdschlüssel) und Postgres: Vorlagen sperren das Löschen.
+    if (_recurringTemplates.any((t) => t.companyId == companyId && t.customerId == id)) {
+      throw const BusinessConflict('Kunde hat noch Vorlagen für wiederkehrende Rechnungen und kann nicht gelöscht werden.');
+    }
     _customers.removeWhere((c) => c.companyId == companyId && c.id == id);
     _contacts.removeWhere((x) => x.companyId == companyId && x.customerId == id);
     _sites.removeWhere((x) => x.companyId == companyId && x.customerId == id);
@@ -456,11 +460,22 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
           articleQuantities(list.map((i) => (articleId: i.articleId, quantity: i.quantity)));
       final before = quantities(_items.where((i) => i.documentId == id));
       final after = quantities(items);
+      // Wie offline (P4-Paritätsdurchgang): eine Rückbuchung geht an den
+      // Platz, von dem dieses Dokument zuletzt entnommen hat.
+      String? withdrawnFrom(String articleId) => _stockMovements
+          .where((m) => m.documentId == id && m.articleId == articleId && m.quantityDelta.startsWith('-'))
+          .lastOrNull
+          ?.binKey;
       _bookStockSync(
         companyId,
         [
           for (final articleId in {...before.keys, ...after.keys})
-            StockDelta(articleId, (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero), spread: true),
+            StockDelta(
+              articleId,
+              (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero),
+              spread: true,
+              binKey: (before[articleId] ?? Decimal.zero) > (after[articleId] ?? Decimal.zero) ? withdrawnFrom(articleId) : null,
+            ),
         ],
         StockBookingContext(
           type: 'documentBooking',

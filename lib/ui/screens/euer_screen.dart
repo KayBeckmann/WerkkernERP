@@ -22,7 +22,18 @@ class EuerScreen extends StatefulWidget {
   State<EuerScreen> createState() => _EuerScreenState();
 }
 
-enum _Period { thisMonth, thisYear }
+/// Zeitraum: ein Jahr, optional ein Monat daraus — wie online
+/// (P4-Paritätsdurchgang: auch zurückliegende Jahre und Monate).
+class _Period {
+  const _Period(this.year, [this.month]);
+  final int year;
+  final int? month;
+  DateTime get start => DateTime(year, month ?? 1);
+  DateTime get end => month == null ? DateTime(year, 12, 31) : DateTime(year, month! + 1, 0);
+  String get label => month == null ? '$year' : '${month.toString().padLeft(2, '0')}/$year';
+  _Period get previous => month == null ? _Period(year - 1) : month == 1 ? _Period(year - 1, 12) : _Period(year, month! - 1);
+  _Period get next => month == null ? _Period(year + 1) : month == 12 ? _Period(year + 1, 1) : _Period(year, month! + 1);
+}
 
 class _EuerData {
   const _EuerData({
@@ -41,7 +52,7 @@ class _EuerData {
 
 class _EuerScreenState extends State<EuerScreen> {
   late Future<_EuerData> _future;
-  _Period _period = _Period.thisMonth;
+  _Period _period = _Period(DateTime.now().year, DateTime.now().month);
 
   @override
   void initState() {
@@ -88,18 +99,6 @@ class _EuerScreenState extends State<EuerScreen> {
         _future = _load();
       });
 
-  ({DateTime start, DateTime end}) _periodBounds(_Period period) {
-    final now = DateTime.now();
-    switch (period) {
-      case _Period.thisMonth:
-        final start = DateTime(now.year, now.month, 1);
-        final end = DateTime(now.year, now.month + 1, 1).subtract(const Duration(days: 1));
-        return (start: start, end: end);
-      case _Period.thisYear:
-        return (start: DateTime(now.year, 1, 1), end: DateTime(now.year, 12, 31));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,26 +117,40 @@ class _EuerScreenState extends State<EuerScreen> {
         builder: (context, snapshot) {
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           final data = snapshot.data!;
-          final bounds = _periodBounds(_period);
           final summary = computeEuerSummary(
             allFinalizedInvoices: data.invoices,
             allExpenses: data.expenses,
             categoryById: data.categoryById,
-            periodStart: bounds.start,
-            periodEnd: bounds.end,
+            periodStart: _period.start,
+            periodEnd: _period.end,
             allVehicleCostEntries: data.vehicleCostEntries,
           );
 
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              SegmentedButton<_Period>(
-                segments: const [
-                  ButtonSegment(value: _Period.thisMonth, label: Text('Dieser Monat')),
-                  ButtonSegment(value: _Period.thisYear, label: Text('Dieses Jahr')),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Zurück',
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => setState(() => _period = _period.previous),
+                  ),
+                  Expanded(
+                    child: Center(child: Text(_period.label, style: Theme.of(context).textTheme.titleMedium)),
+                  ),
+                  IconButton(
+                    tooltip: 'Weiter',
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => setState(() => _period = _period.next),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _period = _period.month == null
+                        ? _Period(_period.year, DateTime.now().month)
+                        : _Period(_period.year)),
+                    child: Text(_period.month == null ? 'Monat' : 'Jahr'),
+                  ),
                 ],
-                selected: {_period},
-                onSelectionChanged: (selection) => setState(() => _period = selection.first),
               ),
               const SizedBox(height: 16),
               Card(

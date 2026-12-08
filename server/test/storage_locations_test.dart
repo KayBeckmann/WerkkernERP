@@ -114,4 +114,23 @@ void runStorageLocationTests(RepositoryFactory create) {
     await expectLater(c.delete('/storage-locations/$lager'), status(409));
     expect(((await c.get('/storage-locations'))['locations'] as List).length, 1);
   });
+
+  test('P4-Parität: Menge im gebuchten Auftrag verringert — Rückbuchung an den Entnahmeplatz', () async {
+    final c = await h.company('rueck@example.com', permissions: permissions, modules: modules);
+    final article = (await c.post('/articles', {'name': 'Abzweigdose'}))['id'] as String;
+    final lager = (await c.post('/storage-locations', {'name': 'Lager'}))['id'] as String;
+    final a = (await c.post('/storage-locations/$lager/bins', {'row': 'A'}))['id'] as String;
+    final b = (await c.post('/storage-locations/$lager/bins', {'row': 'B'}))['id'] as String;
+    await c.post('/articles/$article/stock-correction', {'countedQuantity': '5', 'reason': 'Anfangsbestand'});
+    await c.post('/articles/$article/stock-transfer', {'fromBinKey': '', 'toBinKey': a, 'quantity': '5'});
+    await c.put('/articles/$article/default-bin', {'binId': b});
+    final customer = (await c.post('/customers', {'name': 'Meyer'}))['id'] as String;
+    Map<String, Object?> item(String quantity) =>
+        {'kind': 'article', 'articleId': article, 'description': 'Dose', 'quantity': quantity, 'unitPriceCents': 100, 'vatRatePercent': 19};
+    final draft = await c.post('/documents', {'kind': 'order', 'customerId': customer, 'items': [item('5')]});
+    final order = await c.post('/documents/${draft['id']}/finalize', {'version': draft['version'], 'withdrawalBins': {article: a}});
+    expect(await bins(c, article), {'Lager · Reihe B': '0'});
+    await c.put('/documents/${order['id']}', {'version': order['version'], 'items': [item('3')]});
+    expect(await bins(c, article), {'Lager · Reihe A': '2', 'Lager · Reihe B': '0'});
+  });
 }

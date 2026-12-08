@@ -176,6 +176,22 @@ class ArticleRepository {
   /// Preis, siehe `uniqueKeys` auf [ArticleSupplierPrices]). Prüft, dass
   /// [articleId] tatsächlich zu [companyId] gehört, bevor geschrieben
   /// wird.
+  /// Lieferantenpreis entfernen (P4-Paritätsdurchgang: wie online).
+  Future<bool> removeSupplierPrice({
+    required String companyId,
+    required String articleId,
+    required String supplierId,
+  }) async {
+    final article = await (_db.select(_db.articles)
+          ..where((a) => a.id.equals(articleId) & a.companyId.equals(companyId)))
+        .getSingleOrNull();
+    if (article == null) return false;
+    final rows = await (_db.delete(_db.articleSupplierPrices)
+          ..where((p) => p.articleId.equals(articleId) & p.supplierId.equals(supplierId)))
+        .go();
+    return rows > 0;
+  }
+
   Future<void> setSupplierPrice({
     required String companyId,
     required String articleId,
@@ -190,6 +206,7 @@ class ArticleRepository {
     Value<bool> priceIsGross = const Value.absent(),
     Value<double> vatRatePercent = const Value.absent(),
   }) async {
+    if (purchasePriceCents < 0) throw ArgumentError('Der Einkaufspreis darf nicht negativ sein.');
     if (packQuantity.present && packQuantity.value != null) {
       final q = Decimal.tryParse(packQuantity.value!.replaceAll(',', '.'));
       if (q == null || q <= Decimal.zero) throw ArgumentError('Inhalt der Bestelleinheit muss größer 0 sein.');

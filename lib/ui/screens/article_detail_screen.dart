@@ -140,6 +140,27 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     _reload();
   }
 
+  /// Wie online (P4-Paritätsdurchgang): Lieferantenpreis entfernen.
+  Future<void> _removePrice(ArticleSupplierPrice price, String? supplierName) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Preis von ${supplierName ?? 'diesem Lieferanten'} entfernen?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Entfernen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await context.read<ArticleRepository>().removeSupplierPrice(
+          companyId: context.read<ActiveCompanyService>().active!.id,
+          articleId: _article.id,
+          supplierId: price.supplierId,
+        );
+    _reload();
+  }
+
   Future<void> _edit(List<ArticleGroup> groups, List<Supplier> suppliers) async {
     final result = await showDialog<ArticleFormResult>(
       context: context,
@@ -163,6 +184,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
             defaultSupplierId: Value(result.defaultSupplierId),
             minimumStock: Value(result.minimumStock),
             barcode: Value(result.barcode),
+            manualSalePriceCents: Value(result.manualSalePriceCents),
           );
     } on BarcodeInUseException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -425,7 +447,18 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                                   '≙ ${supplierPriceBasisOf(price).unitCost(smallBusinessExempt: data.smallBusinessExempt)}/${_article.unit ?? 'Einheit'}',
                               ].join(' · ')),
                               onTap: () => _setPrice(data.suppliers, data.prices, supplierId: price.supplierId),
-                              trailing: Text(Money.fromCents(price.purchasePriceCents).toString()),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(Money.fromCents(price.purchasePriceCents).toString()),
+                                  IconButton(
+                                    key: Key('article-price-remove-${price.supplierId}'),
+                                    tooltip: 'Preis entfernen',
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: () => _removePrice(price, supplierNames[price.supplierId]),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -577,6 +610,7 @@ class _SetSupplierPriceDialogState extends State<_SetSupplierPriceDialog> {
             final supplierId = _supplierId;
             if (supplierId == null || _priceCtrl.text.trim().isEmpty) return;
             final cents = Money.fromEuroString(_priceCtrl.text).cents;
+            if (cents < 0) return;
             final pack = _pack.read();
             if (pack.values == null) {
               setState(() => _packError = pack.error);

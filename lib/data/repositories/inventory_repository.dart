@@ -161,19 +161,26 @@ class InventoryRepository {
     return true;
   }
 
-  Future<void> removeItem({required String inventoryCountId, required String itemId}) =>
-      (_db.delete(_db.inventoryCountItems)
-            ..where((i) => i.id.equals(itemId) & i.inventoryCountId.equals(inventoryCountId)))
-          .go();
+  /// Nur solange der Lauf offen ist (wie online).
+  Future<void> removeItem({required String inventoryCountId, required String itemId}) async {
+    final count = await (_db.select(_db.inventoryCounts)..where((c) => c.id.equals(inventoryCountId))).getSingleOrNull();
+    if (count == null || count.status != InventoryCountStatus.draft) {
+      throw StateError('Eine abgeschlossene Inventur ist unveränderlich.');
+    }
+    await (_db.delete(_db.inventoryCountItems)
+          ..where((i) => i.id.equals(itemId) & i.inventoryCountId.equals(inventoryCountId)))
+        .go();
+  }
 
+  /// [countedQuantity] `null` = wieder ungezählt (wie online).
   Future<void> setCountedQuantity({
     required String itemId,
-    required double countedQuantity,
+    required double? countedQuantity,
   }) =>
       (_db.update(_db.inventoryCountItems)..where((i) => i.id.equals(itemId))).write(
         InventoryCountItemsCompanion(
           countedQuantity: Value(countedQuantity),
-          countedAt: Value(DateTime.now()),
+          countedAt: Value(countedQuantity == null ? null : DateTime.now()),
         ),
       );
 

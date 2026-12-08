@@ -176,6 +176,10 @@ class PurchaseOrderRepository {
           .get();
 
   Future<void> _replaceItems(String purchaseOrderId, List<PurchaseOrderItemInput> items) async {
+    // Wie online (P4-Paritätsdurchgang): kein negativer Einkaufspreis.
+    if (items.any((i) => (i.purchasePriceCents ?? 0) < 0)) {
+      throw ArgumentError('Der Einkaufspreis darf nicht negativ sein.');
+    }
     await (_db.delete(_db.purchaseOrderItems)
           ..where((i) => i.purchaseOrderId.equals(purchaseOrderId)))
         .go();
@@ -422,8 +426,11 @@ class PurchaseOrderRepository {
         if (item == null) {
           throw ArgumentError('Position ${entry.key} gehört nicht zu dieser Bestellung.');
         }
-        final newReceived = item.receivedQuantity + entry.value;
-        if (newReceived > item.quantity) {
+        // Dezimal rechnen wie online (P4-Paritätsdurchgang): 0,1 + 0,2 darf
+        // eine Bestellung über 0,3 nicht überschreiten.
+        final newReceivedDecimal = _decimal(item.receivedQuantity) + _decimal(entry.value);
+        final newReceived = newReceivedDecimal.toDouble();
+        if (newReceivedDecimal > _decimal(item.quantity)) {
           throw StateError(
             'Wareneingang für "${item.description}" ($newReceived) übersteigt die bestellte '
             'Menge (${item.quantity}).',
@@ -484,7 +491,7 @@ class PurchaseOrderRepository {
       }
 
       final updatedItems = await itemsFor(id);
-      final allReceived = updatedItems.every((i) => i.receivedQuantity >= i.quantity);
+      final allReceived = updatedItems.every((i) => _decimal(i.receivedQuantity) >= _decimal(i.quantity));
       final anyReceived = updatedItems.any((i) => i.receivedQuantity > 0);
       final newStatus = allReceived
           ? PurchaseOrderStatus.fullyReceived
@@ -710,3 +717,5 @@ class PurchaseOrderRepository {
         items: suggestion.items,
       );
 }
+
+Decimal _decimal(double value) => Decimal.parse(value.toString());

@@ -99,11 +99,25 @@ class PdfArchiveRoutes {
         if (gated.error != null)
           return (companyId: null, error: gated.error, context: null);
       }
+      // Wie offline (P4-Paritätsdurchgang): Entwürfe werden nicht archiviert.
+      if (writing && document.isDraft)
+        return (
+          companyId: null,
+          error: jsonError('Entwürfe werden nicht archiviert.', status: 409),
+          context: null,
+        );
     } else if (type == 'purchase-order') {
-      if (await business.findPurchaseOrder(companyId, id) == null)
+      final order = await business.findPurchaseOrder(companyId, id);
+      if (order == null)
         return (
           companyId: null,
           error: jsonError('Bestellung nicht gefunden.', status: 404),
+          context: null,
+        );
+      if (writing && order.status == 'draft')
+        return (
+          companyId: null,
+          error: jsonError('Entwürfe werden nicht archiviert.', status: 409),
           context: null,
         );
     } else {

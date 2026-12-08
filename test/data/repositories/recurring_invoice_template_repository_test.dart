@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:werkkernerp/data/database/database.dart';
@@ -177,6 +178,30 @@ void main() {
     expect(updated.nextDueDate, DateTime(2027, 1, 1));
     final items = await templates.itemsFor(template.id);
     expect(items.map((i) => i.description), ['Neu']);
+  });
+
+  test('P4-Parität: Zahlungsbedingung und Notiz lassen sich leeren, ohne Angabe bleiben sie', () async {
+    final company = await companies.create(name: 'Elektro Beckmann');
+    final customer = await customers.create(companyId: company.id, name: 'Kunde');
+    final template = await templates.create(
+      companyId: company.id,
+      customerId: customer.id,
+      label: 'Wartung',
+      interval: RecurrenceInterval.monthly,
+      nextDueDate: DateTime(2026, 1, 1),
+      paymentTerms: '14 Tage netto',
+      notes: 'Danke',
+      items: [textItem('Pauschale')],
+    );
+    final kept = await templates.update(companyId: company.id, id: template.id, label: 'Wartungsvertrag');
+    expect((kept!.paymentTerms, kept.notes), ('14 Tage netto', 'Danke'));
+    final cleared = await templates.update(
+      companyId: company.id,
+      id: template.id,
+      paymentTerms: const Value(null),
+      notes: const Value(null),
+    );
+    expect((cleared!.paymentTerms, cleared.notes), (null, null));
   });
 
   test('Fremde Firmen-ID liefert nie eine Vorlage zurück, auch bei bekannter echter ID', () async {

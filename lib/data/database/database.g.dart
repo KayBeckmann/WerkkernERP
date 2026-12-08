@@ -25809,6 +25809,17 @@ class $TimeSheetsTable extends TimeSheets
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _signerNameMeta = const VerificationMeta(
+    'signerName',
+  );
+  @override
+  late final GeneratedColumn<String> signerName = GeneratedColumn<String>(
+    'signer_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _supersedesIdMeta = const VerificationMeta(
     'supersedesId',
   );
@@ -25844,6 +25855,7 @@ class $TimeSheetsTable extends TimeSheets
     status,
     signatureImage,
     signedAt,
+    signerName,
     supersedesId,
     createdAt,
   ];
@@ -25907,6 +25919,12 @@ class $TimeSheetsTable extends TimeSheets
         signedAt.isAcceptableOrUnknown(data['signed_at']!, _signedAtMeta),
       );
     }
+    if (data.containsKey('signer_name')) {
+      context.handle(
+        _signerNameMeta,
+        signerName.isAcceptableOrUnknown(data['signer_name']!, _signerNameMeta),
+      );
+    }
     if (data.containsKey('supersedes_id')) {
       context.handle(
         _supersedesIdMeta,
@@ -25967,6 +25985,10 @@ class $TimeSheetsTable extends TimeSheets
         DriftSqlType.dateTime,
         data['${effectivePrefix}signed_at'],
       ),
+      signerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signer_name'],
+      ),
       supersedesId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}supersedes_id'],
@@ -26007,6 +26029,10 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
   final Uint8List? signatureImage;
   final DateTime? signedAt;
 
+  /// Name des Unterzeichners (P4-Paritätsdurchgang, 08.12.2026) — wie
+  /// online, steht im PDF; optional.
+  final String? signerName;
+
   /// Verweist auf den Stundenzettel, den dieser hier korrigiert (siehe
   /// Klassendoc) — `null` für einen normalen, nicht korrigierenden
   /// Stundenzettel. `onDelete: setNull`, eine gelöschte Korrektur reißt
@@ -26022,6 +26048,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
     required this.status,
     this.signatureImage,
     this.signedAt,
+    this.signerName,
     this.supersedesId,
     required this.createdAt,
   });
@@ -26048,6 +26075,9 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
     if (!nullToAbsent || signedAt != null) {
       map['signed_at'] = Variable<DateTime>(signedAt);
     }
+    if (!nullToAbsent || signerName != null) {
+      map['signer_name'] = Variable<String>(signerName);
+    }
     if (!nullToAbsent || supersedesId != null) {
       map['supersedes_id'] = Variable<String>(supersedesId);
     }
@@ -26073,6 +26103,9 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
       signedAt: signedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(signedAt),
+      signerName: signerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signerName),
       supersedesId: supersedesId == null && nullToAbsent
           ? const Value.absent()
           : Value(supersedesId),
@@ -26096,6 +26129,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
       ),
       signatureImage: serializer.fromJson<Uint8List?>(json['signatureImage']),
       signedAt: serializer.fromJson<DateTime?>(json['signedAt']),
+      signerName: serializer.fromJson<String?>(json['signerName']),
       supersedesId: serializer.fromJson<String?>(json['supersedesId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -26114,6 +26148,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
       ),
       'signatureImage': serializer.toJson<Uint8List?>(signatureImage),
       'signedAt': serializer.toJson<DateTime?>(signedAt),
+      'signerName': serializer.toJson<String?>(signerName),
       'supersedesId': serializer.toJson<String?>(supersedesId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -26128,6 +26163,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
     TimeSheetStatus? status,
     Value<Uint8List?> signatureImage = const Value.absent(),
     Value<DateTime?> signedAt = const Value.absent(),
+    Value<String?> signerName = const Value.absent(),
     Value<String?> supersedesId = const Value.absent(),
     DateTime? createdAt,
   }) => TimeSheet(
@@ -26141,6 +26177,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
         ? signatureImage.value
         : this.signatureImage,
     signedAt: signedAt.present ? signedAt.value : this.signedAt,
+    signerName: signerName.present ? signerName.value : this.signerName,
     supersedesId: supersedesId.present ? supersedesId.value : this.supersedesId,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -26156,6 +26193,9 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
           ? data.signatureImage.value
           : this.signatureImage,
       signedAt: data.signedAt.present ? data.signedAt.value : this.signedAt,
+      signerName: data.signerName.present
+          ? data.signerName.value
+          : this.signerName,
       supersedesId: data.supersedesId.present
           ? data.supersedesId.value
           : this.supersedesId,
@@ -26174,6 +26214,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
           ..write('status: $status, ')
           ..write('signatureImage: $signatureImage, ')
           ..write('signedAt: $signedAt, ')
+          ..write('signerName: $signerName, ')
           ..write('supersedesId: $supersedesId, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -26190,6 +26231,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
     status,
     $driftBlobEquality.hash(signatureImage),
     signedAt,
+    signerName,
     supersedesId,
     createdAt,
   );
@@ -26208,6 +26250,7 @@ class TimeSheet extends DataClass implements Insertable<TimeSheet> {
             this.signatureImage,
           ) &&
           other.signedAt == this.signedAt &&
+          other.signerName == this.signerName &&
           other.supersedesId == this.supersedesId &&
           other.createdAt == this.createdAt);
 }
@@ -26221,6 +26264,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
   final Value<TimeSheetStatus> status;
   final Value<Uint8List?> signatureImage;
   final Value<DateTime?> signedAt;
+  final Value<String?> signerName;
   final Value<String?> supersedesId;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -26233,6 +26277,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
     this.status = const Value.absent(),
     this.signatureImage = const Value.absent(),
     this.signedAt = const Value.absent(),
+    this.signerName = const Value.absent(),
     this.supersedesId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -26246,6 +26291,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
     this.status = const Value.absent(),
     this.signatureImage = const Value.absent(),
     this.signedAt = const Value.absent(),
+    this.signerName = const Value.absent(),
     this.supersedesId = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
@@ -26262,6 +26308,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
     Expression<String>? status,
     Expression<Uint8List>? signatureImage,
     Expression<DateTime>? signedAt,
+    Expression<String>? signerName,
     Expression<String>? supersedesId,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -26275,6 +26322,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
       if (status != null) 'status': status,
       if (signatureImage != null) 'signature_image': signatureImage,
       if (signedAt != null) 'signed_at': signedAt,
+      if (signerName != null) 'signer_name': signerName,
       if (supersedesId != null) 'supersedes_id': supersedesId,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -26290,6 +26338,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
     Value<TimeSheetStatus>? status,
     Value<Uint8List?>? signatureImage,
     Value<DateTime?>? signedAt,
+    Value<String?>? signerName,
     Value<String?>? supersedesId,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -26303,6 +26352,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
       status: status ?? this.status,
       signatureImage: signatureImage ?? this.signatureImage,
       signedAt: signedAt ?? this.signedAt,
+      signerName: signerName ?? this.signerName,
       supersedesId: supersedesId ?? this.supersedesId,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -26338,6 +26388,9 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
     if (signedAt.present) {
       map['signed_at'] = Variable<DateTime>(signedAt.value);
     }
+    if (signerName.present) {
+      map['signer_name'] = Variable<String>(signerName.value);
+    }
     if (supersedesId.present) {
       map['supersedes_id'] = Variable<String>(supersedesId.value);
     }
@@ -26361,6 +26414,7 @@ class TimeSheetsCompanion extends UpdateCompanion<TimeSheet> {
           ..write('status: $status, ')
           ..write('signatureImage: $signatureImage, ')
           ..write('signedAt: $signedAt, ')
+          ..write('signerName: $signerName, ')
           ..write('supersedesId: $supersedesId, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -52288,6 +52342,7 @@ typedef $$TimeSheetsTableCreateCompanionBuilder =
       Value<TimeSheetStatus> status,
       Value<Uint8List?> signatureImage,
       Value<DateTime?> signedAt,
+      Value<String?> signerName,
       Value<String?> supersedesId,
       required DateTime createdAt,
       Value<int> rowid,
@@ -52302,6 +52357,7 @@ typedef $$TimeSheetsTableUpdateCompanionBuilder =
       Value<TimeSheetStatus> status,
       Value<Uint8List?> signatureImage,
       Value<DateTime?> signedAt,
+      Value<String?> signerName,
       Value<String?> supersedesId,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -52430,6 +52486,11 @@ class $$TimeSheetsTableFilterComposer
 
   ColumnFilters<DateTime> get signedAt => $composableBuilder(
     column: $table.signedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signerName => $composableBuilder(
+    column: $table.signerName,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -52590,6 +52651,11 @@ class $$TimeSheetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get signerName => $composableBuilder(
+    column: $table.signerName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -52713,6 +52779,11 @@ class $$TimeSheetsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get signedAt =>
       $composableBuilder(column: $table.signedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get signerName => $composableBuilder(
+    column: $table.signerName,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -52877,6 +52948,7 @@ class $$TimeSheetsTableTableManager
                 Value<TimeSheetStatus> status = const Value.absent(),
                 Value<Uint8List?> signatureImage = const Value.absent(),
                 Value<DateTime?> signedAt = const Value.absent(),
+                Value<String?> signerName = const Value.absent(),
                 Value<String?> supersedesId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -52889,6 +52961,7 @@ class $$TimeSheetsTableTableManager
                 status: status,
                 signatureImage: signatureImage,
                 signedAt: signedAt,
+                signerName: signerName,
                 supersedesId: supersedesId,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -52903,6 +52976,7 @@ class $$TimeSheetsTableTableManager
                 Value<TimeSheetStatus> status = const Value.absent(),
                 Value<Uint8List?> signatureImage = const Value.absent(),
                 Value<DateTime?> signedAt = const Value.absent(),
+                Value<String?> signerName = const Value.absent(),
                 Value<String?> supersedesId = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
@@ -52915,6 +52989,7 @@ class $$TimeSheetsTableTableManager
                 status: status,
                 signatureImage: signatureImage,
                 signedAt: signedAt,
+                signerName: signerName,
                 supersedesId: supersedesId,
                 createdAt: createdAt,
                 rowid: rowid,

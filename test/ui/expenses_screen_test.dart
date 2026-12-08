@@ -151,4 +151,27 @@ void main() {
       expect(find.text('Ergebnis: -30,00 €'), findsOneWidget, reason: 'Erlöse 0,00 € − 30,00 € Belege');
     },
   );
+
+  testWidgets('P4-Parität: Kategorie umbenennen wie online', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await _createCompanyAndEnableBuchhaltung(tester);
+    await tester.tap(_sidebarItem('Belege'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Kategorien verwalten'));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextFormField, 'Material/Wareneinkauf');
+    await tester.enterText(field, 'Material');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fertig'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beleg erfassen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'Ohne Kategorie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Material'), findsWidgets);
+    expect(find.text('Material/Wareneinkauf'), findsNothing);
+  });
 }

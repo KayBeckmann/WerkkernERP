@@ -494,6 +494,10 @@ class AccountingRoutes {
       if (document.isDraft || !hasPaymentStatusKind(document.kind)) {
         return jsonError('Nur finalisierte Rechnungen können zugeordnet werden.', status: 409);
       }
+      // Wie die Oberflächen (P4-Paritätsdurchgang): nur Zahlungseingänge.
+      if (transaction.amountCents <= 0) {
+        return jsonError('Nur Zahlungseingänge können einer Rechnung zugeordnet werden.', status: 409);
+      }
     }
     if (markPaid && document != null && !await auth.isGranted(check.auth!, 'invoices.payment')) {
       return jsonError('Keine Berechtigung: invoices.payment', status: 403);

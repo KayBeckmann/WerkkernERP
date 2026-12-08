@@ -207,6 +207,24 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
     }
   }
 
+  /// Wie online (P4-Paritätsdurchgang): Bestellentwürfe lassen sich löschen.
+  Future<void> _deleteDraft() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Entwurf löschen?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    await context.read<PurchaseOrderRepository>().deleteDraft(companyId: companyId, id: widget.purchaseOrderId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _sharePdf(PurchaseOrder order, List<PurchaseOrderItem> items) async {
     final archive = PdfArchiveRepository(context.read<AppDatabase>());
     try {
@@ -396,6 +414,15 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
                   onPressed: _busy || items.isEmpty ? null : () => _finalize(order),
                   child: const Text('Finalisieren'),
                 ),
+              if (isDraft) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('purchase-order-delete-draft'),
+                  onPressed: _busy ? null : _deleteDraft,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Entwurf löschen'),
+                ),
+              ],
               if (!isDraft) ...[
                 OutlinedButton.icon(
                   onPressed: () => _sharePdf(order, items),
@@ -745,6 +772,7 @@ class _PurchaseOrderItemDialogState extends State<_PurchaseOrderItemDialog> {
             if (description.isEmpty || quantity == null || quantity <= 0) return;
             final priceText = _priceCtrl.text.trim().replaceAll(',', '.');
             final priceEuro = priceText.isEmpty ? null : double.tryParse(priceText);
+            if (priceEuro != null && priceEuro < 0) return;
             Navigator.pop(
               context,
               PurchaseOrderItemInput(

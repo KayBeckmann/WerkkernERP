@@ -10,6 +10,7 @@ import '../auth.dart';
 import '../repository.dart';
 import '../util/responses.dart';
 import 'models.dart';
+import 'default_payment_terms.dart';
 import 'invoice_correction.dart';
 import 'payment_terms.dart';
 import 'payment_terms_routes.dart';
@@ -57,7 +58,7 @@ class BusinessRoutes {
     PurchasingRoutes(business: business, auth: auth, smallBusinessOf: _smallBusinessOf).mount(router);
     final dunning = DunningRoutes(business: business, auth: auth)..mount(router);
     DashboardRoutes(repository: repository, business: business, auth: auth, dunning: dunning).mount(router);
-    RecurringRoutes(repository: repository, business: business, auth: auth, parseItems: _parseItems).mount(router);
+    RecurringRoutes(repository: repository, business: business, auth: auth, parseItems: (raw, companyId, ownerId) => _parseItems(raw, companyId, ownerId, kind: 'invoice')).mount(router);
     TimeSheetRoutes(business: business, auth: auth).mount(router);
     PdfArchiveRoutes(business: business, auth: auth).mount(router);
     StaffRoleRoutes(repository: repository, business: business, auth: auth).mount(router);
@@ -202,6 +203,15 @@ class BusinessRoutes {
     if (anyBilling &&
         billingAddressFromFields(street: billingStreet, postalCode: billingPostalCode, city: billingCity) == null) {
       return (customer: null, error: 'Die Rechnungsanschrift braucht Straße, PLZ und Ort.');
+    }
+    // Wie der Kundendialog (P4-Paritätsdurchgang): eigenes Skonto braucht
+    // Prozentsatz über 0 und unter 100 und eine Frist ab 0 Tagen.
+    if (kept('skontoMode', existing?.skontoMode) == 'custom') {
+      final percent = body.containsKey('skontoPercent') ? body['skontoPercent'] : existing?.skontoPercent;
+      final days = body.containsKey('skontoDays') ? body['skontoDays'] : existing?.skontoDays;
+      if (percent is! num || percent <= 0 || percent >= 100 || days is! int || days < 0) {
+        return (customer: null, error: 'Eigenes Skonto braucht Prozentsatz (0–100) und Frist in Tagen.');
+      }
     }
     return (
       customer: Customer(
@@ -769,8 +779,9 @@ class BusinessRoutes {
   Future<({List<DocumentItem>? items, String? error})> _parseItems(
     Object? raw,
     String companyId,
-    String documentId,
-  ) async {
+    String documentId, {
+    required String kind,
+  }) async {
     if (raw == null) return (items: <DocumentItem>[], error: null);
     if (raw is! List) return (items: null, error: 'items muss eine Liste sein.');
     // § 19 UStG: Kleinunternehmer weisen keine USt aus — serverseitig
@@ -830,6 +841,10 @@ class BusinessRoutes {
         staffRoleId: staffRoleId,
         sortOrder: index,
       ));
+    }
+    // Wie offline (P4-Paritätsdurchgang): Lieferscheine ohne Stunden.
+    if (kind == 'deliveryNote' && items.any((i) => i.kind == 'hours')) {
+      return (items: null, error: 'Ein Lieferschein darf keine Stunden-Positionen enthalten.');
     }
     return (items: items, error: null);
   }
@@ -905,48 +920,7 @@ class BusinessRoutes {
     );
   }
 
-  /// Bedingungen der Firma; beim ersten Zugriff entstehen die Vorgaben
-  /// (Sofort/7/14/30, 14 Tage Standard) — wie offline.
-  Future<List<PaymentTerm>> _paymentTermsOf(String companyId) async {
-    final existing = await business.listPaymentTerms(companyId);
-    if (existing.isNotEmpty) return existing;
-    for (final (index, preset) in defaultPaymentTermPresets.indexed) {
-      await business.savePaymentTerm(PaymentTerm(
-        id: _uuid.v4(),
-        companyId: companyId,
-        label: preset.label,
-        netDays: preset.netDays,
-        isDefault: preset.isDefault,
-        sortOrder: index,
-      ));
-    }
-    return business.listPaymentTerms(companyId);
-  }
-
-  /// Kundenstandard vor Firmenstandard, Skonto nach Kundenmodus.
-  Future<DocTerms?> _defaultTerms(String companyId, Customer customer) async {
-    final terms = await _paymentTermsOf(companyId);
-    final profile = await repository.getCompanyProfile(companyId);
-    final resolved = resolvePaymentDefaults(
-      customerTermId: terms.any((t) => t.id == customer.paymentTermId) ? customer.paymentTermId : null,
-      companyDefaultTermId: terms.where((t) => t.isDefault).firstOrNull?.id,
-      customerSkontoMode: customer.skontoMode,
-      customerSkontoPercent: customer.skontoPercent,
-      customerSkontoDays: customer.skontoDays,
-      companySkontoPercent: profile.skontoPercent,
-      companySkontoDays: profile.skontoDays,
-    );
-    final term = terms.where((t) => t.id == resolved.termId).firstOrNull;
-    if (term == null) return null;
-    final skonto = resolved.skontoPercent != null && resolved.skontoDays != null;
-    return (
-      termId: term.id,
-      label: term.label,
-      netDays: term.netDays,
-      skontoPercent: skonto ? resolved.skontoPercent : null,
-      skontoDays: skonto ? resolved.skontoDays : null,
-    );
-  }
+  Future<List<PaymentTerm>> _paymentTermsOf(String companyId) => ensurePaymentTerms(business, companyId);
 
   Future<Response> _createDocument(Request request) async {
     final body = await _body(request);
@@ -968,7 +942,7 @@ class BusinessRoutes {
       if (parsedTerms.error != null) return jsonError(parsedTerms.error!);
       terms = parsedTerms.value;
     } else if (documentKindUsesPaymentTerms(kind)) {
-      terms = await _defaultTerms(companyId, customer);
+      terms = await defaultDocumentTerms(business, repository, companyId, customer);
     }
     final now = DateTime.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
@@ -979,7 +953,7 @@ class BusinessRoutes {
     final serviceDate = period.start!;
 
     final id = _uuid.v4();
-    final parsed = await _parseItems(body['items'], companyId, id);
+    final parsed = await _parseItems(body['items'], companyId, id, kind: kind);
     if (parsed.error != null) return jsonError(parsed.error!);
     final projectId = body['projectId'] as String?;
     if (projectId != null) {
@@ -1143,7 +1117,7 @@ class BusinessRoutes {
     if (issueDate == null) return jsonError('issueDate im Format JJJJ-MM-TT.');
     final period = _servicePeriod(body, start: existing.serviceDate, end: existing.serviceDateEnd, fallback: issueDate);
     if (period.error != null) return jsonError(period.error!);
-    final parsed = await _parseItems(body['items'], companyId, id);
+    final parsed = await _parseItems(body['items'], companyId, id, kind: existing.kind);
     if (parsed.error != null) return jsonError(parsed.error!);
     final isAdvancePayment = body['isAdvancePayment'] as bool?;
     if (isAdvancePayment == true) {

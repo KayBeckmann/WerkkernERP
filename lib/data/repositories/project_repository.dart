@@ -172,6 +172,12 @@ class ProjectRepository {
         'Projekt hat noch zugeordnete Dokumente (${linked.length}) — archivieren statt löschen.',
       );
     }
+    // Wie online (P4-Paritätsdurchgang): auch Zeitbuchungen sperren das
+    // Löschen — sonst verlöre eine reine Projektbuchung jeden Bezug.
+    final times = await (_db.select(_db.timeEntries)..where((t) => t.projectId.equals(id))).get();
+    if (times.isNotEmpty) {
+      throw StateError('Projekt hat noch Zeitbuchungen (${times.length}) — archivieren statt löschen.');
+    }
     final rows = await (_db.delete(_db.projects)
           ..where((p) => p.id.equals(id) & p.companyId.equals(companyId)))
         .go();

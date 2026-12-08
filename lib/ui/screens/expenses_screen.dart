@@ -289,6 +289,7 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
   late double _vatRate;
   String? _categoryId;
   String? _projectId;
+  String? _error;
 
   @override
   void initState() {
@@ -407,6 +408,10 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
                 controller: _supplierCtrl,
                 decoration: const InputDecoration(labelText: 'Lieferant/Belegnummer (optional)'),
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              ],
             ],
           ),
         ),
@@ -423,6 +428,10 @@ class _ExpenseFormDialogState extends State<_ExpenseFormDialog> {
               return;
             }
             if (_amountCtrl.text.trim().isEmpty) return;
+            if (amount.cents < 0) {
+              setState(() => _error = 'Der Betrag darf nicht negativ sein.');
+              return;
+            }
             Navigator.pop(
               context,
               _ExpenseFormResult(
@@ -497,6 +506,14 @@ class _CategoryManagerDialogState extends State<_CategoryManagerDialog> {
     await _refresh();
   }
 
+  Future<void> _rename(ExpenseCategory category, String value) async {
+    final label = value.trim();
+    if (label.isEmpty || label == category.label) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    await context.read<ExpenseCategoryRepository>().update(companyId: companyId, id: category.id, label: label);
+    await _refresh();
+  }
+
   Future<void> _deleteCategory(ExpenseCategory category) async {
     final companyId = context.read<ActiveCompanyService>().active!.id;
     await context.read<ExpenseCategoryRepository>().delete(companyId: companyId, id: category.id);
@@ -524,7 +541,17 @@ class _CategoryManagerDialogState extends State<_CategoryManagerDialog> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      Expanded(flex: 2, child: Text(category.label)),
+                      // P4-Paritätsdurchgang: umbenennen wie online.
+                      Expanded(
+                        flex: 2,
+                        child: TextFormField(
+                          key: Key('category-label-${category.id}'),
+                          initialValue: category.label,
+                          decoration: const InputDecoration(labelText: 'Bezeichnung'),
+                          onFieldSubmitted: (value) => _rename(category, value),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: TextFormField(
                           initialValue: category.skr03Account,
@@ -587,6 +614,8 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
   late final TextEditingController _gegenkontoCtrl;
   late DateTime _periodStart;
   late DateTime _periodEnd;
+  // P4-Paritätsdurchgang: wie online wählbar (4–8 Stellen).
+  late int _sachkontenlaenge;
   bool _exporting = false;
 
   @override
@@ -596,6 +625,7 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
     _beraterCtrl = TextEditingController(text: company.datevBeraterNummer);
     _mandantCtrl = TextEditingController(text: company.datevMandantNummer);
     _gegenkontoCtrl = TextEditingController(text: company.datevBankGegenkonto);
+    _sachkontenlaenge = company.datevSachkontenlaenge.clamp(4, 8);
     final now = DateTime.now();
     _periodStart = DateTime(now.year, now.month, 1);
     _periodEnd = DateTime(now.year, now.month + 1, 1).subtract(const Duration(days: 1));
@@ -641,6 +671,13 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
       );
       return;
     }
+    // Wie online (P4-Paritätsdurchgang): „Bis“ nicht vor „Von“.
+    if (_periodEnd.isBefore(DateTime(_periodStart.year, _periodStart.month, _periodStart.day))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Das Ende des Zeitraums liegt vor dem Anfang.')),
+      );
+      return;
+    }
 
     setState(() => _exporting = true);
     try {
@@ -652,6 +689,7 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
               datevBeraterNummer: Value(beraterNummer),
               datevMandantNummer: Value(mandantNummer),
               datevBankGegenkonto: Value(bankGegenkonto),
+              datevSachkontenlaenge: _sachkontenlaenge,
             ),
           );
       await service.refreshActive();
@@ -666,7 +704,7 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
           beraterNummer: beraterNummer,
           mandantNummer: mandantNummer,
           bankGegenkonto: bankGegenkonto,
-          sachkontenlaenge: company.datevSachkontenlaenge,
+          sachkontenlaenge: _sachkontenlaenge,
           companyName: company.name,
         ),
         periodStart: _periodStart,
@@ -749,6 +787,14 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
                   labelText: 'Gegenkonto (Bank/Kasse) *',
                   hintText: 'z. B. 1200',
                 ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int>(
+                key: const Key('datev-sachkontenlaenge'),
+                initialValue: _sachkontenlaenge,
+                decoration: const InputDecoration(labelText: 'Sachkontenlänge'),
+                items: [for (var n = 4; n <= 8; n++) DropdownMenuItem(value: n, child: Text('$n'))],
+                onChanged: (value) => setState(() => _sachkontenlaenge = value ?? _sachkontenlaenge),
               ),
             ],
           ),

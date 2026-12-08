@@ -148,6 +148,7 @@ class _ArticlesScreenState extends State<ArticlesScreen> {
         defaultSupplierId: result.defaultSupplierId,
         minimumStock: result.minimumStock,
         barcode: result.barcode,
+        manualSalePriceCents: result.manualSalePriceCents,
       );
     } on BarcodeInUseException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -377,9 +378,14 @@ class ArticleFormResult {
     this.defaultSupplierId,
     this.minimumStock,
     this.barcode,
+    this.manualSalePriceCents,
   });
   final String name;
   final String? unit;
+
+  /// P4-Paritätsdurchgang: fester Verkaufspreis statt Kalkulation
+  /// (`null` = kalkulieren), wie online.
+  final int? manualSalePriceCents;
 
   /// A1-Nachtrag: optionaler Barcode (Text, führende Nullen bleiben).
   final String? barcode;
@@ -420,8 +426,10 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
   late final TextEditingController _unitCtrl;
   late final TextEditingController _minimumStockCtrl;
   late final TextEditingController _barcodeCtrl;
+  late final TextEditingController _salePriceCtrl;
   String? _groupId;
   String? _supplierId;
+  String? _salePriceError;
 
   @override
   void initState() {
@@ -437,6 +445,9 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
           : formatArticleQuantity(existing!.minimumStock!),
     );
     _barcodeCtrl = TextEditingController(text: existing?.barcode);
+    _salePriceCtrl = TextEditingController(
+      text: existing?.manualSalePriceCents == null ? '' : Money.fromCents(existing!.manualSalePriceCents!).formatEuro(),
+    );
     _groupId = existing?.articleGroupId;
     _supplierId = existing?.defaultSupplierId;
   }
@@ -447,6 +458,7 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
     _unitCtrl.dispose();
     _minimumStockCtrl.dispose();
     _barcodeCtrl.dispose();
+    _salePriceCtrl.dispose();
     super.dispose();
   }
 
@@ -509,6 +521,19 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
               ],
               onChanged: (value) => setState(() => _supplierId = value),
             ),
+            TextField(
+              key: const Key('article-sale-price'),
+              controller: _salePriceCtrl,
+              decoration: InputDecoration(
+                labelText: context.read<ActiveCompanyService>().active?.isSmallBusinessExempt ?? false
+                    ? 'Manueller Verkaufspreis (brutto)'
+                    : 'Manueller Verkaufspreis (netto)',
+                helperText: 'Leer lassen, um zu kalkulieren.',
+                suffixText: '€',
+                errorText: _salePriceError,
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            ),
             if (widget.lagerbestandEnabled) ...[
               const SizedBox(height: 8),
               TextField(
@@ -534,6 +559,20 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
           onPressed: () {
             final name = _nameCtrl.text.trim();
             if (name.isEmpty) return;
+            final salePriceText = _salePriceCtrl.text.replaceAll('€', '').trim();
+            int? salePriceCents;
+            if (salePriceText.isNotEmpty) {
+              try {
+                salePriceCents = Money.fromEuroString(salePriceText).cents;
+              } on FormatException {
+                setState(() => _salePriceError = 'Kein gültiger Betrag.');
+                return;
+              }
+              if (salePriceCents < 0) {
+                setState(() => _salePriceError = 'Der Preis darf nicht negativ sein.');
+                return;
+              }
+            }
             final minimumStockText = _minimumStockCtrl.text.trim().replaceAll(
               ',',
               '.',
@@ -551,6 +590,7 @@ class _ArticleFormDialogState extends State<ArticleFormDialog> {
                 minimumStock: minimumStockText.isEmpty
                     ? null
                     : double.tryParse(minimumStockText),
+                manualSalePriceCents: salePriceCents,
               ),
             );
           },

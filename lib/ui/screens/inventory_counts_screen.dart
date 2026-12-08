@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
+import '../../data/repositories/article_repository.dart';
 import '../../data/repositories/inventory_repository.dart';
 import '../../data/repositories/storage_repository.dart';
 import '../../domain/services/active_company_service.dart';
@@ -42,17 +43,31 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
     final companyId = context.read<ActiveCompanyService>().active!.id;
     final locations = await context.read<StorageRepository>().locations(companyId);
     if (!mounted) return;
-    final result = await showDialog<(String, String?)>(
+    final result = await showDialog<_StartCountResult>(
       context: context,
       builder: (context) => _StartCountDialog(locations: locations),
     );
     if (result == null || !mounted) return;
-    final (label, locationId) = result;
     final repo = context.read<InventoryRepository>();
+    final articleRepo = context.read<ArticleRepository>();
     // C5.4: Inventur nach Lagerort — Positionen je Platz in Laufreihenfolge.
-    final count = locationId == null
-        ? await repo.startCount(companyId: companyId, label: label)
-        : await repo.startLocationCount(companyId: companyId, label: label, locationId: locationId);
+    final count = result.locationId == null
+        ? await repo.startCount(companyId: companyId, label: result.label, date: result.date)
+        : await repo.startLocationCount(
+            companyId: companyId,
+            label: result.label,
+            locationId: result.locationId!,
+            date: result.date,
+          );
+    // Wie online (P4-Paritätsdurchgang): „volle Inventur“ mit allen
+    // aktiven Artikeln.
+    if (result.allArticles && result.locationId == null) {
+      await repo.addArticles(
+        companyId: companyId,
+        inventoryCountId: count.id,
+        articleIds: [for (final a in await articleRepo.listForCompany(companyId)) a.id],
+      );
+    }
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => InventoryCountDetailScreen(inventoryCountId: count.id)),
@@ -140,9 +155,14 @@ class _StartCountDialog extends StatefulWidget {
   State<_StartCountDialog> createState() => _StartCountDialogState();
 }
 
+typedef _StartCountResult = ({String label, String? locationId, DateTime date, bool allArticles});
+
 class _StartCountDialogState extends State<_StartCountDialog> {
   final _labelCtrl = TextEditingController();
   String? _locationId;
+  // Wie online (P4-Paritätsdurchgang): Stichtag und „alle Artikel“.
+  DateTime _date = DateTime.now();
+  bool _allArticles = false;
 
   @override
   void dispose() {
@@ -178,6 +198,29 @@ class _StartCountDialogState extends State<_StartCountDialog> {
               ],
               onChanged: (v) => setState(() => _locationId = v),
             ),
+          ListTile(
+            key: const Key('inventory-date'),
+            contentPadding: EdgeInsets.zero,
+            title: Text('Stichtag: ${_date.day.toString().padLeft(2, '0')}.${_date.month.toString().padLeft(2, '0')}.${_date.year}'),
+            trailing: const Icon(Icons.calendar_today_outlined),
+            onTap: () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: _date,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+              );
+              if (picked != null) setState(() => _date = picked);
+            },
+          ),
+          if (_locationId == null)
+            CheckboxListTile(
+              key: const Key('inventory-all-articles'),
+              contentPadding: EdgeInsets.zero,
+              value: _allArticles,
+              title: const Text('Alle aktiven Artikel aufnehmen'),
+              onChanged: (v) => setState(() => _allArticles = v ?? false),
+            ),
         ],
       ),
       actions: [
@@ -186,7 +229,10 @@ class _StartCountDialogState extends State<_StartCountDialog> {
           onPressed: () {
             final label = _labelCtrl.text.trim();
             if (label.isEmpty) return;
-            Navigator.pop(context, (label, _locationId));
+            Navigator.pop<_StartCountResult>(
+              context,
+              (label: label, locationId: _locationId, date: _date, allArticles: _allArticles),
+            );
           },
           child: const Text('Starten'),
         ),
