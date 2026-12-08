@@ -124,15 +124,25 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      // 4 Std. gegen den Auftrag buchen.
+      // 4 Std. auf das Projekt buchen — der finalisierte Auftrag steht
+      // zum Neubuchen nicht mehr zur Wahl (C3-Nachtrag 08.12.2026).
       await tester.tap(_sidebarItem('Zeiterfassung'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zeit buchen'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Stunden *'), '4');
-      await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'Auftrag/Rechnung *'));
+      final documentField = tester.widget<DropdownButton<String?>>(
+        find.descendant(
+          of: find.widgetWithText(DropdownButtonFormField<String?>, 'Auftrag/Rechnung *'),
+          matching: find.byType(DropdownButton<String?>),
+        ),
+      );
+      expect(documentField.items, isEmpty);
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Projekt')));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('A-').last);
+      await tester.tap(find.widgetWithText(DropdownButtonFormField<String?>, 'Projekt *'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Testprojekt').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('time-entry-role')));
       await tester.pumpAndSettle();

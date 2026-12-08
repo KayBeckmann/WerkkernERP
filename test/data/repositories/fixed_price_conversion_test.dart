@@ -33,13 +33,15 @@ void main() {
 
   tearDown(() async => db.close());
 
-  Future<Invoice> finalizedOrder(
+  /// Offener Auftrag — Zeiten werden gebucht, solange er noch nicht
+  /// finalisiert ist (C3-Nachtrag, Kay 08.12.2026).
+  Future<Invoice> orderDraft(
     String companyId,
     String customerId, {
     required bool isFixedPrice,
     String hoursQuantity = '10',
-  }) async {
-    final draft = await invoices.createDraft(
+  }) =>
+      invoices.createDraft(
       companyId: companyId,
       customerId: customerId,
       kind: DocumentKind.order,
@@ -64,6 +66,14 @@ void main() {
         ),
       ],
     );
+
+  Future<Invoice> finalizedOrder(
+    String companyId,
+    String customerId, {
+    required bool isFixedPrice,
+    String hoursQuantity = '10',
+  }) async {
+    final draft = await orderDraft(companyId, customerId, isFixedPrice: isFixedPrice, hoursQuantity: hoursQuantity);
     return (await invoices.finalize(companyId: companyId, id: draft.id))!;
   }
 
@@ -75,14 +85,14 @@ void main() {
         final company = await companies.create(name: 'Elektro Beckmann');
         await companies.update(company.copyWith(ordersEnabled: true, timeTrackingEnabled: true));
         final customer = await customers.create(companyId: company.id, name: 'Kunde');
-        final order = await finalizedOrder(company.id, customer.id, isFixedPrice: true, hoursQuantity: '10');
-
+        final draft = await orderDraft(company.id, customer.id, isFixedPrice: true, hoursQuantity: '10');
         await timeEntries.create(
           companyId: company.id,
           date: DateTime.now(),
           hours: 7,
-          invoiceId: order.id,
+          invoiceId: draft.id,
         );
+        final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
 
         final invoiceDraft = await invoices.convertTo(
           companyId: company.id,
@@ -103,11 +113,10 @@ void main() {
         final company = await companies.create(name: 'Elektro Beckmann');
         await companies.update(company.copyWith(ordersEnabled: true, timeTrackingEnabled: true));
         final customer = await customers.create(companyId: company.id, name: 'Kunde');
-        final order =
-            await finalizedOrder(company.id, customer.id, isFixedPrice: false, hoursQuantity: '10');
-
-        await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 3, invoiceId: order.id);
-        await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 4.5, invoiceId: order.id);
+        final draft = await orderDraft(company.id, customer.id, isFixedPrice: false, hoursQuantity: '10');
+        await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 3, invoiceId: draft.id);
+        await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 4.5, invoiceId: draft.id);
+        final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
 
         final invoiceDraft = await invoices.convertTo(
           companyId: company.id,
@@ -160,18 +169,17 @@ void main() {
             ),
           ],
         );
-        final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
-        expect((await invoices.itemsFor(order.id)).single.staffRoleId, monteur.id);
-
         for (final (hours, roleId) in [(4.0, monteur.id), (3.5, monteur.id), (2.0, meister.id)]) {
           await timeEntries.create(
             companyId: company.id,
             date: DateTime.now(),
             hours: hours,
             staffRoleId: roleId,
-            invoiceId: order.id,
+            invoiceId: draft.id,
           );
         }
+        final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
+        expect((await invoices.itemsFor(order.id)).single.staffRoleId, monteur.id);
         // Altbestand ohne Rolle (vor C3.4 gebucht).
         await db.into(db.timeEntries).insert(TimeEntriesCompanion.insert(
               id: 'alt-ohne-rolle',

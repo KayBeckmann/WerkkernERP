@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/database/database.dart';
 import '../../data/database/tables.dart';
+import '../../data/repositories/customer_repository.dart';
 import '../../data/repositories/invoice_repository.dart';
 import '../../data/repositories/project_repository.dart';
 import '../../data/repositories/staff_role_repository.dart';
@@ -74,17 +75,30 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
     final staffRoleRepo = context.read<StaffRoleRepository>();
     final timeEntryRepo = context.read<TimeEntryRepository>();
 
+    final customerRepo = context.read<CustomerRepository>();
+
     final orders = await invoiceRepo.listAllForCompany(companyId, kind: DocumentKind.order);
     final invoices = await invoiceRepo.listAllForCompany(companyId, kind: DocumentKind.invoice);
     final projects = await projectRepo.listForCompany(companyId);
     final roles = await staffRoleRepo.listForCompany(companyId);
     final lastRoleId = await timeEntryRepo.lastUsedRoleId(companyId);
+    final customerNames = {for (final c in await customerRepo.listForCompany(companyId)) c.id: c.name};
     if (!mounted) return;
+
+    // C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
+    // Aufträge und Rechnungen. Der bisherige Bezug einer bestehenden
+    // Buchung bleibt sichtbar, auch wenn der Vorgang inzwischen
+    // finalisiert ist.
+    final selectable = [
+      for (final doc in [...orders, ...invoices])
+        if (TimeEntryRepository.isBookableDocument(doc) || doc.id == existing?.invoiceId) doc,
+    ];
 
     final result = await showDialog<_TimeEntryFormResult>(
       context: context,
       builder: (context) => _TimeEntryFormDialog(
-        documents: [...orders, ...invoices],
+        documents: selectable,
+        customerNames: customerNames,
         projects: projects,
         roles: roles,
         initialRoleId: roles.any((r) => r.id == lastRoleId) ? lastRoleId : null,
@@ -121,6 +135,8 @@ class _TimeEntriesScreenState extends State<TimeEntriesScreen> {
       }
     } on StateError catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } on ArgumentError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${e.message}')));
     }
     _reload();
   }
@@ -244,12 +260,14 @@ class _TimeEntryFormResult {
 class _TimeEntryFormDialog extends StatefulWidget {
   const _TimeEntryFormDialog({
     required this.documents,
+    required this.customerNames,
     required this.projects,
     required this.roles,
     this.initialRoleId,
     this.existing,
   });
   final List<Invoice> documents;
+  final Map<String, String> customerNames;
 
   /// `null` = neue Buchung.
   final TimeEntry? existing;
@@ -300,6 +318,17 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
   String _formatDate(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
 
+  /// Offene Vorgänge haben noch keine Nummer — Art, Kunde und Datum
+  /// unterscheiden sie.
+  String _documentLabel(Invoice document) {
+    final kind = document.kind == DocumentKind.order ? 'Auftrag' : 'Rechnung';
+    return [
+      document.invoiceNumber ?? '$kind (Entwurf)',
+      ?widget.customerNames[document.customerId],
+      _formatDate(document.issueDate),
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -341,7 +370,7 @@ class _TimeEntryFormDialogState extends State<_TimeEntryFormDialog> {
                     for (final document in widget.documents)
                       DropdownMenuItem(
                         value: document.id,
-                        child: Text(document.invoiceNumber ?? 'Entwurf (${document.kind.name})'),
+                        child: Text(_documentLabel(document)),
                       ),
                   ],
                   onChanged: (value) => setState(() => _invoiceId = value),

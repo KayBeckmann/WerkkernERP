@@ -90,10 +90,10 @@ void main() {
         ),
       ],
     );
-    final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
     final times = TimeEntryRepository(db);
-    await times.create(companyId: company.id, date: DateTime(2026, 12, 7), hours: 3, staffRoleId: monteur.id, invoiceId: order.id);
-    await times.create(companyId: company.id, date: DateTime(2026, 12, 7), hours: 2, staffRoleId: meister.id, invoiceId: order.id);
+    await times.create(companyId: company.id, date: DateTime(2026, 12, 7), hours: 3, staffRoleId: monteur.id, invoiceId: draft.id);
+    await times.create(companyId: company.id, date: DateTime(2026, 12, 7), hours: 2, staffRoleId: meister.id, invoiceId: draft.id);
+    final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
 
     final invoice = await invoices.convertTo(
       companyId: company.id,

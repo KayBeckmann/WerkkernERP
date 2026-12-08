@@ -53,11 +53,11 @@ void main() {
           ),
         ],
       );
-      final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
       final times = TimeEntryRepository(db);
       for (final (hours, role) in [(4.0, monteur.id), (3.5, monteur.id), (2.0, meister.id)]) {
-        await times.create(companyId: company.id, date: DateTime.now(), hours: hours, staffRoleId: role, invoiceId: order.id);
+        await times.create(companyId: company.id, date: DateTime.now(), hours: hours, staffRoleId: role, invoiceId: draft.id);
       }
+      await invoices.finalize(companyId: company.id, id: draft.id);
     });
 
     await tester.pumpWidget(WerkkernErpApp(database: db));

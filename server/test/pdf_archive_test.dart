@@ -42,7 +42,7 @@ void runPdfArchiveTests(RepositoryFactory create) {
     headers: {'authorization': 'Bearer ${c.client.token}'},
   );
   // Archiviert werden nur finalisierte Belege (wie offline).
-  Future<Map<String, Object?>> invoice(CompanyClient c, String kind) async {
+  Future<Map<String, Object?>> invoice(CompanyClient c, String kind, {bool finalize = true}) async {
     final customer = await c.post('/customers', {'name': 'Test'});
     final draft = await c.post('/documents', {
       'kind': kind,
@@ -51,7 +51,7 @@ void runPdfArchiveTests(RepositoryFactory create) {
         {'kind': 'text', 'description': 'Position', 'quantity': '1', 'unitPriceCents': 100, 'vatRatePercent': 19},
       ],
     });
-    return c.post('/documents/${draft['id']}/finalize', {'version': draft['version']});
+    return finalize ? c.post('/documents/${draft['id']}/finalize', {'version': draft['version']}) : draft;
   }
 
   test(
@@ -237,7 +237,8 @@ void runPdfArchiveTests(RepositoryFactory create) {
         c.delete('/purchase-orders/${order['id']}'),
         throwsStatus(409),
       );
-      final doc = await invoice(c, 'order');
+      // Zeiten nur auf offene Aufträge (C3-Nachtrag 08.12.2026).
+      final doc = await invoice(c, 'order', finalize: false);
       final sheet = await c.post('/time-sheets', {'documentId': doc['id']});
       final path = '/pdf-archive/time-sheet/${sheet['id']}/versions';
       await expectLater(

@@ -1574,10 +1574,15 @@ class BusinessRoutes {
   /// Validiert Datum/Stunden/Bezug. Bezug: Auftrag/Rechnung und/oder
   /// Projekt — mindestens eines (wie offline). Gehört das Dokument zu
   /// einem Projekt und ist keins angegeben, wird es übernommen.
+  /// C3-Nachtrag (Kay 08.12.2026): neu gebucht wird nur auf offene
+  /// (Entwurfs-)Aufträge und Rechnungen. [keepDocumentId] ist der
+  /// bisherige Bezug einer bestehenden Buchung — er bleibt erlaubt, auch
+  /// wenn der Vorgang inzwischen finalisiert ist.
   Future<({DateTime? date, Decimal? hours, String? documentId, String? projectId, String? error})> _parseTimeBody(
     Map<String, Object?> body,
-    AuthContext ctx,
-  ) async {
+    AuthContext ctx, {
+    String? keepDocumentId,
+  }) async {
     final companyId = ctx.session.companyId;
     ({DateTime? date, Decimal? hours, String? documentId, String? projectId, String? error}) fail(String e) =>
         (date: null, hours: null, documentId: null, projectId: null, error: e);
@@ -1600,6 +1605,7 @@ class BusinessRoutes {
       if (document == null || !{'order', 'invoice'}.contains(document.kind)) {
         return fail('Auftrag/Rechnung nicht gefunden.');
       }
+      if (!document.isDraft && documentId != keepDocumentId) return fail(_documentClosed);
       if (!body.containsKey('projectId')) projectId = document.projectId;
     }
     if (projectId != null) {
@@ -1626,6 +1632,18 @@ class BusinessRoutes {
     return role == null ? (role: null, error: 'Rolle nicht gefunden.') : (role: role, error: null);
   }
 
+  static const _documentClosed =
+      'Der Vorgang ist bereits finalisiert — Zeiten nur auf offene Aufträge und Rechnungen buchen.';
+
+  Response _timeBodyError(String error) => jsonError(
+        error,
+        status: error == _documentClosed
+            ? 409
+            : error.contains('nicht gefunden')
+                ? 404
+                : 400,
+      );
+
   static const _roleRequired = 'Bitte eine Rolle wählen — sie bestimmt den Stundensatz beim Abrechnen.';
 
   Response _roleError(String error) => jsonError(error, status: error == _roleRequired ? 422 : 404);
@@ -1636,9 +1654,7 @@ class BusinessRoutes {
     final ctx = check.auth!;
     final body = await _body(request);
     final parsed = await _parseTimeBody(body, ctx);
-    if (parsed.error != null) {
-      return jsonError(parsed.error!, status: parsed.error!.contains('nicht gefunden') ? 404 : 400);
-    }
+    if (parsed.error != null) return _timeBodyError(parsed.error!);
     final role = await _staffRole(body, ctx.session.companyId);
     if (role.error != null) return _roleError(role.error!);
     final now = DateTime.now().toUtc();
@@ -1695,10 +1711,8 @@ class BusinessRoutes {
     final own = await _ownEntry(request, id);
     if (own.error != null) return own.error!;
     final body = await _body(request);
-    final parsed = await _parseTimeBody(body, own.auth!);
-    if (parsed.error != null) {
-      return jsonError(parsed.error!, status: parsed.error!.contains('nicht gefunden') ? 404 : 400);
-    }
+    final parsed = await _parseTimeBody(body, own.auth!, keepDocumentId: own.entry!.documentId);
+    if (parsed.error != null) return _timeBodyError(parsed.error!);
     final e = own.entry!;
     // Rolle nur bei Änderung neu bewerten — sonst bleibt der beim Buchen
     // eingefrorene Satz.

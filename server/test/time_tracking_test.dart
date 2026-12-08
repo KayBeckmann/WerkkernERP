@@ -178,4 +178,48 @@ void runTimeTrackingTests(Future<(PhaseBRepository, BusinessRepository)> Functio
       throwsA(isA<ApiException>()),
     );
   });
+
+  test('C3-Nachtrag: neu nur auf offene Aufträge/Rechnungen, bestehender Bezug bleibt', () async {
+    Matcher status(int code) => throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', code));
+    await chef.setModules({'orders', 'quotes', 'timeTracking'});
+    final customer = (await chef.customers()).single.id;
+    final invoiceDraft = await chef.createDocument(customerId: customer);
+    final quote = await chef.createDocument(customerId: customer, kind: 'quote');
+    expect((await book(chef, documentId: invoiceDraft.id))['documentId'], invoiceDraft.id);
+    await expectLater(book(chef, documentId: quote.id), status(404), reason: 'Angebot ist kein Buchungsziel');
+
+    final order = await chef.request('POST', '/documents', body: {
+      'kind': 'order',
+      'customerId': customer,
+      'items': [
+        {'kind': 'hours', 'description': 'Montage', 'quantity': '4', 'unitPriceCents': 6000, 'vatRatePercent': 19, 'unit': 'h'},
+      ],
+    }) as Map;
+    final orderId = order['id'] as String;
+    final entry = await book(chef, documentId: orderId);
+    await chef.finalizeDocument(orderId, version: order['version'] as int);
+    await expectLater(book(chef, documentId: orderId), status(409), reason: 'finalisierter Auftrag nimmt keine neuen Zeiten');
+    await expectLater(
+      chef.request('PUT', '/time-entries/${(await book(chef, documentId: invoiceDraft.id))['id']}',
+          body: {'date': '2026-10-24', 'hours': '1', 'documentId': orderId}),
+      status(409),
+      reason: 'auch nicht durch Umhängen',
+    );
+    // Bestehende Buchung bleibt am finalisierten Auftrag und lässt sich ändern.
+    final edited = await chef.request('PUT', '/time-entries/${entry['id']}',
+        body: {'date': '2026-10-25', 'hours': '3', 'documentId': orderId}) as Map;
+    expect(edited['documentId'], orderId);
+    expect(edited['hours'], '3');
+    final onOrder = await chef.request('GET', '/time-entries', query: {'documentId': orderId}) as Map;
+    expect(onOrder['entries'] as List, hasLength(1));
+
+    // Fremde Firma: wie nicht vorhanden.
+    final other = WerkkernApiClient(baseUrl: base);
+    await other.register('fremd@example.com', 'passwort-12345');
+    final otherCompany = await other.createCompany((await other.login('fremd@example.com', 'passwort-12345')).identityToken, 'Fremd');
+    await other.selectCompany((await other.login('fremd@example.com', 'passwort-12345')).identityToken, otherCompany);
+    await other.setModules({'orders', 'timeTracking'});
+    final foreign = await other.createDocument(customerId: (await other.createCustomer(const OnlineCustomer(id: '', name: 'X'))).id, kind: 'order');
+    await expectLater(book(chef, documentId: foreign.id), status(404));
+  });
 }
