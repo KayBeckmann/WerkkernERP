@@ -1,6 +1,7 @@
 # Parität eigenständige Offline-Firma ↔ Online-Firma
 
-Stand: 26.11.2026, Branch `feat/offline-online-paritaet`. Grundlage ist der
+Stand: 08.12.2026 (P4-Paritätsdurchgang, Branch `feat/p4-paritaet`);
+Abschnitte 1–4 seit 26.11.2026. Grundlage ist der
 Roadmap-Nachtrag „Funktionsparität eigenständige Offline-Firma ↔
 Online-Firma“ vom 26.11.2026.
 
@@ -76,6 +77,8 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | Umzugspaket Format 3 | Rechnungsanschrift, Standorte (neue IDs), Ansprechpartner vor Ort, Standort und Standort-Schnappschuss an Belegen, Projekten und Vorlagen; Format 1/2 weiter lesbar | getestet (App und Server, In-Memory und PostgreSQL) |
 | App-Update (Drift-Schema 50 → 52) | Packungsfelder an Lieferantenpreisen/Bestellpositionen (ohne Inhalt 1:1), neue Tabelle für Kundenstundensätze; Altdaten unverändert | getestet |
 | Umzugspaket Format 4/5 | Packungseinheit an Lieferantenpreisen und Bestellpositionen (4), eigene Stundensätze je Kunde und Rolle mit neuen IDs (5); ältere Formate weiter lesbar | getestet (App und Server, In-Memory und PostgreSQL) |
+| App-Update (Drift-Schema 52 → 53) | Name des Unterzeichners am Stundenzettel; Altdaten leer | getestet |
+| Umzugspaket: Unterzeichner, Bank-Duplikatschlüssel (08.12.2026) | `signerName` am Stundenzettel (optional, Format bleibt 5); der Duplikatschlüssel der Bankumsätze wird beim Import neu berechnet, damit ein späterer Online-Import derselben CSV nicht doppelt anlegt | getestet (App und Server) |
 
 ## 4. SMTP
 
@@ -88,31 +91,85 @@ Diese technische Abweichung erklärt nicht fehlende Texte, Logo oder Fußzeile
 – diese sind jetzt in allen Modi gleich. Ein Testversand an echte Kunden hat
 nicht stattgefunden.
 
-## 5. Fachmodule (grob, noch nicht durchgespielt)
+## 5. Fachmodule (P4-Paritätsdurchgang, 08.12.2026)
 
-Für folgende Bereiche gibt es offline und online je eine Oberfläche. Der
-genaue Abgleich von Regeln und Ergebnissen je Aktion ist **offen**:
+Je Modul wurden Regeln und Aktionen offline gegen online abgeglichen
+(Repository/Oberfläche gegen Server-Routen und beide Server-Stores).
+Abweichungen sind entweder behoben, als bewusst online bzw.
+Plattformgrenze eingeordnet oder als Entscheidung für Kay offen.
 
-- Kunden mit Ansprechpartnern (Rechnungsanschrift und Standorte: getestet, siehe Abschnitt 2/3)
-- Artikel mit Gruppen und Barcode
-- Dokumentfluss: Umwandeln, Kopieren, Stornieren, Zahlungen
-- Projekte, Zeiten und Stundenzettel mit Unterschrift
-- Fuhrpark
-- Wiederkehrende Rechnungen
-- Lieferanten und Bestellwesen
-- Lager mit Lagerorten, Inventur und Nachbestellvorschlägen
-- Buchhaltung: Offene Posten, Ausgaben, EÜR, Bankabgleich, DATEV
-- Dokumentarchiv
-- Dashboard
+### Behobene Abweichungen
 
-Wenn die Berechnung im gemeinsamen Kern `packages/werkkern_core` liegt,
-rechnen beide Modi nach denselben Regeln. Das ist aber nur ein Code-Indiz,
-kein Nachweis.
+| Modul | Abweichung | Jetzt |
+|---|---|---|
+| Zeiterfassung | Stunden über 24 nur offline möglich | offline wie online 0 < h ≤ 24, auch beim Ändern |
+| Zeiterfassung | Buchung ändern fehlte offline | Tippen auf die Buchung öffnet den Dialog |
+| Stundenzettel | Projekt-Zettel bot online fremde Buchungen an; Server prüfte den Bezug nicht | nur Buchungen zum Auftrag bzw. Projekt (Server, Online-Auswahl, offline Repository) |
+| Stundenzettel | offline stilles Umhängen von einem anderen Zettel | abgelehnt wie online |
+| Stundenzettel | Entwurf löschen fehlte offline | vorhanden, Buchungen werden frei |
+| Stundenzettel | Unterzeichner und Kunde fehlten im Offline-PDF | Name wird vor der Unterschrift erfasst, beides im PDF |
+| Projekte | offline löschbar trotz Zeitbuchungen | gesperrt wie online |
+| Projekte | Name/Kunde/Notizen offline nicht änderbar | bearbeitbar |
+| Fuhrpark | negative Beträge, Tilgung + Zins über der Rate offline möglich | abgelehnt wie online |
+| Fuhrpark | Fahrzeug bearbeiten, Kosten löschen fehlten offline | vorhanden |
+| Wiederkehrende Rechnungen | online ohne Zahlungsziel und Fälligkeit; archivierter Standort übernommen | Kunden-/Firmenstandard und Fälligkeit wie offline, archivierter Standort fällt weg |
+| Wiederkehrende Rechnungen | offline ließen sich Zahlungsbedingungs-/Notiztext nicht leeren | leerbar |
+| Belege | § 19 UStG: offline Finalisieren mit USt-Positionen möglich | abgelehnt wie online |
+| Belege | Server nahm Lieferschein mit Stunden an (nur API) | abgelehnt wie offline |
+| Belege | Entwurf löschen fehlte offline | vorhanden; gebuchte Zeiten sperren |
+| Kunden | Server prüfte eigenes Skonto nicht | Prozentsatz über 0 und unter 100, Frist ab 0 Tagen |
+| Kunden | Kunde mit Vorlage für wiederkehrende Rechnungen: In-Memory gelöscht, PostgreSQL Fehler 500 | 409 wie offline |
+| Artikel | manueller Verkaufspreis fehlte offline | Feld im Artikelformular |
+| Lieferanten | Lieferant löschen, Preis entfernen fehlten offline | vorhanden; mit Bestellungen gesperrt |
+| Einkauf | negativer Einkaufspreis offline möglich | abgelehnt |
+| Einkauf | Teillieferungen offline mit Rundungsfehler (0,1 + 0,2 > 0,3) | dezimal gerechnet |
+| Bestellungen | Entwurf löschen fehlte offline | vorhanden |
+| Lager | online ging die Rückbuchung nach Mengenreduktion auf den Standardplatz | an den Entnahmeplatz wie offline |
+| Inventur | negative Zählmenge offline; geleertes Feld blieb gezählt | abgelehnt bzw. wieder ungezählt |
+| Inventur | Stichtag, „alle Artikel“, Position entfernen fehlten offline | vorhanden |
+| Buchhaltung | negativer Beleg offline möglich | abgelehnt |
+| Buchhaltung | DATEV offline mit Ende vor Anfang; Sachkontenlänge offline nicht wählbar | abgelehnt bzw. wählbar |
+| Buchhaltung | Kategorien offline nicht umbenennbar | umbenennbar |
+| Buchhaltung | EÜR offline nur laufender Monat/laufendes Jahr | jedes Jahr und jeder Monat |
+| Bankabgleich | Abbuchungen offline einer Rechnung zuordenbar; Server prüfte das Vorzeichen nicht | nur Zahlungseingänge |
+| Bankabgleich | Duplikatschlüssel offline/online verschieden | beim Umzug neu berechnet |
+| Dokumentarchiv | Server archivierte auch Entwürfe (nur API) | abgelehnt wie offline |
+
+### Bewusst online
+
+Rechte und Gruppen, Versionsschutz gegen gleichzeitiges Bearbeiten,
+Freigabe von Agenten-Aktionen, Audit-Protokoll, Prüfung firmenfremder
+IDs, „nur eigene Buchungen“ ohne Leserecht, Versand über den Server.
+
+### Plattformgrenze
+
+- Wiederkehrende Rechnungen: offline beim Öffnen des Rechnungsbereichs,
+  online als Tagesjob des Servers.
+- Abgeschlossene Inventur: offline sperrt die Oberfläche, online der
+  Server — im Ergebnis gleich.
+
+### Offen — Entscheidung von Kay
+
+1. Inventurabschluss: Abweichung gegen den Bestand beim Anlegen oder beim
+   Abschluss? (offline je nach Art verschieden, online immer Abschluss)
+2. Stundenkosten im Projektergebnis: Satz beim Buchen eingefroren
+   (online) oder aktueller Rollensatz (offline)?
+3. Dashboard „überfällig“: mit Schonfrist wie das Mahnwesen (offline) oder
+   Fälligkeit vor heute? Online zeigen zwei Kacheln derzeit verschiedene
+   Zahlen.
+4. Bankabgleich: nur exakter Betrag (offline) oder alle offenen nach
+   Betragsnähe inkl. Skonto/Teilzahlung (online)?
+5. Projekt an finalisiertem Angebot/Auftrag ändern: offline ja, online nein.
+6. Dokumentarchiv: offline jede geteilte Fassung, online nur der erste
+   Mailversand, Bestellungen online nie.
+7. Zeitzone: Server rechnet in UTC (Jahreswechsel-Nummer, Dashboard-Monat).
+8. Belege abgeschalteter Module im Projektdetail: offline mitgezählt,
+   online ausgelassen.
 
 ## Offen
 
 - Echter Android-Gerätetest: Logo wählen, Fußzeile, Layout, PDF teilen,
   Neustart, Backup → Restore.
 - Sichtprüfung der erzeugten PDFs durch Kay.
-- Abschnitt 5 je Aktion durchspielen.
-- Server-Änderung (Paketimport) ist nicht auf Strato ausgerollt.
+- Entscheidungen aus Abschnitt 5 („Offen“).
+- Die P4-Änderungen (App und Server) sind noch nicht auf Strato ausgerollt.
