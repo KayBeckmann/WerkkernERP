@@ -50,6 +50,35 @@ class VehicleRepository {
     return (await findById(companyId: companyId, id: id))!;
   }
 
+  /// Stammdaten ändern (P4-Paritätsdurchgang: wie online) — `null`
+  /// leert die optionalen Felder.
+  Future<bool> update({
+    required String companyId,
+    required String id,
+    required String name,
+    String? licensePlate,
+    String? notes,
+    DateTime? nextInspectionDate,
+  }) async {
+    final rows = await (_db.update(_db.vehicles)..where((v) => v.id.equals(id) & v.companyId.equals(companyId))).write(
+      VehiclesCompanion(
+        name: Value(name),
+        licensePlate: Value(licensePlate),
+        notes: Value(notes),
+        nextInspectionDate: Value(nextInspectionDate),
+      ),
+    );
+    return rows > 0;
+  }
+
+  /// Fehlbuchung entfernen (P4-Paritätsdurchgang: wie online).
+  Future<bool> deleteCostEntry({required String companyId, required String id}) async {
+    final rows = await (_db.delete(_db.vehicleCostEntries)
+          ..where((c) => c.id.equals(id) & c.companyId.equals(companyId)))
+        .go();
+    return rows > 0;
+  }
+
   /// Deaktivieren statt löschen (gleiches Prinzip wie die Modul-
   /// Schalter/Projekte) — bereits erfasste Kostenbuchungen bleiben
   /// unangetastet, das Fahrzeug verschwindet nur aus Auswahllisten.
