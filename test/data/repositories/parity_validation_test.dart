@@ -14,6 +14,7 @@ import 'package:werkkernerp/data/repositories/project_repository.dart';
 import 'package:werkkernerp/data/repositories/purchase_order_repository.dart';
 import 'package:werkkernerp/data/repositories/supplier_repository.dart';
 import 'package:werkkernerp/data/repositories/time_entry_repository.dart';
+import 'package:werkkernerp/data/repositories/time_sheet_repository.dart';
 import 'package:werkkernerp/data/repositories/vehicle_repository.dart';
 
 /// P4-Paritätsdurchgang (08.12.2026): Prüfungen, die online der Server
@@ -159,5 +160,35 @@ void main() {
     await CompanyRepository(db).update(company);
     await expectLater(invoices.finalize(companyId: company.id, id: draft.id), throwsStateError);
     expect((await invoices.findById(companyId: company.id, id: draft.id))!.status, InvoiceStatus.draft);
+  });
+
+  test('Projekt mit Zeitbuchungen lässt sich nicht löschen', () async {
+    final projects = ProjectRepository(db, NumberSequenceRepository(db));
+    final project = await projects.create(companyId: company.id, name: 'Altbau');
+    await TimeEntryRepository(db).create(companyId: company.id, date: DateTime(2026, 12, 8), hours: 2, projectId: project.id);
+    await expectLater(projects.delete(companyId: company.id, id: project.id), throwsStateError);
+    expect(await projects.findById(companyId: company.id, id: project.id), isNotNull);
+  });
+
+  test('Stundenzettel: kein Umhängen von anderem Zettel, nur Buchungen zum eigenen Projekt', () async {
+    final projects = ProjectRepository(db, NumberSequenceRepository(db));
+    final altbau = await projects.create(companyId: company.id, name: 'Altbau');
+    final neubau = await projects.create(companyId: company.id, name: 'Neubau');
+    final times = TimeEntryRepository(db);
+    final own = await times.create(companyId: company.id, date: DateTime(2026, 12, 8), hours: 2, projectId: altbau.id);
+    final foreign = await times.create(companyId: company.id, date: DateTime(2026, 12, 8), hours: 3, projectId: neubau.id);
+    final sheets = TimeSheetRepository(db);
+    final first = await sheets.createDraft(companyId: company.id, date: DateTime(2026, 12, 8), projectId: altbau.id);
+    final second = await sheets.createDraft(companyId: company.id, date: DateTime(2026, 12, 8), projectId: altbau.id);
+    await expectLater(
+      sheets.addEntries(companyId: company.id, timeSheetId: first.id, entryIds: {foreign.id}),
+      throwsStateError,
+    );
+    await sheets.addEntries(companyId: company.id, timeSheetId: first.id, entryIds: {own.id});
+    await expectLater(
+      sheets.addEntries(companyId: company.id, timeSheetId: second.id, entryIds: {own.id}),
+      throwsStateError,
+    );
+    expect((await times.findById(companyId: company.id, id: own.id))!.timeSheetId, first.id);
   });
 }

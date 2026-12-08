@@ -766,13 +766,28 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
             (articleId: r[0] as String?, quantity: r[1] as String),
         ]);
         final after = articleQuantities(items.map((i) => (articleId: i.articleId, quantity: i.quantity)));
+        // Wie offline (P4-Paritätsdurchgang): eine Rückbuchung geht an den
+        // Platz, von dem dieses Dokument zuletzt entnommen hat.
+        final deltas = <StockDelta>[];
+        for (final articleId in {...before.keys, ...after.keys}) {
+          final delta = (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero);
+          String? binKey;
+          if (delta > Decimal.zero) {
+            final last = await s.execute(
+              Sql.named(
+                "SELECT bin_key FROM stock_movements WHERE document_id = @id AND article_id = @articleId "
+                "AND quantity_delta LIKE '-%' ORDER BY created_at DESC LIMIT 1",
+              ),
+              parameters: {'id': id, 'articleId': articleId},
+            );
+            binKey = last.isEmpty ? null : last.first[0] as String?;
+          }
+          deltas.add(StockDelta(articleId, delta, spread: true, binKey: binKey));
+        }
         await _bookStockTx(
           s,
           companyId,
-          [
-            for (final articleId in {...before.keys, ...after.keys})
-              StockDelta(articleId, (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero), spread: true),
-          ],
+          deltas,
           StockBookingContext(
             type: 'documentBooking',
             userId: userId ?? booked.first[2] as String,

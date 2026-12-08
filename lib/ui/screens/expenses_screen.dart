@@ -650,6 +650,13 @@ class _DatevExportDialogState extends State<_DatevExportDialog> {
       );
       return;
     }
+    // Wie online (P4-Paritätsdurchgang): „Bis“ nicht vor „Von“.
+    if (_periodEnd.isBefore(DateTime(_periodStart.year, _periodStart.month, _periodStart.day))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Das Ende des Zeitraums liegt vor dem Anfang.')),
+      );
+      return;
+    }
 
     setState(() => _exporting = true);
     try {

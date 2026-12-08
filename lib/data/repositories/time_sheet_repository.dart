@@ -89,21 +89,19 @@ class TimeSheetRepository {
     required String timeSheetId,
     required Set<String> entryIds,
   }) async {
+    final sheet = await (_db.select(_db.timeSheets)..where((s) => s.id.equals(timeSheetId))).getSingle();
     for (final entryId in entryIds) {
       final entry = await (_db.select(_db.timeEntries)
             ..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))
           .getSingleOrNull();
       if (entry == null) continue;
-      if (entry.timeSheetId != null) {
-        final currentSheet = await (_db.select(_db.timeSheets)
-              ..where((s) => s.id.equals(entry.timeSheetId!)))
-            .getSingleOrNull();
-        if (currentSheet?.status == TimeSheetStatus.signed) {
-          throw StateError(
-            'Zeitbuchung $entryId gehört bereits zu einem unterschriebenen Stundenzettel und '
-            'kann nicht umgehängt werden.',
-          );
-        }
+      // Wie online (P4-Paritätsdurchgang): kein stilles Umhängen von einem
+      // anderen Stundenzettel, nur Buchungen zum Auftrag bzw. Projekt.
+      if (entry.timeSheetId != null && entry.timeSheetId != timeSheetId) {
+        throw StateError('Zeitbuchung $entryId gehört bereits zu einem anderen Stundenzettel.');
+      }
+      if (sheet.invoiceId != null ? entry.invoiceId != sheet.invoiceId : entry.projectId != sheet.projectId) {
+        throw StateError('Zeitbuchung $entryId gehört nicht zum Auftrag bzw. Projekt dieses Stundenzettels.');
       }
       await (_db.update(_db.timeEntries)
             ..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))

@@ -460,11 +460,22 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
           articleQuantities(list.map((i) => (articleId: i.articleId, quantity: i.quantity)));
       final before = quantities(_items.where((i) => i.documentId == id));
       final after = quantities(items);
+      // Wie offline (P4-Paritätsdurchgang): eine Rückbuchung geht an den
+      // Platz, von dem dieses Dokument zuletzt entnommen hat.
+      String? withdrawnFrom(String articleId) => _stockMovements
+          .where((m) => m.documentId == id && m.articleId == articleId && m.quantityDelta.startsWith('-'))
+          .lastOrNull
+          ?.binKey;
       _bookStockSync(
         companyId,
         [
           for (final articleId in {...before.keys, ...after.keys})
-            StockDelta(articleId, (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero), spread: true),
+            StockDelta(
+              articleId,
+              (before[articleId] ?? Decimal.zero) - (after[articleId] ?? Decimal.zero),
+              spread: true,
+              binKey: (before[articleId] ?? Decimal.zero) > (after[articleId] ?? Decimal.zero) ? withdrawnFrom(articleId) : null,
+            ),
         ],
         StockBookingContext(
           type: 'documentBooking',
