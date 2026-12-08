@@ -5,13 +5,13 @@ import 'package:werkkernerp/ui/screens/online/online_login_screen.dart';
 
 import 'online_test_server.dart';
 
-/// C3-Nachtrag (Kay 08.12.2026): Online wie offline stehen beim Buchen nur
-/// offene Aufträge und Rechnungen zur Wahl; eine bestehende Buchung
-/// behält ihren Bezug, auch wenn der Vorgang inzwischen finalisiert ist.
+/// C3-Nachtrag (Kay 08.12.2026): Online wie offline blendet ein Filter
+/// (standardmäßig an) finalisierte Aufträge und Rechnungen aus; eine
+/// bestehende Buchung behält ihren Bezug.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('Auswahl nur offene Aufträge/Rechnungen, alter Bezug bleibt beim Ändern', (tester) async {
+  testWidgets('Filter blendet Finalisierte aus, alter Bezug bleibt beim Ändern', (tester) async {
     tester.view.physicalSize = const Size(1200, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -70,6 +70,10 @@ void main() {
     await tester.tap(find.text('Zeit buchen'));
     await tester.pumpAndSettle();
     expect(choices(), unorderedEquals(['Auftrag (Entwurf) · Meyer', 'Rechnung (Entwurf) · Meyer']));
+    // Filter aus: finalisierter Auftrag wählbar (Zeit und Material), Angebot nie.
+    await tester.tap(find.byKey(const Key('online-time-hide-finalized')));
+    await tester.pumpAndSettle();
+    expect(choices(), hasLength(3));
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
 

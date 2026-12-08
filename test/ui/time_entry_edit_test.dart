@@ -51,7 +51,7 @@ void main() {
     await tester.runAsync(db.close);
   });
 
-  testWidgets('C3-Nachtrag: Auswahl nur offene Aufträge/Rechnungen, alter Bezug bleibt beim Ändern', (tester) async {
+  testWidgets('C3-Nachtrag: Filter blendet Finalisierte aus, alter Bezug bleibt beim Ändern', (tester) async {
     tester.view.physicalSize = const Size(1400, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -109,6 +109,10 @@ void main() {
     await tester.tap(find.text('Zeit buchen'));
     await tester.pumpAndSettle();
     expect(choices(), unorderedEquals(['Auftrag (Entwurf) · Meyer · 01.12.2026', 'Rechnung (Entwurf) · Meyer · 02.12.2026']));
+    // Filter aus: finalisierter Auftrag wählbar (Zeit und Material), Angebot nie.
+    await tester.tap(find.byKey(const Key('time-entry-hide-finalized')));
+    await tester.pumpAndSettle();
+    expect(choices(), hasLength(3));
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
 

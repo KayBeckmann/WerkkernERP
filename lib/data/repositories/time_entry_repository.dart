@@ -156,25 +156,21 @@ class TimeEntryRepository {
     }
   }
 
-  /// Kann auf [invoiceId] neu gebucht werden? Nur offene (Entwurfs-)
-  /// Aufträge und Rechnungen der Firma (C3-Nachtrag, Kay 08.12.2026).
-  /// Wird unmittelbar vor dem Speichern geprüft, damit eine veraltete
-  /// Auswahl keinen inzwischen finalisierten Vorgang bebucht.
-  static bool isBookableDocument(Invoice document) =>
+  /// Offener (noch nicht finalisierter) Auftrag bzw. offene Rechnung —
+  /// nur danach filtern die Buchungsdialoge standardmäßig (C3-Nachtrag,
+  /// Kay 08.12.2026). Gebucht werden darf auch auf finalisierte Vorgänge
+  /// (Zeit und Material, C3.2).
+  static bool isOpenDocument(Invoice document) =>
       (document.kind == DocumentKind.order || document.kind == DocumentKind.invoice) &&
       document.status == InvoiceStatus.draft;
 
+  /// Buchungsziel muss ein Auftrag oder eine Rechnung der Firma sein.
   Future<void> _checkBookableDocument(String companyId, String invoiceId) async {
     final document = await (_db.select(_db.invoices)
           ..where((i) => i.id.equals(invoiceId) & i.companyId.equals(companyId)))
         .getSingleOrNull();
     if (document == null || (document.kind != DocumentKind.order && document.kind != DocumentKind.invoice)) {
       throw ArgumentError('Auftrag/Rechnung nicht gefunden.');
-    }
-    if (!isBookableDocument(document)) {
-      throw StateError(
-        'Der Vorgang ist bereits finalisiert — Zeiten nur auf offene Aufträge und Rechnungen buchen.',
-      );
     }
   }
 
@@ -218,8 +214,6 @@ class TimeEntryRepository {
     }
     if (hours != null) _checkHours(hours);
     await _checkRole(companyId, staffRoleId.present ? staffRoleId.value : existing.staffRoleId);
-    // Ein bestehender Bezug bleibt erhalten, auch wenn der Vorgang
-    // inzwischen finalisiert ist; nur ein Wechsel muss offen sein.
     if (nextInvoiceId != null && nextInvoiceId != existing.invoiceId) {
       await _checkBookableDocument(companyId, nextInvoiceId);
     }
