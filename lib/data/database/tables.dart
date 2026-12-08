@@ -1647,6 +1647,10 @@ class TimeSheets extends Table {
   BlobColumn get signatureImage => blob().nullable()();
   DateTimeColumn get signedAt => dateTime().nullable()();
 
+  /// Name des Unterzeichners (P4-Paritätsdurchgang, 08.12.2026) — wie
+  /// online, steht im PDF; optional.
+  TextColumn get signerName => text().nullable()();
+
   /// Verweist auf den Stundenzettel, den dieser hier korrigiert (siehe
   /// Klassendoc) — `null` für einen normalen, nicht korrigierenden
   /// Stundenzettel. `onDelete: setNull`, eine gelöschte Korrektur reißt

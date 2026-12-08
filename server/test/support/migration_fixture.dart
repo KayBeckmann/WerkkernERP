@@ -408,6 +408,7 @@ Map<String, Object?> sampleMigrationPackage() {
         'status': 'signed',
         'signaturePng': migrationSignaturePng,
         'signedAt': '$year-01-18T17:00:00.000Z',
+        'signerName': 'Frau Meyer',
         'createdAt': at,
       },
     ],

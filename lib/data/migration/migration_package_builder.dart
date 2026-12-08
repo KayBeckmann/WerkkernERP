@@ -528,6 +528,7 @@ class MigrationPackageBuilder {
             'status': s.status.name,
             'signaturePng': s.signatureImage == null ? null : base64Encode(s.signatureImage!),
             'signedAt': _ts(s.signedAt),
+            'signerName': s.signerName,
             'supersedesId': s.supersedesId,
             'createdAt': _ts(s.createdAt),
           },

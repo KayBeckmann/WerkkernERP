@@ -156,6 +156,7 @@ class TimeSheetRepository {
     required String companyId,
     required String id,
     required Uint8List signatureImage,
+    String? signerName,
   }) async {
     return _db.transaction(() async {
       final sheet = await findById(companyId: companyId, id: id);
@@ -178,6 +179,7 @@ class TimeSheetRepository {
           status: const Value(TimeSheetStatus.signed),
           signatureImage: Value(signatureImage),
           signedAt: Value(DateTime.now()),
+          signerName: Value(signerName == null || signerName.trim().isEmpty ? null : signerName.trim()),
         ),
       );
       return (await findById(companyId: companyId, id: id))!;

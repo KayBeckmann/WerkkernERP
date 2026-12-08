@@ -237,6 +237,7 @@ void runCompanyImportTests(RepositoryFactory create, {bool transactional = false
     final sheet = (export['timeSheets']! as List).single as Map<String, Object?>;
     expect(sheet['status'], 'signed');
     expect(sheet['signaturePng'], migrationSignaturePng);
+    expect(sheet['signerName'], 'Frau Meyer');
     expect(sheet['entryIds'], [withRole['id']]);
 
     final company = export['company']! as Map<String, Object?>;

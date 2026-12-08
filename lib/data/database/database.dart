@@ -55,7 +55,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 52;
+  int get schemaVersion => 53;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -590,6 +590,12 @@ class AppDatabase extends _$AppDatabase {
           if (from < 52) {
             // Kundenspezifische Stundensätze je Rolle (Kay, 07.12.2026).
             await migrator.createTable(customerHourlyRates);
+          }
+          if (from < 53) {
+            // Name des Unterzeichners am Stundenzettel (P4, 08.12.2026).
+            if (!(await _columnNames('time_sheets')).contains('signer_name')) {
+              await migrator.addColumn(timeSheets, timeSheets.signerName);
+            }
           }
         },
       );

@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:werkkernerp/data/database/database.dart';
 import 'package:werkkernerp/data/database/tables.dart';
+import 'package:werkkernerp/data/migration/migration_package_builder.dart';
 import 'package:werkkernerp/data/repositories/article_repository.dart';
 import 'package:werkkernerp/data/repositories/company_repository.dart';
 import 'package:werkkernerp/data/repositories/customer_repository.dart';
@@ -216,8 +217,16 @@ void main() {
       projectId: project.id,
       initialEntryIds: {entry.id},
     );
-    await sheets.sign(companyId: company.id, id: signed.id, signatureImage: Uint8List.fromList([1, 2, 3]));
+    await sheets.sign(
+      companyId: company.id,
+      id: signed.id,
+      signatureImage: Uint8List.fromList([1, 2, 3]),
+      signerName: 'Frau Meyer',
+    );
     await expectLater(sheets.deleteDraft(companyId: company.id, id: signed.id), throwsStateError);
+    // Unterzeichner wandert mit ins Umzugspaket (wie online erfasst).
+    final package = await MigrationPackageBuilder(db).build(company.id);
+    expect(((package['timeSheets'] as List).single as Map)['signerName'], 'Frau Meyer');
   });
 
   test('Lieferant löschen: mit Bestellung gesperrt, sonst Preise weg und Standardlieferant gelöst', () async {
