@@ -10,6 +10,7 @@ import '../auth.dart';
 import '../repository.dart';
 import '../util/responses.dart';
 import 'models.dart';
+import 'default_payment_terms.dart';
 import 'invoice_correction.dart';
 import 'payment_terms.dart';
 import 'payment_terms_routes.dart';
@@ -905,48 +906,7 @@ class BusinessRoutes {
     );
   }
 
-  /// Bedingungen der Firma; beim ersten Zugriff entstehen die Vorgaben
-  /// (Sofort/7/14/30, 14 Tage Standard) — wie offline.
-  Future<List<PaymentTerm>> _paymentTermsOf(String companyId) async {
-    final existing = await business.listPaymentTerms(companyId);
-    if (existing.isNotEmpty) return existing;
-    for (final (index, preset) in defaultPaymentTermPresets.indexed) {
-      await business.savePaymentTerm(PaymentTerm(
-        id: _uuid.v4(),
-        companyId: companyId,
-        label: preset.label,
-        netDays: preset.netDays,
-        isDefault: preset.isDefault,
-        sortOrder: index,
-      ));
-    }
-    return business.listPaymentTerms(companyId);
-  }
-
-  /// Kundenstandard vor Firmenstandard, Skonto nach Kundenmodus.
-  Future<DocTerms?> _defaultTerms(String companyId, Customer customer) async {
-    final terms = await _paymentTermsOf(companyId);
-    final profile = await repository.getCompanyProfile(companyId);
-    final resolved = resolvePaymentDefaults(
-      customerTermId: terms.any((t) => t.id == customer.paymentTermId) ? customer.paymentTermId : null,
-      companyDefaultTermId: terms.where((t) => t.isDefault).firstOrNull?.id,
-      customerSkontoMode: customer.skontoMode,
-      customerSkontoPercent: customer.skontoPercent,
-      customerSkontoDays: customer.skontoDays,
-      companySkontoPercent: profile.skontoPercent,
-      companySkontoDays: profile.skontoDays,
-    );
-    final term = terms.where((t) => t.id == resolved.termId).firstOrNull;
-    if (term == null) return null;
-    final skonto = resolved.skontoPercent != null && resolved.skontoDays != null;
-    return (
-      termId: term.id,
-      label: term.label,
-      netDays: term.netDays,
-      skontoPercent: skonto ? resolved.skontoPercent : null,
-      skontoDays: skonto ? resolved.skontoDays : null,
-    );
-  }
+  Future<List<PaymentTerm>> _paymentTermsOf(String companyId) => ensurePaymentTerms(business, companyId);
 
   Future<Response> _createDocument(Request request) async {
     final body = await _body(request);
@@ -968,7 +928,7 @@ class BusinessRoutes {
       if (parsedTerms.error != null) return jsonError(parsedTerms.error!);
       terms = parsedTerms.value;
     } else if (documentKindUsesPaymentTerms(kind)) {
-      terms = await _defaultTerms(companyId, customer);
+      terms = await defaultDocumentTerms(business, repository, companyId, customer);
     }
     final now = DateTime.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);

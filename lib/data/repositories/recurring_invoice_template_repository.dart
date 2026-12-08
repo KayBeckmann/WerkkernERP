@@ -84,8 +84,9 @@ class RecurringInvoiceTemplateRepository {
     String? label,
     RecurrenceInterval? interval,
     DateTime? nextDueDate,
-    String? paymentTerms,
-    String? notes,
+    // absent = unverändert, `Value(null)` = leeren (wie online).
+    Value<String?> paymentTerms = const Value.absent(),
+    Value<String?> notes = const Value.absent(),
     List<InvoiceItemInput>? items,
     // absent = unverändert.
     Value<String?> siteId = const Value.absent(),
@@ -102,8 +103,8 @@ class RecurringInvoiceTemplateRepository {
           label: label == null ? const Value.absent() : Value(label),
           interval: interval == null ? const Value.absent() : Value(interval),
           nextDueDate: nextDueDate == null ? const Value.absent() : Value(nextDueDate),
-          paymentTerms: Value(paymentTerms ?? existing.paymentTerms),
-          notes: Value(notes ?? existing.notes),
+          paymentTerms: paymentTerms,
+          notes: notes,
           siteId: checkedSite,
           siteDetail: siteDetail,
         ),

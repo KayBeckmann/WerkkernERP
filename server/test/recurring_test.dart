@@ -46,6 +46,20 @@ void runRecurringTests(RepositoryFactory create) {
     expect((items.single as Map)['description'], 'Wartungspauschale');
   });
 
+  test('P4-Parität: Zahlungsziel und Fälligkeit wie offline, archivierter Standort fällt weg', () async {
+    final s = await setup('a@example.com', due: '2026-10-15');
+    final site = await s.c.post('/customers/${s.customerId}/sites', {'name': 'Objekt Hafenstraße'});
+    await s.c.put('/recurring-templates/${s.template['id']}', {...s.template, 'siteId': site['id']});
+    await s.c.put('/customers/${s.customerId}/sites/${site['id']}', {'name': 'Objekt Hafenstraße', 'archived': true});
+    expect(await runRecurringInvoiceJob(repository: h.repository, business: h.business, now: today), 1);
+    final doc = (((await s.c.get('/documents', query: {'kind': 'invoice'}))['documents'] as List).single as Map);
+    final full = await s.c.get('/documents/${doc['id']}');
+    final document = (full['document'] ?? full) as Map;
+    expect((document['paymentTerm'] as Map)['netDays'], 14, reason: 'Firmenstandard 14 Tage');
+    expect(document['dueDate'], '2026-10-29');
+    expect(document['siteId'], isNull);
+  });
+
   test('Parallele Läufe erzeugen keine Periode doppelt', () async {
     final s = await setup('a@example.com', due: '2026-04-15', interval: 'quarterly');
     final results = await Future.wait([
