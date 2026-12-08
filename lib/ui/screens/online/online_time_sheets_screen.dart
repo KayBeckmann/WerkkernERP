@@ -150,7 +150,13 @@ class _OnlineTimeSheetScreenState extends State<OnlineTimeSheetScreen> {
     final sheet = _sheet!;
     final present = {for (final e in sheet.entries) e.id};
     final candidates = [
-      for (final e in (await _client.timeEntries(mineOnly: true, documentId: sheet.documentId)).entries)
+      // Nur Buchungen zum Auftrag bzw. Projekt des Zettels (wie offline).
+      for (final e in (await _client.timeEntries(
+        mineOnly: true,
+        documentId: sheet.documentId,
+        projectId: sheet.documentId == null ? sheet.projectId : null,
+      ))
+          .entries)
         if (!present.contains(e.id)) e,
     ];
     if (!mounted) return;

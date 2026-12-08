@@ -86,12 +86,22 @@ class TimeSheetRoutes {
   }
 
   /// Buchungen, die der Aufrufer bündeln darf: eigene, mit Leserecht alle.
-  Future<Response?> _checkEntries(AuthContext ctx, List<String> entryIds) async {
+  /// Wie offline (P4-Paritätsdurchgang): nur Buchungen zum Auftrag bzw.
+  /// Projekt des Stundenzettels.
+  Future<Response?> _checkEntries(
+    AuthContext ctx,
+    List<String> entryIds, {
+    required String? documentId,
+    required String? projectId,
+  }) async {
     final seesAll = await _seesAll(ctx);
     for (final id in entryIds) {
       final entry = await business.findTimeEntry(ctx.session.companyId, id);
       if (entry == null || (!seesAll && entry.userId != ctx.session.userId)) {
         return jsonError('Buchung nicht gefunden.', status: 404);
+      }
+      if (documentId != null ? entry.documentId != documentId : entry.projectId != projectId) {
+        return jsonError('Buchung gehört nicht zum Auftrag bzw. Projekt dieses Stundenzettels.', status: 409);
       }
     }
     return null;
@@ -132,7 +142,7 @@ class TimeSheetRoutes {
       return jsonError('Projekt nicht gefunden.', status: 404);
     }
     final entryIds = (body['entryIds'] as List? ?? const []).cast<String>();
-    final invalid = await _checkEntries(ctx, entryIds);
+    final invalid = await _checkEntries(ctx, entryIds, documentId: documentId, projectId: projectId);
     if (invalid != null) return invalid;
     final now = DateTime.now().toUtc();
     final sheet = TimeSheet(
@@ -183,7 +193,12 @@ class TimeSheetRoutes {
     if (v.error != null) return v.error!;
     final entryIds = ((await readJsonBody(request))['entryIds'] as List? ?? const []).cast<String>();
     if (entryIds.isEmpty) return jsonError('entryIds ist Pflicht.');
-    final invalid = await _checkEntries(v.ctx!, entryIds);
+    final invalid = await _checkEntries(
+      v.ctx!,
+      entryIds,
+      documentId: v.sheet!.documentId,
+      projectId: v.sheet!.projectId,
+    );
     if (invalid != null) return invalid;
     try {
       await business.addTimeSheetEntries(v.ctx!.session.companyId, id, entryIds);

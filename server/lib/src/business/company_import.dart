@@ -807,8 +807,16 @@ class _Parser {
     final hashes = <String>{};
     for (final (i, b) in bank) {
       final r = _R(b, 'bankTransactions[$i]');
-      final hash = r.str('importHash');
-      // Offline ist der Hash je Firma eindeutig — doppelte überspringen.
+      // Offline enthält der Schlüssel Datum mit Uhrzeit, online nur das
+      // Datum — neu berechnen, damit ein späterer Online-Import derselben
+      // Datei die Umsätze als Duplikat erkennt (P4-Paritätsdurchgang).
+      r.str('importHash');
+      final hash = bankTransactionHash(
+        date: r.date('date'),
+        amountCents: r.integer('amountCents'),
+        purpose: r.optStr('purpose'),
+        counterparty: r.optStr('counterparty'),
+      );
       if (!hashes.add(hash)) continue;
       data.bankTransactions.add(
         BankTransaction(

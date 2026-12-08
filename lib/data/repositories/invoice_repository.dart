@@ -629,6 +629,13 @@ class InvoiceRepository {
 
       final company = await (_db.select(_db.companies)..where((c) => c.id.equals(companyId)))
           .getSingle();
+      // Wie online (P4-Paritätsdurchgang): § 19 UStG erlaubt keine USt.
+      if (company.isSmallBusinessExempt && items.any((i) => i.vatRatePercent != 0)) {
+        throw StateError(
+          'Kleinunternehmerregelung (§ 19 UStG) aktiv, aber Positionen enthalten USt — '
+          'Entwurf vorher auf 0 % ändern.',
+        );
+      }
       final customer = await (_db.select(_db.customers)
             ..where((c) => c.id.equals(invoice.customerId)))
           .getSingle();

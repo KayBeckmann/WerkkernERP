@@ -1,11 +1,14 @@
+import 'package:decimal/decimal.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:werkkernerp/data/database/database.dart';
 import 'package:werkkernerp/data/database/tables.dart';
 import 'package:werkkernerp/data/repositories/article_repository.dart';
 import 'package:werkkernerp/data/repositories/company_repository.dart';
+import 'package:werkkernerp/data/repositories/customer_repository.dart';
 import 'package:werkkernerp/data/repositories/expense_repository.dart';
 import 'package:werkkernerp/data/repositories/inventory_repository.dart';
+import 'package:werkkernerp/data/repositories/invoice_repository.dart';
 import 'package:werkkernerp/data/repositories/number_sequence_repository.dart';
 import 'package:werkkernerp/data/repositories/project_repository.dart';
 import 'package:werkkernerp/data/repositories/purchase_order_repository.dart';
@@ -132,5 +135,29 @@ void main() {
     final after = await (db.select(db.articles)..where((a) => a.id.equals(article.id))).getSingle();
     expect(after.stockQuantity, 0);
     expect((await inventory.itemsFor(count.id)).single.countedAt, isNull);
+  });
+
+  test('§ 19 UStG: Finalisieren mit USt-Positionen abgelehnt', () async {
+    final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Meyer');
+    final invoices = InvoiceRepository(db, NumberSequenceRepository(db));
+    final draft = await invoices.createDraft(
+      companyId: company.id,
+      customerId: customer.id,
+      issueDate: DateTime(2026, 12, 8),
+      serviceDate: DateTime(2026, 12, 8),
+      items: [
+        InvoiceItemInput(
+          kind: InvoiceItemKind.text,
+          description: 'Montage',
+          quantity: Decimal.one,
+          unitPriceCents: 10000,
+          vatRatePercent: 19,
+        ),
+      ],
+    );
+    company = company.copyWith(isSmallBusinessExempt: true);
+    await CompanyRepository(db).update(company);
+    await expectLater(invoices.finalize(companyId: company.id, id: draft.id), throwsStateError);
+    expect((await invoices.findById(companyId: company.id, id: draft.id))!.status, InvoiceStatus.draft);
   });
 }

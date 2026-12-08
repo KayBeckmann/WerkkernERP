@@ -137,7 +137,7 @@ class _BankReconciliationScreenState extends State<BankReconciliationScreen> {
   }
 
   Future<void> _assign(BankTransaction transaction, List<OpenItem> openItems) async {
-    final candidates = openItems.where((o) => o.gross.cents == transaction.amountCents.abs()).toList();
+    final candidates = openItems.where((o) => o.gross.cents == transaction.amountCents).toList();
     final selected = await showDialog<OpenItem?>(
       context: context,
       builder: (context) => _MatchDialog(transaction: transaction, candidates: candidates),
@@ -221,7 +221,8 @@ class _BankReconciliationScreenState extends State<BankReconciliationScreen> {
                     spacing: 8,
                     children: [
                       Text(Money.fromCents(transaction.amountCents).toString()),
-                      if (transaction.matchedInvoiceId == null)
+                      // Nur Zahlungseingänge lassen sich einer Rechnung zuordnen (wie online).
+                      if (transaction.matchedInvoiceId == null && transaction.amountCents > 0)
                         TextButton(
                           onPressed: () => _assign(transaction, data.openItems),
                           child: const Text('Zuordnen'),

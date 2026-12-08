@@ -196,6 +196,15 @@ void runCompanyImportTests(RepositoryFactory create, {bool transactional = false
     expect(((po['items']! as List).single as Map)['receivedQuantity'], '10');
     expect(((po['items']! as List).single as Map)['supplierArticleNumber'], '0060903');
     expect(((export['bankTransactions']! as List).single as Map)['matchedDocumentId'], invoice['id']);
+    // P4-Parität: Der Duplikat-Schlüssel wird beim Umzug neu berechnet —
+    // derselbe Umsatz aus einem späteren Online-Import gilt als vorhanden.
+    await chef.client.setGroupPermission(chef.ownGroup, 'accounting.write', granted: true);
+    final reimport = await chef.post('/bank-transactions/import', {
+      'transactions': [
+        {'date': '$year-01-25', 'amountCents': 11053, 'purpose': 'R-${yy}003', 'counterparty': 'Meyer'},
+      ],
+    });
+    expect((reimport['imported'], reimport['skippedDuplicates']), (0, 1));
     expect(export['expenses'], hasLength(1));
     expect(export['vehicleCosts'], hasLength(1));
     expect(((export['recurringTemplates']! as List).single as Map)['items'], hasLength(1));

@@ -366,6 +366,13 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
     if (referenced.isNotEmpty) {
       throw const BusinessConflict('Kunde ist noch Dokumenten zugeordnet und kann nicht gelöscht werden.');
     }
+    final templates = await _q(
+      'SELECT 1 FROM recurring_templates WHERE company_id = @companyId AND customer_id = @id LIMIT 1',
+      {'companyId': companyId, 'id': id},
+    );
+    if (templates.isNotEmpty) {
+      throw const BusinessConflict('Kunde hat noch Vorlagen für wiederkehrende Rechnungen und kann nicht gelöscht werden.');
+    }
     final result = await _q('DELETE FROM customers WHERE company_id = @companyId AND id = @id', {
       'companyId': companyId,
       'id': id,

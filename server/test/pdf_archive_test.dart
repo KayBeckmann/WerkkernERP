@@ -15,6 +15,7 @@ void runPdfArchiveTests(RepositoryFactory create) {
     'customers.write',
     'invoices.write',
     'invoices.read',
+    'invoices.finalize',
     'purchaseOrders.write',
     'purchaseOrders.read',
     'articles.write',
@@ -40,13 +41,17 @@ void runPdfArchiveTests(RepositoryFactory create) {
     h.base.resolve(path),
     headers: {'authorization': 'Bearer ${c.client.token}'},
   );
+  // Archiviert werden nur finalisierte Belege (wie offline).
   Future<Map<String, Object?>> invoice(CompanyClient c, String kind) async {
     final customer = await c.post('/customers', {'name': 'Test'});
-    return c.post('/documents', {
+    final draft = await c.post('/documents', {
       'kind': kind,
       'customerId': customer['id'],
-      'items': [],
+      'items': [
+        {'kind': 'text', 'description': 'Position', 'quantity': '1', 'unitPriceCents': 100, 'vatRatePercent': 19},
+      ],
     });
+    return c.post('/documents/${draft['id']}/finalize', {'version': draft['version']});
   }
 
   test(
@@ -211,9 +216,14 @@ void runPdfArchiveTests(RepositoryFactory create) {
       final supplier = await c.post('/suppliers', {
         'name': 'Synthetic supplier',
       });
-      final order = await c.post('/purchase-orders', {
+      final draftOrder = await c.post('/purchase-orders', {
         'supplierId': supplier['id'],
-        'items': [],
+        'items': [
+          {'description': 'Kabel', 'quantity': '1'},
+        ],
+      });
+      final order = await c.post('/purchase-orders/${draftOrder['id']}/finalize', {
+        'version': draftOrder['version'],
       });
       final orderPath = '/pdf-archive/purchase-order/${order['id']}/versions';
       expect(
