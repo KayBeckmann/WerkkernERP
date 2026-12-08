@@ -133,4 +133,42 @@ void main() {
       await db.close();
     },
   );
+
+  testWidgets('P4-Parität: Vorjahr wählbar wie online', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase.forTesting(NativeDatabase.memory(setup: (rawDb) => rawDb.execute('PRAGMA foreign_keys = ON;')));
+    final companyRepo = CompanyRepository(db);
+    final company = await companyRepo.create(name: 'Elektro Beckmann');
+    await companyRepo.update(company.copyWith(buchhaltungEnabled: true, fleetEnabled: true));
+    final vehicleRepo = VehicleRepository(db);
+    final vehicle = await vehicleRepo.create(companyId: company.id, name: 'Transporter 1');
+    final lastYear = DateTime.now().year - 1;
+    await vehicleRepo.addCostEntry(
+      companyId: company.id,
+      vehicleId: vehicle.id,
+      date: DateTime(lastYear, 6, 15),
+      amountCents: 4500,
+      category: VehicleCostCategory.fuel,
+    );
+
+    await tester.pumpWidget(WerkkernErpApp(database: db));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Elektro Beckmann'));
+    await tester.pumpAndSettle();
+    await tester.tap(_sidebarItem('EÜR-Übersicht'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fuhrpark (Gemeinkosten)'), findsNothing, reason: 'aktueller Monat');
+
+    await tester.tap(find.text('Jahr'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Zurück'));
+    await tester.pumpAndSettle();
+    expect(find.text('$lastYear'), findsOneWidget);
+    expect(find.text('Fuhrpark (Gemeinkosten)'), findsOneWidget);
+    expect(find.text('45,00 €'), findsWidgets);
+
+    await db.close();
+  });
 }
