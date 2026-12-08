@@ -1038,6 +1038,28 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     }
   }
 
+  /// Wie online (P4-Paritätsdurchgang): Entwürfe lassen sich löschen.
+  Future<void> _deleteDraft() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Entwurf löschen?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    try {
+      await context.read<InvoiceRepository>().deleteDraft(companyId: companyId, id: _currentInvoice!.id);
+      if (mounted) Navigator.of(context).pop();
+    } on StateError catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _toggleQuoteRejected() async {
     final invoice = _currentInvoice;
     if (invoice == null || _saving || _hasBeenConverted) return;
@@ -2042,6 +2064,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           // Vorschau (ENTWURF-Wasserzeichen) macht nur vor der ersten
           // Finalisierung Sinn — danach existiert bereits ein echtes PDF
           // über "PDF teilen".
+          if (!isFinalized && _currentInvoice != null)
+            IconButton(
+              key: const Key('invoice-delete-draft'),
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Entwurf löschen',
+              onPressed: _saving ? null : _deleteDraft,
+            ),
           if (!isFinalized)
             IconButton(
               icon: const Icon(Icons.visibility_outlined),

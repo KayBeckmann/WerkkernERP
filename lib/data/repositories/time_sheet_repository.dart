@@ -112,6 +112,24 @@ class TimeSheetRepository {
   /// Löst eine Zeitbuchung wieder vom (noch nicht unterschriebenen)
   /// Entwurf, löscht sie aber nicht. Wirft [StateError], wenn der
   /// aktuell zugeordnete Stundenzettel bereits unterschrieben ist.
+  /// Löscht einen Entwurf; seine Buchungen bleiben und sind wieder frei
+  /// (wie online). Unterschriebene Zettel bleiben als Nachweis erhalten.
+  Future<bool> deleteDraft({required String companyId, required String id}) async {
+    return _db.transaction(() async {
+      final sheet = await findById(companyId: companyId, id: id);
+      if (sheet == null) return false;
+      if (sheet.status == TimeSheetStatus.signed) {
+        throw StateError('Unterschriebene Stundenzettel bleiben als Nachweis erhalten.');
+      }
+      await (_db.update(_db.timeEntries)..where((t) => t.timeSheetId.equals(id)))
+          .write(const TimeEntriesCompanion(timeSheetId: Value(null)));
+      final rows = await (_db.delete(_db.timeSheets)
+            ..where((s) => s.id.equals(id) & s.companyId.equals(companyId)))
+          .go();
+      return rows > 0;
+    });
+  }
+
   Future<void> removeEntry({required String companyId, required String entryId}) async {
     final entry = await (_db.select(_db.timeEntries)
           ..where((t) => t.id.equals(entryId) & t.companyId.equals(companyId)))

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:decimal/decimal.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -190,5 +192,31 @@ void main() {
       throwsStateError,
     );
     expect((await times.findById(companyId: company.id, id: own.id))!.timeSheetId, first.id);
+  });
+
+  test('Stundenzettel-Entwurf löschen gibt die Buchungen frei, unterschriebene bleiben', () async {
+    final project =
+        await ProjectRepository(db, NumberSequenceRepository(db)).create(companyId: company.id, name: 'Altbau');
+    final times = TimeEntryRepository(db);
+    final entry = await times.create(companyId: company.id, date: DateTime(2026, 12, 8), hours: 2, projectId: project.id);
+    final sheets = TimeSheetRepository(db);
+    final draft = await sheets.createDraft(
+      companyId: company.id,
+      date: DateTime(2026, 12, 8),
+      projectId: project.id,
+      initialEntryIds: {entry.id},
+    );
+    expect(await sheets.deleteDraft(companyId: company.id, id: draft.id), isTrue);
+    expect(await sheets.findById(companyId: company.id, id: draft.id), isNull);
+    expect((await times.findById(companyId: company.id, id: entry.id))!.timeSheetId, isNull);
+
+    final signed = await sheets.createDraft(
+      companyId: company.id,
+      date: DateTime(2026, 12, 8),
+      projectId: project.id,
+      initialEntryIds: {entry.id},
+    );
+    await sheets.sign(companyId: company.id, id: signed.id, signatureImage: Uint8List.fromList([1, 2, 3]));
+    await expectLater(sheets.deleteDraft(companyId: company.id, id: signed.id), throwsStateError);
   });
 }

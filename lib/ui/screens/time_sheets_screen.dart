@@ -453,6 +453,26 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
     _reload();
   }
 
+  /// Wie online (P4-Paritätsdurchgang): Entwurf löschen, die Buchungen
+  /// bleiben erhalten.
+  Future<void> _deleteDraft() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Entwurf löschen?'),
+        content: const Text('Die Zeitbuchungen bleiben erhalten.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final companyId = context.read<ActiveCompanyService>().active!.id;
+    await context.read<TimeSheetRepository>().deleteDraft(companyId: companyId, id: widget.timeSheetId);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _sign() async {
     final signatureBytes = await showSignatureDialog(context);
     if (signatureBytes == null || !mounted) return;
@@ -566,12 +586,20 @@ class _TimeSheetDetailScreenState extends State<TimeSheetDetailScreen> {
                   icon: const Icon(Icons.edit_note_outlined),
                   label: const Text('Korrektur erstellen'),
                 ),
-              ] else
+              ] else ...[
                 FilledButton.icon(
                   onPressed: _busy || data.assigned.isEmpty ? null : _sign,
                   icon: const Icon(Icons.draw_outlined),
                   label: const Text('Unterschreiben'),
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('time-sheet-delete-draft'),
+                  onPressed: _busy ? null : _deleteDraft,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('Entwurf löschen'),
+                ),
+              ],
             ],
           );
         },
