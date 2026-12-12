@@ -133,6 +133,28 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
 - Umwandlung Angebot → Auftrag → Lieferschein/Rechnung; Abschlags-
   rechnungen mit automatischem Abzug bereits gestellter Abschläge
   (inkl. USt.) in der Schlussrechnung.
+- **Positionsgruppen:** Editor, Vorschau und PDF (beide Layouts) zeigen
+  Gruppen in der Reihenfolge ihrer ersten Position; alle Positionen einer
+  Gruppe stehen zusammen, auch wenn sie später angelegt wurden. Positionen
+  ohne Gruppe folgen am Ende („Weitere Positionen“). Pfeile im Editor
+  verschieben Positionen innerhalb ihrer Gruppe und ganze Gruppen. Im PDF
+  bleibt eine kurze Gruppe auf einer Seite; eine lange läuft mit
+  wiederholter Überschrift weiter. Archivierte PDF-Fassungen bleiben, wie
+  sie ausgestellt wurden.
+- **Kopie als neuen Entwurf:** Jeder Beleg außer der Gutschrift lässt sich
+  kopieren, auch ein Entwurf. Die Positionen sind wählbar. Die Kopie ist ein
+  eigener Entwurf ab heute ohne Nummer, Status, PDF-Fassungen und ohne Bezug
+  zum Original; Fristen werden ab heute neu gerechnet.
+- **Angebot aufteilen:** Ein finalisiertes Angebot lässt sich auf mehrere
+  Auftrags- und/oder Rechnungsentwürfe verteilen, mit Menge je Position und
+  Nachfolger („Gruppe zuordnen“ übernimmt eine ganze Gruppe). Der Dialog zeigt
+  je Position, wie viel schon in Folgebelegen steckt, und was noch nicht
+  zugeordnet ist. Mehr als die offene Menge geht nur mit „bewusst erneut
+  verwenden“; die Position trägt dann diese Markierung. Alle Entwürfe
+  entstehen gemeinsam oder gar nicht, nichts wird finalisiert oder versendet.
+  Jede Position merkt sich ihre Herkunft, auch nach dem Bearbeiten und nach
+  dem Umzug; ältere Folgebelege werden über Bezeichnung, Gruppe und Preis
+  zugeordnet. Das Angebot selbst bleibt ab dem ersten Folgebeleg gesperrt.
 - **Angebote nachverfolgen:** Finalisierte Angebote ohne Folgebeleg können
   über „Als abgelehnt markieren“ ausgeblendet werden. Der Filter „Abgelehnte
   anzeigen“ macht sie wieder sichtbar; „Ablehnung aufheben“ gibt sie für die
