@@ -59,6 +59,12 @@ class _CopyItemsDialog extends StatefulWidget {
 class _CopyItemsDialogState extends State<_CopyItemsDialog> {
   late final Set<String> _selected = {for (final i in widget.items) i.id};
 
+  /// `true` alle, `false` keine, `null` ein Teil der Positionen gewählt.
+  bool? _groupValue(List<DialogItem> items) {
+    final chosen = items.where((i) => _selected.contains(i.id)).length;
+    return chosen == items.length ? true : (chosen == 0 ? false : null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final groups = orderedItemGroups(widget.items, (DialogItem i) => i.groupLabel);
@@ -74,16 +80,28 @@ class _CopyItemsDialogState extends State<_CopyItemsDialog> {
               const Text('Neuer Entwurf ab heute, ohne Nummer und ohne Bezug zum Original. '
                   'Kunde, Projekt, Mengen und Preise lassen sich danach ändern.'),
               for (final group in groups) ...[
+                // Gruppe an/aus nimmt alle ihre Positionen mit (Kay
+                // 12.12.2026); teilweise gewählt zeigt „–“.
                 if (group.label != null || groups.length > 1)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(group.label ?? 'Ohne Gruppe', style: Theme.of(context).textTheme.titleSmall),
+                    child: CheckboxListTile(
+                      key: Key('copy-group-${group.label ?? ''}'),
+                      contentPadding: EdgeInsets.zero,
+                      tristate: true,
+                      value: _groupValue(group.items),
+                      title: Text(group.label ?? 'Ohne Gruppe', style: Theme.of(context).textTheme.titleSmall),
+                      onChanged: (_) => setState(() {
+                        final ids = group.items.map((i) => i.id);
+                        _groupValue(group.items) == true ? _selected.removeAll(ids) : _selected.addAll(ids);
+                      }),
+                    ),
                   ),
                 for (final item in group.items)
                   CheckboxListTile(
                     key: Key('copy-item-${item.id}'),
                     dense: true,
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding: const EdgeInsets.only(left: 24),
                     value: _selected.contains(item.id),
                     title: Text(item.description),
                     subtitle: Text(item.quantityLabel),
@@ -197,7 +215,8 @@ class _SplitDialogState extends State<_SplitDialog> {
       ];
 
   /// Ganze Gruppe (offene Menge) einem Nachfolger zuordnen, aus den
-  /// übrigen herausnehmen.
+  /// übrigen herausnehmen. Ein Index außerhalb der Nachfolger (−1) nimmt
+  /// die Gruppe aus allen heraus.
   void _assignGroup(List<DialogItem> items, int targetIndex) {
     setState(() {
       for (final item in items) {
@@ -308,10 +327,14 @@ class _SplitDialogState extends State<_SplitDialog> {
                       Expanded(child: Text(group.label ?? 'Ohne Gruppe', style: theme.textTheme.titleSmall)),
                       PopupMenuButton<int>(
                         tooltip: 'Gruppe zuordnen',
-                        onSelected: (i) => _assignGroup(group.items, i),
+                        onSelected: (i) => setState(() {
+                          _assignGroup(group.items, i);
+                          _error = null;
+                        }),
                         itemBuilder: (_) => [
                           for (var i = 0; i < _targets.length; i++)
                             PopupMenuItem(value: i, child: Text('Ganze Gruppe → Nachfolger ${i + 1}')),
+                          const PopupMenuItem(value: -1, child: Text('Gruppe nicht übernehmen')),
                         ],
                         child: const Padding(
                           padding: EdgeInsets.all(8),
