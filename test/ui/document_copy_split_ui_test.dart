@@ -81,10 +81,10 @@ void main() {
       ['Mast Halle B:2'],
     ]));
 
-    // Kopie als neuen Entwurf: nur Gruppe A übernehmen.
+    // Kopie als neuen Entwurf: Gruppe B abwählen, nur Gruppe A übernehmen.
     await tester.tap(find.byTooltip('Kopie als neuen Entwurf'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'Mast Halle B'));
+    await tester.tap(find.byKey(const Key('copy-group-Halle B')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Kopie anlegen'));
     await tester.pumpAndSettle();
