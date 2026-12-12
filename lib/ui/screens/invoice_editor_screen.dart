@@ -23,9 +23,13 @@ import 'package:werkkern_core/werkkern_core.dart'
         formatHours,
         normalizeServicePeriod,
         missingCompanyAddressFields,
+        moveGroup,
+        moveItemInGroup,
+        orderedItemGroups,
         SiteSnapshot;
 
 import '../widgets/invoice_cancellation_dialog.dart';
+import '../widgets/item_group_controls.dart';
 import '../widgets/quote_customer_dialog.dart';
 import '../widgets/quote_status.dart';
 import '../../data/database/database.dart';
@@ -1879,7 +1883,12 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   /// (Kay-Nachtrag 2026-10-16: Vergleich mit RechnungsFee, "Es fehlen
   /// Details") — Einheit neben der Menge, Steuersatz und Gesamtbetrag
   /// klar als eigene Zeile, Rabatt als eigene Detailzeile wenn gesetzt.
-  Widget _buildItemCard(_EditableItem item, bool isLocked) {
+  /// Neue Reihenfolge übernehmen; [_save] schreibt sie als `sortOrder`.
+  void _reorderItems(List<_EditableItem> ordered) => setState(() => _items
+    ..clear()
+    ..addAll(ordered));
+
+  Widget _buildItemCard(_EditableItem item, bool isLocked, {VoidCallback? onUp, VoidCallback? onDown}) {
     final quantityLabel = item.unit == null ? '${item.quantity}' : '${item.quantity} ${item.unit}';
     return Card(
       child: InkWell(
@@ -1902,6 +1911,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                       padding: const EdgeInsets.only(left: 6),
                       child: Chip(label: Text(role), visualDensity: VisualDensity.compact),
                     ),
+                  if (!isLocked) ItemMoveButtons(onUp: onUp, onDown: onDown),
                   if (!isLocked)
                     IconButton(
                       icon: const Icon(Icons.delete_outline, size: 20),
@@ -1956,17 +1966,10 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    // Positionen nach Gruppe sortiert anzeigen (ungruppierte zuletzt).
-    final groups = <String?, List<_EditableItem>>{};
-    for (final item in _items) {
-      groups.putIfAbsent(item.groupLabel, () => []).add(item);
-    }
-    final orderedKeys = groups.keys.toList()
-      ..sort((a, b) {
-        if (a == null) return 1;
-        if (b == null) return -1;
-        return a.compareTo(b);
-      });
+    // A3-Nachtrag (Kay 12.12.2026): gleiche Gruppenreihenfolge wie im
+    // PDF — Gruppen nach ihrer ersten Position, ungruppierte zuletzt.
+    final groups = orderedItemGroups(_items, (_EditableItem item) => item.groupLabel);
+    final namedGroups = groups.where((g) => g.label != null).length;
 
     final totals = _totals;
 
@@ -2369,15 +2372,27 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               ),
             ),
           const SizedBox(height: 16),
-          for (final key in orderedKeys) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                key ?? 'Ohne Gruppe',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+          for (final (groupIndex, group) in groups.indexed) ...[
+            ItemGroupHeader(
+              label: group.label,
+              onUp: isLocked || group.label == null || groupIndex == 0
+                  ? null
+                  : () => _reorderItems(moveGroup(_items, group.label!, -1, (i) => i.groupLabel)),
+              onDown: isLocked || group.label == null || groupIndex >= namedGroups - 1
+                  ? null
+                  : () => _reorderItems(moveGroup(_items, group.label!, 1, (i) => i.groupLabel)),
             ),
-            for (final item in groups[key]!) _buildItemCard(item, isLocked),
+            for (final (index, item) in group.items.indexed)
+              _buildItemCard(
+                item,
+                isLocked,
+                onUp: isLocked || index == 0
+                    ? null
+                    : () => _reorderItems(moveItemInGroup(_items, item, -1, (i) => i.groupLabel)),
+                onDown: isLocked || index == group.items.length - 1
+                    ? null
+                    : () => _reorderItems(moveItemInGroup(_items, item, 1, (i) => i.groupLabel)),
+              ),
             // Summe pro Gruppe (Kay-Nachtrag 2026-10-16) — derselbe
             // Rechenkern wie die Gesamtsumme, nur auf die Positionen
             // dieser Gruppe beschränkt statt eine eigene Berechnung
@@ -2387,7 +2402,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               child: Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  'Gruppensumme: ${_groupTotals(groups[key]!).totalGross}',
+                  'Gruppensumme: ${_groupTotals(group.items).totalGross}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

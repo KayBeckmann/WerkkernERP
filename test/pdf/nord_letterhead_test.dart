@@ -91,9 +91,9 @@ void main() {
     expect(text, contains('Summe 1 Zuerst'));
   });
 
-  test('Classic fallback retains its established alphabetical group order', () async {
+  test('Classic follows the same group order as the editor (A3-Nachtrag 12.12.2026)', () async {
     final text = (await pages(await renderDocumentPdf(fixture(), isPreview: false), 'classic-short')).join(' ');
-    expect(text.indexOf('Danach'), lessThan(text.indexOf('Zuerst')));
+    expect(text.indexOf('Zuerst'), lessThan(text.indexOf('Danach')));
   });
 
   test('Long custom footer text is preserved instead of silently truncated', () async {

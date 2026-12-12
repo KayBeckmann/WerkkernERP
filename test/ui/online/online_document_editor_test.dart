@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:werkkernerp/ui/screens/online/online_login_screen.dart';
+import 'package:werkkernerp/ui/widgets/item_group_controls.dart';
 
 import 'online_test_server.dart';
 
@@ -124,6 +125,63 @@ void main() {
       ('Steckdosen', 'Bad', 0, 20000),
       ('Leuchte', 'Küche', 10, 5000),
     ]);
+  });
+
+  testWidgets('A3-Nachtrag: nachträglich eingefügte Position steht in ihrer Gruppe, Umsortieren wird gespeichert',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = OnlineTestServer();
+    late String token;
+    await tester.runAsync(() async {
+      token = await server.seedCompany(email: 'kay@example.com', companyName: 'Elektro Kay', permissions: permissions);
+      await server.post('/customers', {'name': 'Meyer'}, token);
+    });
+    await login(tester, server);
+    await openTab(tester, 'Rechnungen');
+    await tester.tap(find.text('Neue Rechnung'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Meyer')));
+    await tester.pumpAndSettle();
+
+    Future<void> addItem(String description, String group) async {
+      await tester.tap(find.text('Position hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('online-item-description')), description);
+      await tester.enterText(find.byKey(const Key('online-item-price')), '10');
+      await tester.enterText(find.byKey(const Key('online-item-group')), group);
+      // Vorschlagsliste schließen, sie liegt sonst über dem Knopf.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hinzufügen'));
+      await tester.pumpAndSettle();
+    }
+
+    await addItem('Zuleitung', 'Küche');
+    await addItem('Spiegelleuchte', 'Bad');
+    await addItem('Herdanschluss', 'Küche');
+    double y(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(y('Zuleitung'), lessThan(y('Herdanschluss')));
+    expect(y('Herdanschluss'), lessThan(y('Spiegelleuchte')));
+
+    final herd = find.ancestor(of: find.text('Herdanschluss'), matching: find.byType(Card));
+    await tester.tap(find.descendant(of: herd, matching: find.byTooltip('Position nach oben')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.ancestor(of: find.text('Bad'), matching: find.byType(ItemGroupHeader)),
+        matching: find.byTooltip('Gruppe nach oben')));
+    await tester.pumpAndSettle();
+    expect(y('Spiegelleuchte'), lessThan(y('Herdanschluss')));
+    expect(y('Herdanschluss'), lessThan(y('Zuleitung')));
+
+    await tester.tap(find.byTooltip('Entwurf speichern'));
+    await tester.pumpAndSettle();
+    final saved = await tester.runAsync(() async {
+      final client = server.client()..token = token;
+      return client.document((await client.documents(kind: 'invoice')).single.id);
+    });
+    expect(saved!.items.map((i) => i.description), ['Spiegelleuchte', 'Herdanschluss', 'Zuleitung']);
   });
 
   testWidgets('C3.4: Stunden-Position mit Einheit h und Rolle, Preis aus dem Verrechnungssatz', (tester) async {

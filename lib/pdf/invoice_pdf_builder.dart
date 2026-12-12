@@ -20,6 +20,7 @@ import 'package:werkkern_core/werkkern_core.dart'
         servicePeriodLine,
         SiteSnapshot,
         siteContactDocumentKinds,
+        orderedItemGroups,
         summarizePaymentTerms;
 
 import '../data/database/database.dart';
@@ -358,32 +359,16 @@ Future<Uint8List> renderDocumentPdf(
       ),
   ]);
 
-  // Consecutive chapters stay in document order. A repeated chapter label
-  // later in the document starts a new chapter rather than moving its lines.
-  final chapters = <({String? label, List<PdfLine> lines})>[];
-  for (final item in items) {
-    if (chapters.isEmpty || chapters.last.label != item.groupLabel) {
-      chapters.add((label: item.groupLabel, lines: [item]));
-    } else {
-      chapters.last.lines.add(item);
-    }
-  }
-  // Preserve the previous rendering order for tenants that have not opted
-  // into the letterhead. Only the new chapter layout follows item order.
-  if (layout == PdfLayout.classic) {
-    final oldGroups = <String?, List<PdfLine>>{};
-    for (final item in items) {
-      oldGroups.putIfAbsent(item.groupLabel, () => []).add(item);
-    }
-    final keys = oldGroups.keys.toList()..sort((a, b) {
-      if (a == null) return 1;
-      if (b == null) return -1;
-      return a.compareTo(b);
-    });
-    chapters
-      ..clear()
-      ..addAll([for (final key in keys) (label: key, lines: oldGroups[key]!) ]);
-  }
+  // A3-Nachtrag (Kay 12.12.2026): Positionen einer Gruppe stehen immer
+  // zusammen unter ihrer Überschrift, gleiche Regel wie im Editor (beide
+  // Layouts). Positionen ohne Gruppe bilden neben benannten Gruppen einen
+  // eigenen Abschnitt am Ende.
+  final ordered = orderedItemGroups(items, (PdfLine item) => item.groupLabel);
+  final hasNamedGroups = ordered.any((g) => g.label != null);
+  final chapters = <({String? label, List<PdfLine> lines})>[
+    for (final group in ordered)
+      (label: group.label ?? (hasNamedGroups ? ungroupedSectionTitle : null), lines: group.items),
+  ];
 
   // A5/C15-Nachtrag: Kapitel- und Positionsnummern im Nord-Briefbogen
   // (1, 1.1, 1.2 …) aus der tatsächlichen Reihenfolge, nie aus der
@@ -904,17 +889,16 @@ List<pw.Widget> _buildChapterSummary(List<({String? label, List<PdfLine> lines})
   ];
 }
 
+/// Überschrift des Abschnitts mit den Positionen ohne Gruppe, sobald es
+/// daneben benannte Gruppen gibt (A3-Nachtrag, Kay 12.12.2026).
+const ungroupedSectionTitle = 'Weitere Positionen';
+
 List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
     {required bool showPrices, required bool isSmallBusinessExempt, bool letterhead = false, ChapterNumbers? numbering}) {
   final withPos = numbering != null;
   final title = groupLabel == null ? null : (numbering?.chapter == null ? groupLabel : '${numbering!.chapter}  $groupLabel');
-  return [
-    if (title != null)
-      pw.Padding(
-        padding: const pw.EdgeInsets.only(top: 8, bottom: 4),
-        child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
-      ),
-    pw.Table(
+  // Alle Teiltabellen einer Gruppe teilen sich dieselben Spaltenbreiten.
+  pw.Table table(List<pw.TableRow> rows) => pw.Table(
       border: null,
       // Lieferschein (Kay-Nachtrag 2026-10-16) zeigt bewusst keine
       // Preise/Steuersätze — nur Beschreibung und Menge, wie bei einem
@@ -938,9 +922,9 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
                   4: pw.FlexColumnWidth(1.5),
                 }
               : const {0: pw.FlexColumnWidth(5), 1: pw.FlexColumnWidth(1.2)}),
-      children: [
+      children: rows);
+  final header = table([
         pw.TableRow(
-          repeat: letterhead,
           decoration: pw.BoxDecoration(
             color: letterhead ? PdfColors.grey200 : null,
             border: pw.Border(
@@ -959,30 +943,105 @@ List<pw.Widget> _buildGroup(String? groupLabel, List<PdfLine> items,
               : [_cell('Beschreibung', bold: true), _cell('Menge', bold: true, alignRight: true)]),
           ],
         ),
-        for (final (i, item) in items.indexed)
-          ..._buildItemRows(item,
+  ]);
+  // A3-Nachtrag (Kay 12.12.2026): Eine Gruppe ist ein Block. Überschrift
+  // und Spaltenkopf wiederholen sich nach einem Seitenwechsel, siehe
+  // [_GroupBlock] für das Zusammenhalten.
+  return [
+    _GroupBlock(pw.Table(columnWidths: const {0: pw.FlexColumnWidth()}, children: [
+      pw.TableRow(repeat: true, children: [
+        pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          if (title != null)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 8, bottom: 4),
+              child: pw.Text(title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+            ),
+          header,
+        ]),
+      ]),
+      for (final (i, item) in items.indexed)
+        pw.TableRow(children: [
+          table(_buildItemRows(item,
               showPrices: showPrices,
               isSmallBusinessExempt: isSmallBusinessExempt,
-              position: withPos ? numbering.positions[i] : null),
-      ],
-    ),
-    // Gruppensumme (Kay-Nachtrag 2026-10-16) — derselbe Rechenkern wie
-    // die Gesamtsumme, nur auf diese Gruppe beschränkt. Entfällt beim
-    // Lieferschein zusammen mit den übrigen Preisangaben.
-    if (showPrices)
+              position: withPos ? numbering.positions[i] : null)),
+        ]),
+      // Gruppensumme (Kay-Nachtrag 2026-10-16) — derselbe Rechenkern wie
+      // die Gesamtsumme, nur auf diese Gruppe beschränkt. Entfällt beim
+      // Lieferschein zusammen mit den übrigen Preisangaben.
+      if (showPrices)
+        pw.TableRow(children: [_groupSum(groupLabel, items, withPos ? numbering : null)]),
+    ])),
+  ];
+}
+
+pw.Widget _groupSum(String? groupLabel, List<PdfLine> items, ChapterNumbers? numbering) =>
       pw.Align(
         alignment: pw.Alignment.centerRight,
         child: pw.Padding(
           padding: const pw.EdgeInsets.only(top: 2, bottom: 4),
           child: pw.Text(
-            withPos && numbering.chapter != null
-                ? 'Summe ${numbering.chapter} $groupLabel: ${_groupTotal(items)}'
+            numbering?.chapter != null
+                ? 'Summe ${numbering!.chapter} $groupLabel: ${_groupTotal(items)}'
                 : 'Gruppensumme: ${_groupTotal(items)}',
             style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
           ),
         ),
-      ),
-  ];
+      );
+
+/// Hält eine Gruppe nach Möglichkeit auf einer Seite (A3-Nachtrag, Kay
+/// 12.12.2026). Passt eine kurze Gruppe nicht mehr auf den Rest der
+/// Seite, beginnt sie auf der nächsten. Eine lange Gruppe läuft über den
+/// Seitenwechsel, aber nie mit Überschrift ohne Position am Seitenende.
+///
+/// Gibt dafür auf der zu knappen Seite einen leeren Block ab und setzt
+/// die Tabelle auf den Anfang zurück. Damit das nicht endlos läuft, nur
+/// bei Restplatz unter [_keepTogetherHeight] — eine neue Seite hat immer
+/// mehr Platz.
+class _GroupBlock extends pw.SingleChildWidget {
+  _GroupBlock(pw.Table table) : super(child: table);
+
+  static const _keepTogetherHeight = 400.0;
+
+  pw.Table get _table => child! as pw.Table;
+  bool _empty = false;
+
+  @override
+  void layout(pw.Context context, pw.BoxConstraints constraints, {bool parentUsesSize = false}) {
+    final state = _table.saveContext() as pw.TableContext;
+    final startsHere = state.firstLine == 0;
+    var fullHeight = 0.0;
+    if (startsHere && constraints.maxHeight < _keepTogetherHeight) {
+      _table.layout(context, constraints.copyWith(maxHeight: double.infinity));
+      fullHeight = _table.box!.height;
+      state
+        ..firstLine = 0
+        ..lastLine = 0;
+    }
+    _table.layout(context, constraints, parentUsesSize: parentUsesSize);
+    final rows = _table.children.length;
+    final complete = state.lastLine >= rows;
+    // Nur die wiederholte Kopfzeile (Index 0) passte: Überschrift allein.
+    final onlyHeader = state.lastLine <= 1;
+    _empty = startsHere &&
+        !complete &&
+        constraints.maxHeight < _keepTogetherHeight &&
+        (fullHeight <= _keepTogetherHeight || onlyHeader);
+    if (_empty) {
+      state
+        ..firstLine = 0
+        ..lastLine = 0;
+      box = PdfRect(0, 0, constraints.maxWidth, 0);
+    } else {
+      box = _table.box;
+    }
+  }
+
+  @override
+  void paint(pw.Context context) {
+    super.paint(context);
+    if (!_empty) paintChild(context);
+  }
 }
 
 /// Eine Positionszeile (+ optionale Rabatt-Detailzeile darunter, analog
