@@ -333,6 +333,9 @@ class OnlineDocumentItem {
     this.discountPercent = 0,
     this.groupLabel,
     this.staffRoleId,
+    this.id,
+    this.sourceItemId,
+    this.sourceReused = false,
   });
   factory OnlineDocumentItem.fromJson(Map<String, Object?> j) => OnlineDocumentItem(
         kind: OnlineItemKind.values.byName(j['kind'] as String),
@@ -345,6 +348,27 @@ class OnlineDocumentItem {
         discountPercent: (j['discountPercent'] as num? ?? 0).toDouble(),
         groupLabel: j['groupLabel'] as String?,
         staffRoleId: j['staffRoleId'] as String?,
+        id: j['id'] as String?,
+        sourceItemId: j['sourceItemId'] as String?,
+        sourceReused: j['sourceReused'] == true,
+      );
+
+  /// Dieselbe Position mit der Herkunft von [old] — beim Bearbeiten im
+  /// Editor bleibt sie so erhalten (Kay 12.12.2026).
+  OnlineDocumentItem withOriginOf(OnlineDocumentItem old) => OnlineDocumentItem(
+        kind: kind,
+        articleId: articleId,
+        description: description,
+        quantity: quantity,
+        unitPriceCents: unitPriceCents,
+        vatRatePercent: vatRatePercent,
+        unit: unit,
+        discountPercent: discountPercent,
+        groupLabel: groupLabel,
+        staffRoleId: staffRoleId,
+        id: old.id,
+        sourceItemId: old.sourceItemId,
+        sourceReused: old.sourceReused,
       );
   final OnlineItemKind kind;
   final String? articleId;
@@ -361,6 +385,14 @@ class OnlineDocumentItem {
   /// Rolle einer Stunden-Position (C3.4) — `null` = ohne Rolle.
   final String? staffRoleId;
 
+  /// Server-ID der Position (nur gelesen; beim Speichern vergibt der
+  /// Server neue IDs).
+  final String? id;
+
+  /// Herkunft beim Umwandeln/Aufteilen (Kay 12.12.2026).
+  final String? sourceItemId;
+  final bool sourceReused;
+
   Map<String, Object?> toJson() => {
         'kind': kind.name,
         'articleId': articleId,
@@ -372,6 +404,8 @@ class OnlineDocumentItem {
         'discountPercent': discountPercent,
         'groupLabel': groupLabel,
         'staffRoleId': staffRoleId,
+        if (sourceItemId != null) 'sourceItemId': sourceItemId,
+        if (sourceReused) 'sourceReused': true,
       };
 }
 

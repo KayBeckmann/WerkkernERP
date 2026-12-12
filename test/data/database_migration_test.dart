@@ -1020,4 +1020,42 @@ void main() {
       await db.close();
     }
   });
+
+  test('Migration v53→v54: Herkunft der Positionen, Altdaten ohne Herkunft', () async {
+    final file = File(dbPath);
+    var db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    final company = await CompanyRepository(db).create(name: 'Firma vor Herkunft');
+    final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Meyer');
+    final invoices = InvoiceRepository(db, NumberSequenceRepository(db));
+    final draft = await invoices.createDraft(
+      companyId: company.id,
+      customerId: customer.id,
+      kind: DocumentKind.quote,
+      issueDate: DateTime(2026, 12, 1),
+      serviceDate: DateTime(2026, 12, 1),
+      items: [
+        InvoiceItemInput(
+            kind: InvoiceItemKind.text, description: 'Montage', quantity: Decimal.one, unitPriceCents: 100, vatRatePercent: 19),
+      ],
+    );
+    await db.close();
+
+    final raw = sqlite3.open(dbPath);
+    raw.execute('ALTER TABLE invoice_items DROP COLUMN source_item_id;');
+    raw.execute('ALTER TABLE invoice_items DROP COLUMN source_reused;');
+    raw.execute('PRAGMA user_version = 53;');
+    raw.close();
+
+    db = AppDatabase.forTesting(NativeDatabase(file, setup: (r) => r.execute('PRAGMA foreign_keys = ON;')));
+    try {
+      final repo = InvoiceRepository(db, NumberSequenceRepository(db));
+      final item = (await repo.itemsFor(draft.id)).single;
+      expect((item.sourceItemId, item.sourceReused), (null, false));
+      final quote = (await repo.finalize(companyId: company.id, id: draft.id))!;
+      final order = await repo.convertTo(companyId: company.id, sourceId: quote.id, targetKind: DocumentKind.order);
+      expect((await repo.itemsFor(order.id)).single.sourceItemId, item.id);
+    } finally {
+      await db.close();
+    }
+  });
 }

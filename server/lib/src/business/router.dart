@@ -90,7 +90,9 @@ class BusinessRoutes {
     router.post('/documents/<id>/convert', _convertDocument);
     router.post('/documents/<id>/credit-note', _createCreditNote);
     router.post('/documents/<id>/cancel', _cancelInvoice);
-    router.post('/documents/<id>/copy', _copyInvoice);
+    router.post('/documents/<id>/copy', _copyDocument);
+    router.get('/documents/<id>/allocation', _documentAllocation);
+    router.post('/documents/<id>/split', _splitDocument);
     router.put('/documents/<id>/quote-customer', _changeQuoteCustomer);
     router.put('/documents/<id>/quote-rejected', _setQuoteRejected);
     router.post('/documents/<id>/material-advance', _createMaterialAdvance);
@@ -840,6 +842,10 @@ class BusinessRoutes {
         groupLabel: _trimmed(entry['groupLabel']),
         staffRoleId: staffRoleId,
         sortOrder: index,
+        // Herkunft beim Umwandeln/Aufteilen (Kay 12.12.2026) bleibt beim
+        // Bearbeiten erhalten; der Client schickt sie unverändert zurück.
+        sourceItemId: entry['sourceItemId'] is String ? entry['sourceItemId'] as String : null,
+        sourceReused: entry['sourceReused'] == true,
       ));
     }
     // Wie offline (P4-Paritätsdurchgang): Lieferscheine ohne Stunden.
@@ -1420,6 +1426,7 @@ class BusinessRoutes {
             groupLabel: item.groupLabel,
             staffRoleId: item.staffRoleId,
             sortOrder: sortOrder++,
+            sourceItemId: item.id,
           ),
       for (final line in bookedLines)
         DocumentItem(
@@ -1989,22 +1996,34 @@ class BusinessRoutes {
     }
   }
 
-  Future<Response> _copyInvoice(Request request, String id) async {
+  /// „Kopie als neuen Entwurf“ (Dokumentfluss-Nachtrag, Kay 12.12.2026)
+  /// wie offline `copyAsDraft`: jede Art außer Gutschrift, aus Entwurf
+  /// oder finalisiertem Beleg; `itemIds` wählt Positionen (ohne = alle).
+  /// Frisch ab heute, kein Bezug (außer der Korrektur einer stornierten
+  /// Rechnung), keine Nummer, kein Status, keine Schnappschüsse.
+  Future<Response> _copyDocument(Request request, String id) async {
     final check = await auth.requirePermission(request, 'invoices.write');
     if (check.error != null) return check.error!;
     final ctx = check.auth!;
     final companyId = ctx.session.companyId;
     final source = await business.findDocument(companyId, id);
-    if (source == null) return jsonError('Rechnung nicht gefunden.', status: 404);
-    if (source.kind != 'invoice' || source.isDraft) {
-      return jsonError('Nur finalisierte Rechnungen können kopiert werden.', status: 409);
+    if (source == null) return jsonError('Beleg nicht gefunden.', status: 404);
+    final kindCheck = await _requireDocumentPermission(request, 'invoices.write', source.kind);
+    if (kindCheck.error != null) return kindCheck.error!;
+    if (!copyableDocumentKinds.contains(source.kind)) {
+      return jsonError('Eine Gutschrift lässt sich nicht kopieren.', status: 409);
     }
-    final items = await business.itemsFor(companyId, id);
-    final credits = (await business.listConvertedFrom(
-      companyId,
-      id,
-    )).where((d) => d.kind == 'creditNote' && !d.isDraft);
-    final corrected = credits.any((d) => d.isCancellation);
+    final body = await _body(request);
+    final rawIds = body['itemIds'];
+    if (rawIds != null && rawIds is! List) return jsonError('itemIds muss eine Liste sein.');
+    final itemIds = rawIds == null ? null : {for (final i in rawIds as List) '$i'};
+    final items = [
+      for (final i in await business.itemsFor(companyId, id))
+        if (itemIds == null || itemIds.contains(i.id)) i,
+    ];
+    if (items.isEmpty) return jsonError('Bitte mindestens eine Position übernehmen.');
+    final corrected = source.kind == 'invoice' &&
+        (await business.listConvertedFrom(companyId, id)).any((d) => d.kind == 'creditNote' && !d.isDraft && d.isCancellation);
     final now = DateTime.now().toUtc();
     final date = DateTime.utc(now.year, now.month, now.day);
     final newId = _uuid.v4();
@@ -2012,11 +2031,10 @@ class BusinessRoutes {
       id: newId,
       companyId: companyId,
       customerId: source.customerId,
-      kind: 'invoice',
+      kind: source.kind,
       status: 'draft',
       issueDate: date,
-      serviceDate: source.serviceDate,
-      serviceDateEnd: source.serviceDateEnd,
+      serviceDate: date,
       paymentTerms: source.paymentTerms,
       notes: source.notes,
       projectId: source.projectId,
@@ -2026,21 +2044,186 @@ class BusinessRoutes {
       addressChoice: source.addressChoice,
       isAdvancePayment: source.isAdvancePayment,
       isFixedPrice: source.isFixedPrice,
+      quoteValidityDays: source.kind == 'quote' ? source.quoteValidityDays : null,
       convertedFromId: corrected ? (source.convertedFromId ?? source.id) : null,
       paymentTermId: source.paymentTermId,
       paymentTermLabel: source.paymentTermLabel,
       paymentNetDays: source.paymentNetDays,
       skontoPercent: source.skontoPercent,
       skontoDays: source.skontoDays,
-      dueDate: source.paymentNetDays == null ? null : date.add(Duration(days: source.paymentNetDays!)),
+      dueDate: source.kind == 'invoice' && source.paymentNetDays != null ? date.add(Duration(days: source.paymentNetDays!)) : null,
       createdByUserId: ctx.session.userId,
       createdAt: now,
       updatedAt: now,
       version: 1,
     );
     await business.createDocument(draft, copyDocumentItems(items, newId, _uuid.v4));
-    await auth.audit(ctx, 'document.copy', 'invoice', newId);
+    await auth.audit(ctx, 'document.copy', source.kind, newId);
     return _documentResponse(companyId, draft, status: 201);
+  }
+
+  /// Positionen eines Belegs als Aufteil-Quelle.
+  static List<SplitSourceItem> _splitSource(List<DocumentItem> items) => [
+        for (final i in items)
+          SplitSourceItem(
+            id: i.id,
+            description: i.description,
+            quantity: Decimal.parse(i.quantity),
+            articleId: i.articleId,
+            groupLabel: i.groupLabel,
+            unitPriceCents: i.unitPriceCents,
+          ),
+      ];
+
+  /// Schon in Aufträgen/Rechnungen verteilte Menge je Position (wie
+  /// offline `allocationFor`).
+  Future<Map<String, Decimal>> _allocation(String companyId, String sourceId, List<DocumentItem> sourceItems) async {
+    final successorItems = <SuccessorItem>[];
+    for (final successor in await business.listConvertedFrom(companyId, sourceId)) {
+      if (successor.kind != 'order' && successor.kind != 'invoice') continue;
+      for (final i in await business.itemsFor(companyId, successor.id)) {
+        successorItems.add(SuccessorItem(
+          sourceItemId: i.sourceItemId,
+          description: i.description,
+          quantity: Decimal.parse(i.quantity),
+          articleId: i.articleId,
+          groupLabel: i.groupLabel,
+          unitPriceCents: i.unitPriceCents,
+        ));
+      }
+    }
+    return allocatedQuantities(_splitSource(sourceItems), successorItems);
+  }
+
+  Future<Response> _documentAllocation(Request request, String id) async {
+    final check = await auth.requirePermission(request, 'invoices.read');
+    if (check.error != null) return check.error!;
+    final companyId = check.auth!.session.companyId;
+    final source = await business.findDocument(companyId, id);
+    if (source == null) return jsonError('Beleg nicht gefunden.', status: 404);
+    final kindCheck = await _requireDocumentPermission(request, 'invoices.read', source.kind);
+    if (kindCheck.error != null) return kindCheck.error!;
+    final allocated = await _allocation(companyId, id, await business.itemsFor(companyId, id));
+    return jsonOk({
+      'allocated': {for (final e in allocated.entries) e.key: e.value.toString()},
+    });
+  }
+
+  /// Angebot auf mehrere Auftrags-/Rechnungsentwürfe aufteilen (Kay
+  /// 12.12.2026), wie offline `splitDocument`: alle Nachfolger in einer
+  /// Transaktion, mehr als der Rest nur mit `reuse`, nichts wird
+  /// finalisiert, gebucht oder versendet.
+  /// Body: `{targets: [{kind, quantities: {itemId: "2.5"}}], reuse}`.
+  Future<Response> _splitDocument(Request request, String id) async {
+    final check = await auth.requirePermission(request, 'invoices.write');
+    if (check.error != null) return check.error!;
+    final ctx = check.auth!;
+    final companyId = ctx.session.companyId;
+    final source = await business.findDocument(companyId, id);
+    if (source == null) return jsonError('Beleg nicht gefunden.', status: 404);
+    if (source.isDraft || source.quoteRejected) {
+      return jsonError('Nur ein finalisiertes, nicht abgelehntes Angebot lässt sich aufteilen.', status: 409);
+    }
+    final body = await _body(request);
+    final rawTargets = body['targets'];
+    if (rawTargets is! List) return jsonError('targets muss eine Liste sein.');
+    final targets = <SplitTarget>[];
+    for (final (index, raw) in rawTargets.indexed) {
+      if (raw is! Map<String, Object?> || raw['kind'] is! String || raw['quantities'] is! Map) {
+        return jsonError('Nachfolger ${index + 1}: kind und quantities sind Pflicht.');
+      }
+      final quantities = <String, Decimal>{};
+      for (final e in (raw['quantities'] as Map).entries) {
+        final q = Decimal.tryParse('${e.value}'.replaceAll(',', '.'));
+        if (q == null) return jsonError('Nachfolger ${index + 1}: Menge ist keine Zahl.');
+        quantities['${e.key}'] = q;
+      }
+      targets.add(SplitTarget(kind: raw['kind'] as String, quantities: quantities));
+    }
+    final allowedTargets = splitTargetKinds[source.kind] ?? const <String>{};
+    if (allowedTargets.isEmpty) return jsonError('Dieser Beleg lässt sich nicht aufteilen.', status: 409);
+    if (targets.any((t) => !allowedTargets.contains(t.kind))) return jsonError('Zielart nicht erlaubt.', status: 409);
+    for (final kind in {source.kind, for (final t in targets) t.kind}) {
+      if (!documentKindModules.containsKey(kind)) return jsonError('Unbekannte Dokumentart: $kind', status: 409);
+      final kindCheck = await _requireDocumentPermission(request, 'invoices.write', kind);
+      if (kindCheck.error != null) return kindCheck.error!;
+    }
+    final reuse = body['reuse'] == true;
+    final sourceItems = await business.itemsFor(companyId, id);
+    final split = _splitSource(sourceItems);
+    final allocated = await _allocation(companyId, id, sourceItems);
+    final error = validateSplit(sourceKind: source.kind, source: split, allocated: allocated, targets: targets, reuse: reuse);
+    if (error != null) return jsonError(error, status: 409);
+    final reused = reusedItemIds(source: split, allocated: allocated, targets: targets);
+    final now = DateTime.now().toUtc();
+    final created = <(Document, List<DocumentItem>)>[];
+    for (final target in targets) {
+      final newId = _uuid.v4();
+      var sortOrder = 0;
+      created.add((
+        Document(
+          id: newId,
+          companyId: companyId,
+          customerId: source.customerId,
+          kind: target.kind,
+          status: 'draft',
+          issueDate: DateTime.utc(now.year, now.month, now.day),
+          serviceDate: source.serviceDate,
+          serviceDateEnd: source.serviceDateEnd,
+          paymentTerms: source.paymentTerms,
+          notes: source.notes,
+          createdByUserId: ctx.session.userId,
+          createdAt: now,
+          updatedAt: now,
+          version: 1,
+          convertedFromId: source.id,
+          projectId: source.projectId,
+          isFixedPrice: source.isFixedPrice,
+          contactId: source.contactId,
+          siteId: source.siteId,
+          siteDetail: source.siteDetail,
+          paymentTermId: source.paymentTermId,
+          paymentTermLabel: source.paymentTermLabel,
+          paymentNetDays: source.paymentNetDays,
+          skontoPercent: source.skontoPercent,
+          skontoDays: source.skontoDays,
+        ),
+        [
+          for (final item in sourceItems)
+            if ((target.quantities[item.id] ?? Decimal.zero) > Decimal.zero)
+              DocumentItem(
+                id: _uuid.v4(),
+                documentId: newId,
+                kind: item.kind,
+                articleId: item.articleId,
+                description: item.description,
+                quantity: target.quantities[item.id]!.toString(),
+                unitPriceCents: item.unitPriceCents,
+                vatRatePercent: item.vatRatePercent,
+                unit: item.unit,
+                discountPercent: item.discountPercent,
+                groupLabel: item.groupLabel,
+                staffRoleId: item.staffRoleId,
+                sortOrder: sortOrder++,
+                sourceItemId: item.id,
+                sourceReused: reused.contains(item.id),
+              ),
+        ],
+      ));
+    }
+    try {
+      await business.createDocuments(created, companyId: companyId, sourceId: id, expectedSourceVersion: source.version);
+    } on BusinessConflict catch (e) {
+      return jsonError(e.message, status: 409);
+    }
+    for (final (d, _) in created) {
+      await auth.audit(ctx, 'document.split', d.kind, d.id);
+    }
+    return jsonOk({
+      'documents': [
+        for (final (d, _) in created) {'id': d.id, 'kind': d.kind},
+      ],
+    }, status: 201);
   }
 
   /// Gutschrift zu einer finalisierten Rechnung (eigener Kreis "G",

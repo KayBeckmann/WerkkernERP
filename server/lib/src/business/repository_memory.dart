@@ -405,6 +405,23 @@ class InMemoryBusinessRepository with _InMemoryPdfArchive, _InMemorySuppliers, _
   }
 
   @override
+  Future<void> createDocuments(
+    List<(Document, List<DocumentItem>)> documents, {
+    required String companyId,
+    required String sourceId,
+    required int expectedSourceVersion,
+  }) async {
+    final source = _documents.where((d) => d.companyId == companyId && d.id == sourceId).firstOrNull;
+    if (source == null || source.version != expectedSourceVersion || source.quoteRejected) {
+      throw const BusinessConflict('Quelle wurde zwischenzeitlich geändert — bitte neu laden.');
+    }
+    for (final (d, items) in documents) {
+      _documents.add(d);
+      _items.addAll(items);
+    }
+  }
+
+  @override
   Future<Document?> updateDraft({
     required String companyId,
     required String id,

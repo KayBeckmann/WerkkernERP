@@ -537,6 +537,11 @@ class MigrationPackageBuilder {
   }
 
   static Map<String, Object?> _item(InvoiceItem i) => {
+        // ID und Herkunft (Kay 12.12.2026): der Server bildet sie auf
+        // neue IDs ab; ältere Server ignorieren die Felder.
+        'id': i.id,
+        if (i.sourceItemId != null) 'sourceItemId': i.sourceItemId,
+        if (i.sourceReused) 'sourceReused': true,
         'kind': i.kind.name,
         'articleId': i.articleId,
         'description': i.description,

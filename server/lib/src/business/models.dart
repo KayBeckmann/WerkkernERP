@@ -735,6 +735,8 @@ class DocumentItem {
     this.groupLabel,
     this.staffRoleId,
     required this.sortOrder,
+    this.sourceItemId,
+    this.sourceReused = false,
   });
   final String id;
   final String documentId;
@@ -754,6 +756,12 @@ class DocumentItem {
   final String? staffRoleId;
   final int sortOrder;
 
+  /// Herkunft beim Umwandeln/Aufteilen (Kay 12.12.2026): Position im
+  /// Quellbeleg und ob sie bewusst über die offene Menge hinaus erneut
+  /// verwendet wurde.
+  final String? sourceItemId;
+  final bool sourceReused;
+
   Map<String, Object?> toJson() => {
         'id': id,
         'kind': kind,
@@ -767,6 +775,8 @@ class DocumentItem {
         'groupLabel': groupLabel,
         'staffRoleId': staffRoleId,
         'sortOrder': sortOrder,
+        'sourceItemId': sourceItemId,
+        'sourceReused': sourceReused,
       };
 }
 

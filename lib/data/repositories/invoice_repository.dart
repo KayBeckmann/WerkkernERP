@@ -2,7 +2,16 @@ import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import 'package:werkkern_core/werkkern_core.dart'
-    show BillingRole, PlannedHoursItem, isInvoiceClosedByCredit, billBookedHoursByRole, documentConversionTargets, documentKindUsesPaymentTerms, resolvePaymentDefaults, isValidQuoteValidityDays, quoteValidityDaysBetween, quoteValidUntil, DocumentAddressChoice;
+    show
+        BillingRole,
+        PlannedHoursItem,
+        SplitSourceItem,
+        SplitTarget,
+        SuccessorItem,
+        allocatedQuantities,
+        copyableDocumentKinds,
+        reusedItemIds,
+        validateSplit, isInvoiceClosedByCredit, billBookedHoursByRole, documentConversionTargets, documentKindUsesPaymentTerms, resolvePaymentDefaults, isValidQuoteValidityDays, quoteValidityDaysBetween, quoteValidUntil, DocumentAddressChoice;
 
 import '../../domain/models/money.dart';
 import '../../domain/services/document_addressing.dart';
@@ -34,6 +43,8 @@ class InvoiceItemInput {
     this.discountPercent = 0,
     this.groupLabel,
     this.staffRoleId,
+    this.sourceItemId,
+    this.sourceReused = false,
   });
 
   final String? id;
@@ -53,6 +64,12 @@ class InvoiceItemInput {
 
   /// Rolle einer Stunden-Position (C3.4) — `null` = ohne Rolle.
   final String? staffRoleId;
+
+  /// Herkunft beim Umwandeln/Aufteilen (Kay 12.12.2026), siehe
+  /// `InvoiceItems.sourceItemId`. `null` mit [id] = bisherige Herkunft
+  /// der Position behalten.
+  final String? sourceItemId;
+  final bool sourceReused;
 }
 
 /// C13 Abschlagsrechnungen — eine einzelne, bereits finalisierte
@@ -995,6 +1012,7 @@ class InvoiceRepository {
             discountPercent: item.discountPercent,
             groupLabel: item.groupLabel,
             staffRoleId: item.staffRoleId,
+            sourceItemId: item.id,
           ),
         );
       }
@@ -1039,6 +1057,15 @@ class InvoiceRepository {
         }
       }
 
+      return _insertSuccessor(source, targetKind, newItems);
+    });
+  }
+
+  /// Nachfolger-Entwurf aus [source] (Umwandeln, Aufteilen): Kopfdaten
+  /// wandern mit, Belegdatum heute, Herkunftsbezug auf [source].
+  Future<Invoice> _insertSuccessor(Invoice source, DocumentKind targetKind, List<InvoiceItemInput> newItems) async {
+      final companyId = source.companyId;
+      final sourceId = source.id;
       final id = _uuid.v4();
       final now = DateTime.now();
       await _db.into(_db.invoices).insert(
@@ -1078,7 +1105,6 @@ class InvoiceRepository {
           );
       await _replaceItems(id, newItems);
       return (await findById(companyId: companyId, id: id))!;
-    });
   }
 
   /// Alle Dokumente, die per [convertTo] aus [sourceId] entstanden sind
@@ -1226,67 +1252,189 @@ class InvoiceRepository {
 
   /// Rechnung als neuen, nummernlosen Entwurf kopieren. Die Originalrechnung
   /// bleibt unverändert. Bei einer Korrektur bleibt die Leistungskette erhalten.
-  Future<Invoice> copyInvoiceDraft({required String companyId, required String invoiceId}) => _db.transaction(() async {
-    final source = await findById(companyId: companyId, id: invoiceId);
-    if (source == null || source.kind != DocumentKind.invoice || source.status != InvoiceStatus.finalized) {
-      throw StateError('Nur eine finalisierte Rechnung kann kopiert werden.');
+  Future<Invoice> copyInvoiceDraft({required String companyId, required String invoiceId}) =>
+      copyAsDraft(companyId: companyId, sourceId: invoiceId);
+
+  /// „Kopie als neuen Entwurf“ (Dokumentfluss-Nachtrag, Kay 12.12.2026):
+  /// jede Dokumentart außer der Gutschrift, aus Entwurf oder finalisiertem
+  /// Beleg. Die Kopie ist ein eigener, nummernloser Entwurf derselben Art,
+  /// **keine** Umwandlung: kein Herkunftsbezug, keine Nummer, kein
+  /// Versand-/Zahlungs-/Ablehnungsstatus, keine PDF-Fassungen, keine
+  /// Schnappschüsse. Kays Festlegung „frisch ab heute“: Beleg- und
+  /// Leistungsdatum heute, Fristen als Tage neu ab heute.
+  ///
+  /// [itemIds] wählt die Positionen (Reihenfolge und Gruppen bleiben);
+  /// `null` = alle. Kunde, Projekt, Mengen und Preise sind danach wie in
+  /// jedem Entwurf änderbar.
+  Future<Invoice> copyAsDraft({required String companyId, required String sourceId, Set<String>? itemIds}) =>
+      _db.transaction(() async {
+        final source = await findById(companyId: companyId, id: sourceId);
+        if (source == null) throw StateError('Beleg nicht gefunden.');
+        if (!copyableDocumentKinds.contains(source.kind.name)) {
+          throw ArgumentError('Eine Gutschrift lässt sich nicht kopieren.');
+        }
+        final items = [
+          for (final i in await itemsFor(sourceId))
+            if (itemIds == null || itemIds.contains(i.id))
+              InvoiceItemInput(
+                kind: i.kind,
+                articleId: i.articleId,
+                description: i.description,
+                quantity: Decimal.parse(i.quantity),
+                unitPriceCents: i.unitPriceCents,
+                vatRatePercent: i.vatRatePercent,
+                unit: i.unit,
+                discountPercent: i.discountPercent,
+                groupLabel: i.groupLabel,
+                staffRoleId: i.staffRoleId,
+              ),
+        ];
+        if (items.isEmpty) throw ArgumentError('Bitte mindestens eine Position übernehmen.');
+        // Eine Kopie einer stornierten Rechnung ist ihre Korrektur und bleibt
+        // in der Leistungskette (wie bisher bei „Rechnung kopieren“).
+        final corrected = source.kind == DocumentKind.invoice &&
+            (await listCreditNotesForInvoice(sourceId)).any((d) => d.isCancellation);
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final draft = await createDraft(
+          companyId: companyId,
+          customerId: source.customerId,
+          kind: source.kind,
+          issueDate: today,
+          serviceDate: today,
+          paymentTerms: source.paymentTerms,
+          notes: source.notes,
+          projectId: source.projectId,
+          contactId: source.contactId,
+          // Ein inzwischen archivierter Standort wird nicht übernommen.
+          siteId: Value(await _validSite(
+            companyId: companyId,
+            customerId: source.customerId,
+            siteId: source.siteId,
+            explicit: false,
+          )),
+          siteDetail: source.siteDetail,
+          addressChoice: source.addressChoice,
+          isAdvancePayment: source.isAdvancePayment,
+          isFixedPrice: source.isFixedPrice,
+          quoteValidityDays: source.kind == DocumentKind.quote ? Value(source.quoteValidityDays) : const Value.absent(),
+          terms: source.paymentTermLabel == null || source.paymentNetDays == null
+              ? null
+              : (
+                  termId: source.paymentTermId,
+                  label: source.paymentTermLabel!,
+                  netDays: source.paymentNetDays!,
+                  skontoPercent: source.skontoPercent,
+                  skontoDays: source.skontoDays,
+                ),
+          items: items,
+        );
+        if (corrected) {
+          await (_db.update(_db.invoices)..where((i) => i.id.equals(draft.id))).write(
+            InvoicesCompanion(convertedFromId: Value(source.convertedFromId ?? source.id)),
+          );
+        }
+        return (await findById(companyId: companyId, id: draft.id))!;
+      });
+
+  /// Wie viel jeder Position von [sourceId] schon in Aufträgen und
+  /// Rechnungen steckt, die daraus entstanden sind (Kay 12.12.2026).
+  /// Gutschriften, Lieferscheine und Proforma zählen nicht.
+  Future<Map<String, Decimal>> allocationFor({required String companyId, required String sourceId}) async {
+    final source = await findById(companyId: companyId, id: sourceId);
+    if (source == null) return const {};
+    final successorItems = <SuccessorItem>[];
+    for (final successor in await listConvertedFrom(sourceId)) {
+      if (successor.companyId != companyId) continue;
+      if (successor.kind != DocumentKind.order && successor.kind != DocumentKind.invoice) continue;
+      for (final i in await itemsFor(successor.id)) {
+        successorItems.add(SuccessorItem(
+          sourceItemId: i.sourceItemId,
+          description: i.description,
+          quantity: Decimal.parse(i.quantity),
+          articleId: i.articleId,
+          groupLabel: i.groupLabel,
+          unitPriceCents: i.unitPriceCents,
+        ));
+      }
     }
-    final credits = await listCreditNotesForInvoice(invoiceId);
-    final corrected = credits.any((d) => d.isCancellation);
-    final now = DateTime.now();
-    final draft = await createDraft(
-      companyId: companyId,
-      customerId: source.customerId,
-      issueDate: DateTime(now.year, now.month, now.day),
-      serviceDate: source.serviceDate,
-      serviceDateEnd: source.serviceDateEnd,
-      paymentTerms: source.paymentTerms,
-      notes: source.notes,
-      projectId: source.projectId,
-      contactId: source.contactId,
-      // Ein inzwischen archivierter Standort wird nicht übernommen.
-      siteId: Value(await _validSite(
-        companyId: companyId,
-        customerId: source.customerId,
-        siteId: source.siteId,
-        explicit: false,
-      )),
-      siteDetail: source.siteDetail,
-      addressChoice: source.addressChoice,
-      isAdvancePayment: source.isAdvancePayment,
-      isFixedPrice: source.isFixedPrice,
-      terms: source.paymentTermLabel == null || source.paymentNetDays == null
-          ? null
-          : (
-              termId: source.paymentTermId,
-              label: source.paymentTermLabel!,
-              netDays: source.paymentNetDays!,
-              skontoPercent: source.skontoPercent,
-              skontoDays: source.skontoDays,
-            ),
-      items: [
-        for (final i in await itemsFor(invoiceId))
-          InvoiceItemInput(
-            kind: i.kind,
-            articleId: i.articleId,
+    return allocatedQuantities(_splitSource(await itemsFor(sourceId)), successorItems);
+  }
+
+  static List<SplitSourceItem> _splitSource(List<InvoiceItem> items) => [
+        for (final i in items)
+          SplitSourceItem(
+            id: i.id,
             description: i.description,
             quantity: Decimal.parse(i.quantity),
-            unitPriceCents: i.unitPriceCents,
-            vatRatePercent: i.vatRatePercent,
-            unit: i.unit,
-            discountPercent: i.discountPercent,
+            articleId: i.articleId,
             groupLabel: i.groupLabel,
-            staffRoleId: i.staffRoleId,
+            unitPriceCents: i.unitPriceCents,
           ),
-      ],
-    );
-    if (corrected) {
-      await (_db.update(_db.invoices)..where((i) => i.id.equals(draft.id))).write(
-        InvoicesCompanion(convertedFromId: Value(source.convertedFromId ?? source.id)),
-      );
-    }
-    return (await findById(companyId: companyId, id: draft.id))!;
-  });
+      ];
+
+  /// Angebot auf mehrere Auftrags- und/oder Rechnungsentwürfe aufteilen
+  /// (Dokumentfluss-Nachtrag, Kay 12.12.2026). Je Ziel die Menge jeder
+  /// Angebotsposition; Positionen mit 0 fehlen dort. Alle Nachfolger
+  /// entstehen in **einer** Transaktion — schlägt etwas fehl, entsteht
+  /// keiner (kein halber Stand, keine Dublette beim erneuten Versuch).
+  ///
+  /// Mehr als die offene Menge (siehe [allocationFor]) nur mit [reuse];
+  /// solche Positionen tragen `sourceReused`. Nichts wird finalisiert,
+  /// gebucht oder versendet. Das Angebot selbst bleibt unverändert und ist
+  /// ab dem ersten Nachfolger nicht mehr bearbeitbar ([isEditable]) —
+  /// sonst stimmten Herkunft und Restmengen nicht mehr.
+  Future<List<Invoice>> splitDocument({
+    required String companyId,
+    required String sourceId,
+    required List<SplitTarget> targets,
+    bool reuse = false,
+  }) =>
+      _db.transaction(() async {
+        final source = await findById(companyId: companyId, id: sourceId);
+        if (source == null) throw StateError('Beleg nicht gefunden.');
+        if (source.status != InvoiceStatus.finalized || source.quoteRejected) {
+          throw StateError('Nur ein finalisiertes, nicht abgelehntes Angebot lässt sich aufteilen.');
+        }
+        final sourceItems = await itemsFor(sourceId);
+        final split = _splitSource(sourceItems);
+        final allocated = await allocationFor(companyId: companyId, sourceId: sourceId);
+        final error = validateSplit(
+          sourceKind: source.kind.name,
+          source: split,
+          allocated: allocated,
+          targets: targets,
+          reuse: reuse,
+        );
+        if (error != null) throw ArgumentError(error);
+        final reused = reusedItemIds(source: split, allocated: allocated, targets: targets);
+        final created = <Invoice>[];
+        for (final target in targets) {
+          created.add(await _insertSuccessor(
+            source,
+            DocumentKind.values.byName(target.kind),
+            [
+              for (final item in sourceItems)
+                if ((target.quantities[item.id] ?? Decimal.zero) > Decimal.zero)
+                  InvoiceItemInput(
+                    kind: item.kind,
+                    articleId: item.articleId,
+                    description: item.description,
+                    quantity: target.quantities[item.id]!,
+                    unitPriceCents: item.unitPriceCents,
+                    vatRatePercent: item.vatRatePercent,
+                    unit: item.unit,
+                    discountPercent: item.discountPercent,
+                    groupLabel: item.groupLabel,
+                    staffRoleId: item.staffRoleId,
+                    sourceItemId: item.id,
+                    sourceReused: reused.contains(item.id),
+                  ),
+            ],
+          ));
+        }
+        return created;
+      });
 
   /// Vollstorno als sofort finalisierter Gegenbeleg im Gutschriftenkreis.
   /// Atomar mit Nummer und Original-Schnappschüssen; keine Warenrückgabe.
@@ -1541,6 +1689,12 @@ class InvoiceRepository {
   }
 
   Future<void> _replaceItems(String invoiceId, List<InvoiceItemInput> items) async {
+    // Der Editor kennt die Herkunft nicht; bleibt die Position (gleiche
+    // ID), bleibt auch ihre Herkunft (Kay 12.12.2026).
+    final origins = {
+      for (final old in await (_db.select(_db.invoiceItems)..where((i) => i.invoiceId.equals(invoiceId))).get())
+        old.id: (old.sourceItemId, old.sourceReused),
+    };
     await (_db.delete(_db.invoiceItems)..where((i) => i.invoiceId.equals(invoiceId))).go();
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
@@ -1559,6 +1713,8 @@ class InvoiceRepository {
               groupLabel: Value(item.groupLabel),
               staffRoleId: Value(item.kind == InvoiceItemKind.hours ? item.staffRoleId : null),
               sortOrder: i,
+              sourceItemId: Value(item.sourceItemId ?? origins[item.id]?.$1),
+              sourceReused: Value(item.sourceItemId != null ? item.sourceReused : (origins[item.id]?.$2 ?? false)),
             ),
           );
     }

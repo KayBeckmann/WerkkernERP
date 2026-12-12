@@ -367,8 +367,38 @@ class WerkkernApiClient {
   static String _isoDate(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  Future<OnlineDocument> copyInvoice(String invoiceId) async =>
-      OnlineDocument.fromJson(_map(await _send('POST', '/documents/$invoiceId/copy')));
+  Future<OnlineDocument> copyInvoice(String invoiceId) => copyDocument(invoiceId);
+
+  /// „Kopie als neuen Entwurf“ (Kay 12.12.2026); [itemIds] wählt die
+  /// Positionen, ohne = alle.
+  Future<OnlineDocument> copyDocument(String id, {Set<String>? itemIds}) async =>
+      OnlineDocument.fromJson(_map(await _send('POST', '/documents/$id/copy',
+          body: itemIds == null ? null : {'itemIds': [...itemIds]})));
+
+  /// Schon in Aufträgen/Rechnungen verteilte Menge je Position (Dezimal
+  /// als String).
+  Future<Map<String, String>> documentAllocation(String id) async {
+    final allocated = _map(await _send('GET', '/documents/$id/allocation'))['allocated'] as Map<String, Object?>;
+    return {for (final e in allocated.entries) e.key: e.value as String};
+  }
+
+  /// Angebot aufteilen (Kay 12.12.2026). [targets]: je Nachfolger Zielart
+  /// und Menge je Positions-ID. Liefert die IDs der neuen Entwürfe.
+  /// [idempotencyKey] schützt einen wiederholten Versuch vor Dubletten.
+  Future<List<String>> splitDocument(
+    String id, {
+    required List<({String kind, Map<String, String> quantities})> targets,
+    bool reuse = false,
+    String? idempotencyKey,
+  }) async {
+    final result = _map(await _send('POST', '/documents/$id/split', idempotencyKey: idempotencyKey, body: {
+      'targets': [
+        for (final t in targets) {'kind': t.kind, 'quantities': t.quantities},
+      ],
+      'reuse': reuse,
+    }));
+    return [for (final d in result['documents'] as List) (d as Map<String, Object?>)['id'] as String];
+  }
 
   Future<OnlineDocument> setQuoteRejected(String id, {required int version, required bool rejected}) async =>
       OnlineDocument.fromJson(_map(await _send('PUT', '/documents/$id/quote-rejected',

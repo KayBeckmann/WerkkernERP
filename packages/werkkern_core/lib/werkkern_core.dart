@@ -24,3 +24,4 @@ export 'src/service_period.dart';
 export 'src/pdf_logo.dart';
 export 'src/pdf_branding.dart';
 export 'src/item_groups.dart';
+export 'src/document_split.dart';

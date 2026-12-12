@@ -826,6 +826,17 @@ class InvoiceItems extends Table {
       text().nullable().references(StaffRoles, #id, onDelete: KeyAction.setNull)();
   IntColumn get sortOrder => integer()();
 
+  /// Herkunft (Dokumentfluss-Nachtrag, Kay 12.12.2026): ID der Position
+  /// im Quellbeleg, aus der diese Position per Umwandeln oder Aufteilen
+  /// entstand. Damit zeigt das Angebot, wie viel jeder Position schon in
+  /// Nachfolgern steckt — auch wenn die Position dort geändert wurde.
+  /// Bewusst ohne Fremdschlüssel: die Quelle darf fehlen (Altdaten).
+  TextColumn get sourceItemId => text().nullable()();
+
+  /// Beim Aufteilen bewusst über die offene Menge hinaus erneut verwendet
+  /// (Kay 12.12.2026: „wird am Nachfolger vermerkt“).
+  BoolColumn get sourceReused => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 }

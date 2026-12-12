@@ -23,12 +23,15 @@ import 'package:werkkern_core/werkkern_core.dart'
         formatHours,
         normalizeServicePeriod,
         missingCompanyAddressFields,
+        copyableDocumentKinds,
+        splitTargetKinds,
         moveGroup,
         moveItemInGroup,
         orderedItemGroups,
         SiteSnapshot;
 
 import '../widgets/invoice_cancellation_dialog.dart';
+import '../widgets/document_copy_split_dialogs.dart';
 import '../widgets/item_group_controls.dart';
 import '../widgets/quote_customer_dialog.dart';
 import '../widgets/quote_status.dart';
@@ -125,6 +128,7 @@ class _EditableItem {
     this.groupLabel,
     this.staffRoleId,
     this.existingId,
+    this.sourceReused = false,
   });
 
   final InvoiceItemKind kind;
@@ -144,6 +148,10 @@ class _EditableItem {
   /// Rolle einer Stunden-Position (C3.4).
   final String? staffRoleId;
   final String? existingId;
+
+  /// Beim Aufteilen bewusst erneut verwendet (Kay 12.12.2026) — nur
+  /// Anzeige; das Repository behält die Herkunft über die ID.
+  final bool sourceReused;
 
   Money get grossBeforeDiscount => Money.fromCents(unitPriceCents).multiplyByQuantity(quantity);
 
@@ -253,6 +261,11 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   // Rechnung/Lieferschein sind keine Umwandlungs-Quellen und bleiben
   // wie bisher ab Finalisierung sofort gesperrt (siehe `_isLocked`).
   bool _hasBeenConverted = false;
+
+  /// Daraus entstandene Belege (Umwandeln, Aufteilen) — sichtbare
+  /// Übersicht (Dokumentfluss-Nachtrag, Kay 12.12.2026). Gutschriften
+  /// stehen in ihrer eigenen Liste.
+  List<Invoice> _successors = const [];
 
   // C13 Abschlagsrechnungen (Kay-Priorisierungsentscheidung 2026-10-17):
   // nur bei kind == invoice relevant und nur sichtbar, wenn die Firma das
@@ -472,7 +485,9 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       _isAdvancePayment = invoice.isAdvancePayment;
       _dueDate = invoice.dueDate;
       if (invoice.status == InvoiceStatus.finalized) {
-        _hasBeenConverted = (await invoiceRepo.listConvertedFrom(invoice.id)).isNotEmpty;
+        final successors = await invoiceRepo.listConvertedFrom(invoice.id);
+        _hasBeenConverted = successors.isNotEmpty;
+        _successors = [for (final d in successors) if (d.kind != DocumentKind.creditNote) d];
         if (invoice.kind == DocumentKind.invoice) {
           _creditNotes = await invoiceRepo.listCreditNotesForInvoice(invoice.id);
           _closed = await invoiceRepo.isClosed(invoice.id);
@@ -504,6 +519,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
             discountPercent: item.discountPercent,
             groupLabel: item.groupLabel,
             staffRoleId: item.staffRoleId,
+            sourceReused: item.sourceReused,
           ),
       ]);
     }
@@ -638,6 +654,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           groupLabel: old.groupLabel,
           staffRoleId: old.staffRoleId,
           existingId: old.existingId,
+          sourceReused: old.sourceReused,
         );
       } else {
         _items.add(_EditableItem(
@@ -679,6 +696,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       final index = _items.indexOf(item);
       _items[index] = _EditableItem(
         existingId: item.existingId,
+        sourceReused: item.sourceReused,
         kind: result.kind,
         articleId: result.articleId,
         description: result.description,
@@ -1033,12 +1051,101 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft),
         ),
       );
+      await _reloadSuccessors();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Umwandeln nicht möglich: $e')),
         );
       }
+    }
+  }
+
+  Future<void> _reloadSuccessors() async {
+    final invoice = _currentInvoice;
+    if (invoice == null || !mounted) return;
+    final successors = await context.read<InvoiceRepository>().listConvertedFrom(invoice.id);
+    if (!mounted) return;
+    setState(() {
+      _hasBeenConverted = successors.isNotEmpty;
+      _successors = [for (final d in successors) if (d.kind != DocumentKind.creditNote) d];
+    });
+  }
+
+  static List<DialogItem> _dialogItems(List<InvoiceItem> items) => [
+        for (final i in items)
+          DialogItem(
+            id: i.id,
+            description: i.description,
+            quantity: Decimal.parse(i.quantity),
+            unit: i.unit,
+            groupLabel: i.groupLabel,
+            unitPriceCents: i.unitPriceCents,
+            vatRatePercent: i.vatRatePercent,
+            discountPercent: i.discountPercent,
+          ),
+      ];
+
+  /// „Kopie als neuen Entwurf“ (Kay 12.12.2026): Positionen wählen, dann
+  /// den neuen Entwurf öffnen. Kopiert wird der gespeicherte Stand.
+  Future<void> _copyAsDraft() async {
+    final invoice = _currentInvoice;
+    if (invoice == null || _saving) return;
+    final repo = context.read<InvoiceRepository>();
+    final items = await repo.itemsFor(invoice.id);
+    if (!mounted) return;
+    final selected = await showCopyItemsDialog(
+      context,
+      title: '${DocumentLabels.title(_kind)} kopieren',
+      items: _dialogItems(items),
+    );
+    if (selected == null || !mounted) return;
+    try {
+      final draft = await repo.copyAsDraft(companyId: invoice.companyId, sourceId: invoice.id, itemIds: selected);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: draft)),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Kopieren nicht möglich: $e')));
+    }
+  }
+
+  /// Angebot auf mehrere Auftrags-/Rechnungsentwürfe aufteilen (Kay
+  /// 12.12.2026). Die Entwürfe erscheinen danach in der Nachfolgerliste.
+  Future<void> _splitDocument() async {
+    final invoice = _currentInvoice;
+    if (invoice == null || _saving) return;
+    final repo = context.read<InvoiceRepository>();
+    final items = await repo.itemsFor(invoice.id);
+    final allocated = await repo.allocationFor(companyId: invoice.companyId, sourceId: invoice.id);
+    if (!mounted) return;
+    final result = await showSplitDialog(
+      context,
+      items: _dialogItems(items),
+      allocated: allocated,
+      targetLabels: {
+        for (final kind in splitTargetKinds[_kind.name] ?? const <String>{})
+          if (allowedConversionTargets[_kind]?.contains(DocumentKind.values.byName(kind)) ?? false)
+            kind: DocumentLabels.title(DocumentKind.values.byName(kind)),
+      },
+    );
+    if (result == null || !mounted) return;
+    try {
+      final created = await repo.splitDocument(
+        companyId: invoice.companyId,
+        sourceId: invoice.id,
+        targets: result.targets,
+        reuse: result.reuse,
+      );
+      await _reloadSuccessors();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${created.length} Entwürfe angelegt — siehe „Folgedokumente“.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Aufteilen nicht möglich: $e')));
     }
   }
 
@@ -1676,6 +1783,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           discountPercent: _items[i].discountPercent,
           groupLabel: _items[i].groupLabel,
           sortOrder: i,
+          sourceReused: false,
         ),
     ];
 
@@ -1911,6 +2019,11 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                       padding: const EdgeInsets.only(left: 6),
                       child: Chip(label: Text(role), visualDensity: VisualDensity.compact),
                     ),
+                  if (item.sourceReused)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Chip(label: Text('bewusst erneut verwendet'), visualDensity: VisualDensity.compact),
+                    ),
                   if (!isLocked) ItemMoveButtons(onUp: onUp, onDown: onDown),
                   if (!isLocked)
                     IconButton(
@@ -2015,6 +2128,18 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               icon: const Icon(Icons.mail_outline),
               tooltip: 'Per E-Mail senden',
               onPressed: _sendInvoiceByEmail,
+            ),
+          if (_currentInvoice != null && copyableDocumentKinds.contains(_kind.name))
+            IconButton(
+              icon: const Icon(Icons.copy_all_outlined),
+              tooltip: 'Kopie als neuen Entwurf',
+              onPressed: _saving ? null : _copyAsDraft,
+            ),
+          if (isFinalized && !(_currentInvoice?.quoteRejected ?? false) && splitTargetKinds.containsKey(_kind.name))
+            IconButton(
+              icon: const Icon(Icons.call_split),
+              tooltip: 'Aufteilen',
+              onPressed: _saving ? null : _splitDocument,
             ),
           if (isFinalized && !(_currentInvoice?.quoteRejected ?? false) && (allowedConversionTargets[_kind]?.isNotEmpty ?? false))
             PopupMenuButton<DocumentKind>(
@@ -2367,6 +2492,30 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                               InvoiceEditorScreen(customer: _customer, invoice: creditNote),
                         ),
                       ),
+                    ),
+                ],
+              ),
+            ),
+          if (_successors.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Folgedokumente', style: Theme.of(context).textTheme.titleSmall),
+                  for (final successor in _successors)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.subdirectory_arrow_right),
+                      title: Text('${DocumentLabels.title(successor.kind)} '
+                          '${successor.invoiceNumber ?? '(Entwurf)'}'),
+                      subtitle: Text(successor.status == InvoiceStatus.draft ? 'Entwurf' : 'finalisiert'),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => InvoiceEditorScreen(customer: _customer, invoice: successor)),
+                        );
+                        await _reloadSuccessors();
+                      },
                     ),
                 ],
               ),

@@ -62,6 +62,8 @@ Logo, Layout und dreispaltige Fußzeile gelten offline jetzt so wie online:
 | **Belegdatum änderbar, Leistungsdatum oder -zeitraum** (02.12.2026) | neu | neu | getestet (Speichern, Umwandlung, PDF beide Layouts, E-Rechnung KoSIT/Mustang) |
 | **Rechnungsanschrift und Standort/Leistungsort** (07.12.2026) | neu | neu | getestet (Schnappschuss, PDF beide Layouts, Auftrag mit Ansprechpartner vor Ort, E-Rechnung KoSIT/Mustang, Umzug mit byte-gleichem PDF) |
 | **Kapitel und Zusammenstellung im Nord-Briefbogen** (07.12.2026) | neu | neu (gleicher PDF-Baustein) | getestet (Nummerierung, Kapitelsumme, Zusammenstellung); klassisches Layout unverändert |
+| **Positionsgruppen zusammenhängend, Umsortieren** (12.12.2026) | neu | neu (gleiche Regel, gleicher PDF-Baustein) | getestet (Editor beide Modi, PDF beide Layouts, Seitenwechsel) |
+| **Kopie als neuen Entwurf, Angebot aufteilen** (12.12.2026) | neu | neu | getestet (Repository, Server In-Memory/PostgreSQL, Widget beide Modi, Umzug mit Herkunft) |
 | **Packungseinheit beim Lieferanten** (07.12.2026): Bestellung in Packungen, Bestand und Kundenbeleg in Stück, Preis netto/brutto | neu | neu | getestet (Kalkulation, Wareneingang, Beleg je Steuersatz, Bestellvorschlag; In-Memory und PostgreSQL) |
 | E-Rechnung (ZUGFeRD/XRechnung) | ja | ja | Code; das Logo ändert nur die Ansicht, nicht die XML |
 | Teilen/Download, Mailanhang | ja | ja | Code |
