@@ -142,12 +142,14 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   wiederholter Überschrift weiter. Archivierte PDF-Fassungen bleiben, wie
   sie ausgestellt wurden.
 - **Kopie als neuen Entwurf:** Jeder Beleg außer der Gutschrift lässt sich
-  kopieren, auch ein Entwurf. Die Positionen sind wählbar. Die Kopie ist ein
+  kopieren, auch ein Entwurf. Die Positionen sind wählbar, ganze Gruppen per
+  Häkchen an der Gruppe. Die Kopie ist ein
   eigener Entwurf ab heute ohne Nummer, Status, PDF-Fassungen und ohne Bezug
   zum Original; Fristen werden ab heute neu gerechnet.
 - **Angebot aufteilen:** Ein finalisiertes Angebot lässt sich auf mehrere
   Auftrags- und/oder Rechnungsentwürfe verteilen, mit Menge je Position und
-  Nachfolger („Gruppe zuordnen“ übernimmt eine ganze Gruppe). Der Dialog zeigt
+  Nachfolger („Gruppe zuordnen“ übernimmt eine ganze Gruppe oder lässt sie mit
+  „Gruppe nicht übernehmen“ ganz weg). Der Dialog zeigt
   je Position, wie viel schon in Folgebelegen steckt, und was noch nicht
   zugeordnet ist. Mehr als die offene Menge geht nur mit „bewusst erneut
   verwenden“; die Position trägt dann diese Markierung. Alle Entwürfe
