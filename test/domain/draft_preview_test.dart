@@ -34,7 +34,7 @@ void main() {
     final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Kundin');
     final items = [
       InvoiceItem(id: 'i1', invoiceId: 'preview', kind: InvoiceItemKind.text, description: 'Leistung',
-          quantity: Decimal.one.toString(), unitPriceCents: 10000, vatRatePercent: 19, discountPercent: 0, sortOrder: 0),
+          quantity: Decimal.one.toString(), unitPriceCents: 10000, vatRatePercent: 19, discountPercent: 0, sortOrder: 0, sourceReused: false),
     ];
     final now = DateTime(2026, 11, 26);
 
@@ -64,7 +64,7 @@ void main() {
     final customer = await CustomerRepository(db).create(companyId: company.id, name: 'Kundin');
     final items = [
       InvoiceItem(id: 'i1', invoiceId: 'preview', kind: InvoiceItemKind.text, description: 'Leistung',
-          quantity: Decimal.one.toString(), unitPriceCents: 10000, vatRatePercent: 19, discountPercent: 0, sortOrder: 0),
+          quantity: Decimal.one.toString(), unitPriceCents: 10000, vatRatePercent: 19, discountPercent: 0, sortOrder: 0, sourceReused: false),
     ];
     final now = DateTime(2026, 12, 8);
     Invoice draft({DateTime? end}) => draftPreviewInvoice(

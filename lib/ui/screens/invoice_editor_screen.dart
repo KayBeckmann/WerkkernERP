@@ -1676,6 +1676,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
           discountPercent: _items[i].discountPercent,
           groupLabel: _items[i].groupLabel,
           sortOrder: i,
+          sourceReused: false,
         ),
     ];
 

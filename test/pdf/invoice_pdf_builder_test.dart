@@ -124,6 +124,7 @@ void main() {
         discountPercent: discountPercent,
         groupLabel: null,
         sortOrder: 0,
+        sourceReused: false,
       );
 
   test('A3-Abnahme: PDF kann nur für eine finalisierte Rechnung erzeugt werden', () {
