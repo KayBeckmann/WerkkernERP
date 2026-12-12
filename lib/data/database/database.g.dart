@@ -15550,6 +15550,32 @@ class $InvoiceItemsTable extends InvoiceItems
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _sourceItemIdMeta = const VerificationMeta(
+    'sourceItemId',
+  );
+  @override
+  late final GeneratedColumn<String> sourceItemId = GeneratedColumn<String>(
+    'source_item_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceReusedMeta = const VerificationMeta(
+    'sourceReused',
+  );
+  @override
+  late final GeneratedColumn<bool> sourceReused = GeneratedColumn<bool>(
+    'source_reused',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("source_reused" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -15565,6 +15591,8 @@ class $InvoiceItemsTable extends InvoiceItems
     groupLabel,
     staffRoleId,
     sortOrder,
+    sourceItemId,
+    sourceReused,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -15676,6 +15704,24 @@ class $InvoiceItemsTable extends InvoiceItems
     } else if (isInserting) {
       context.missing(_sortOrderMeta);
     }
+    if (data.containsKey('source_item_id')) {
+      context.handle(
+        _sourceItemIdMeta,
+        sourceItemId.isAcceptableOrUnknown(
+          data['source_item_id']!,
+          _sourceItemIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_reused')) {
+      context.handle(
+        _sourceReusedMeta,
+        sourceReused.isAcceptableOrUnknown(
+          data['source_reused']!,
+          _sourceReusedMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -15739,6 +15785,14 @@ class $InvoiceItemsTable extends InvoiceItems
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      sourceItemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_item_id'],
+      ),
+      sourceReused: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}source_reused'],
+      )!,
     );
   }
 
@@ -15786,6 +15840,17 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
   /// Satzänderung der Rolle ändert diese Position nicht.
   final String? staffRoleId;
   final int sortOrder;
+
+  /// Herkunft (Dokumentfluss-Nachtrag, Kay 12.12.2026): ID der Position
+  /// im Quellbeleg, aus der diese Position per Umwandeln oder Aufteilen
+  /// entstand. Damit zeigt das Angebot, wie viel jeder Position schon in
+  /// Nachfolgern steckt — auch wenn die Position dort geändert wurde.
+  /// Bewusst ohne Fremdschlüssel: die Quelle darf fehlen (Altdaten).
+  final String? sourceItemId;
+
+  /// Beim Aufteilen bewusst über die offene Menge hinaus erneut verwendet
+  /// (Kay 12.12.2026: „wird am Nachfolger vermerkt“).
+  final bool sourceReused;
   const InvoiceItem({
     required this.id,
     required this.invoiceId,
@@ -15800,6 +15865,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
     this.groupLabel,
     this.staffRoleId,
     required this.sortOrder,
+    this.sourceItemId,
+    required this.sourceReused,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -15829,6 +15896,10 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
       map['staff_role_id'] = Variable<String>(staffRoleId);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || sourceItemId != null) {
+      map['source_item_id'] = Variable<String>(sourceItemId);
+    }
+    map['source_reused'] = Variable<bool>(sourceReused);
     return map;
   }
 
@@ -15853,6 +15924,10 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
           ? const Value.absent()
           : Value(staffRoleId),
       sortOrder: Value(sortOrder),
+      sourceItemId: sourceItemId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceItemId),
+      sourceReused: Value(sourceReused),
     );
   }
 
@@ -15877,6 +15952,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
       groupLabel: serializer.fromJson<String?>(json['groupLabel']),
       staffRoleId: serializer.fromJson<String?>(json['staffRoleId']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      sourceItemId: serializer.fromJson<String?>(json['sourceItemId']),
+      sourceReused: serializer.fromJson<bool>(json['sourceReused']),
     );
   }
   @override
@@ -15898,6 +15975,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
       'groupLabel': serializer.toJson<String?>(groupLabel),
       'staffRoleId': serializer.toJson<String?>(staffRoleId),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'sourceItemId': serializer.toJson<String?>(sourceItemId),
+      'sourceReused': serializer.toJson<bool>(sourceReused),
     };
   }
 
@@ -15915,6 +15994,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
     Value<String?> groupLabel = const Value.absent(),
     Value<String?> staffRoleId = const Value.absent(),
     int? sortOrder,
+    Value<String?> sourceItemId = const Value.absent(),
+    bool? sourceReused,
   }) => InvoiceItem(
     id: id ?? this.id,
     invoiceId: invoiceId ?? this.invoiceId,
@@ -15929,6 +16010,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
     groupLabel: groupLabel.present ? groupLabel.value : this.groupLabel,
     staffRoleId: staffRoleId.present ? staffRoleId.value : this.staffRoleId,
     sortOrder: sortOrder ?? this.sortOrder,
+    sourceItemId: sourceItemId.present ? sourceItemId.value : this.sourceItemId,
+    sourceReused: sourceReused ?? this.sourceReused,
   );
   InvoiceItem copyWithCompanion(InvoiceItemsCompanion data) {
     return InvoiceItem(
@@ -15957,6 +16040,12 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
           ? data.staffRoleId.value
           : this.staffRoleId,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      sourceItemId: data.sourceItemId.present
+          ? data.sourceItemId.value
+          : this.sourceItemId,
+      sourceReused: data.sourceReused.present
+          ? data.sourceReused.value
+          : this.sourceReused,
     );
   }
 
@@ -15975,7 +16064,9 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
           ..write('discountPercent: $discountPercent, ')
           ..write('groupLabel: $groupLabel, ')
           ..write('staffRoleId: $staffRoleId, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('sourceItemId: $sourceItemId, ')
+          ..write('sourceReused: $sourceReused')
           ..write(')'))
         .toString();
   }
@@ -15995,6 +16086,8 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
     groupLabel,
     staffRoleId,
     sortOrder,
+    sourceItemId,
+    sourceReused,
   );
   @override
   bool operator ==(Object other) =>
@@ -16012,7 +16105,9 @@ class InvoiceItem extends DataClass implements Insertable<InvoiceItem> {
           other.discountPercent == this.discountPercent &&
           other.groupLabel == this.groupLabel &&
           other.staffRoleId == this.staffRoleId &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.sourceItemId == this.sourceItemId &&
+          other.sourceReused == this.sourceReused);
 }
 
 class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
@@ -16029,6 +16124,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
   final Value<String?> groupLabel;
   final Value<String?> staffRoleId;
   final Value<int> sortOrder;
+  final Value<String?> sourceItemId;
+  final Value<bool> sourceReused;
   final Value<int> rowid;
   const InvoiceItemsCompanion({
     this.id = const Value.absent(),
@@ -16044,6 +16141,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
     this.groupLabel = const Value.absent(),
     this.staffRoleId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.sourceItemId = const Value.absent(),
+    this.sourceReused = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InvoiceItemsCompanion.insert({
@@ -16060,6 +16159,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
     this.groupLabel = const Value.absent(),
     this.staffRoleId = const Value.absent(),
     required int sortOrder,
+    this.sourceItemId = const Value.absent(),
+    this.sourceReused = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        invoiceId = Value(invoiceId),
@@ -16083,6 +16184,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
     Expression<String>? groupLabel,
     Expression<String>? staffRoleId,
     Expression<int>? sortOrder,
+    Expression<String>? sourceItemId,
+    Expression<bool>? sourceReused,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -16099,6 +16202,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
       if (groupLabel != null) 'group_label': groupLabel,
       if (staffRoleId != null) 'staff_role_id': staffRoleId,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (sourceItemId != null) 'source_item_id': sourceItemId,
+      if (sourceReused != null) 'source_reused': sourceReused,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -16117,6 +16222,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
     Value<String?>? groupLabel,
     Value<String?>? staffRoleId,
     Value<int>? sortOrder,
+    Value<String?>? sourceItemId,
+    Value<bool>? sourceReused,
     Value<int>? rowid,
   }) {
     return InvoiceItemsCompanion(
@@ -16133,6 +16240,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
       groupLabel: groupLabel ?? this.groupLabel,
       staffRoleId: staffRoleId ?? this.staffRoleId,
       sortOrder: sortOrder ?? this.sortOrder,
+      sourceItemId: sourceItemId ?? this.sourceItemId,
+      sourceReused: sourceReused ?? this.sourceReused,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -16181,6 +16290,12 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (sourceItemId.present) {
+      map['source_item_id'] = Variable<String>(sourceItemId.value);
+    }
+    if (sourceReused.present) {
+      map['source_reused'] = Variable<bool>(sourceReused.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -16203,6 +16318,8 @@ class InvoiceItemsCompanion extends UpdateCompanion<InvoiceItem> {
           ..write('groupLabel: $groupLabel, ')
           ..write('staffRoleId: $staffRoleId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('sourceItemId: $sourceItemId, ')
+          ..write('sourceReused: $sourceReused, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -42868,6 +42985,8 @@ typedef $$InvoiceItemsTableCreateCompanionBuilder =
       Value<String?> groupLabel,
       Value<String?> staffRoleId,
       required int sortOrder,
+      Value<String?> sourceItemId,
+      Value<bool> sourceReused,
       Value<int> rowid,
     });
 typedef $$InvoiceItemsTableUpdateCompanionBuilder =
@@ -42885,6 +43004,8 @@ typedef $$InvoiceItemsTableUpdateCompanionBuilder =
       Value<String?> groupLabel,
       Value<String?> staffRoleId,
       Value<int> sortOrder,
+      Value<String?> sourceItemId,
+      Value<bool> sourceReused,
       Value<int> rowid,
     });
 
@@ -43001,6 +43122,16 @@ class $$InvoiceItemsTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceItemId => $composableBuilder(
+    column: $table.sourceItemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get sourceReused => $composableBuilder(
+    column: $table.sourceReused,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -43133,6 +43264,16 @@ class $$InvoiceItemsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sourceItemId => $composableBuilder(
+    column: $table.sourceItemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get sourceReused => $composableBuilder(
+    column: $table.sourceReused,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$InvoicesTableOrderingComposer get invoiceId {
     final $$InvoicesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -43252,6 +43393,16 @@ class $$InvoiceItemsTableAnnotationComposer
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
+  GeneratedColumn<String> get sourceItemId => $composableBuilder(
+    column: $table.sourceItemId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get sourceReused => $composableBuilder(
+    column: $table.sourceReused,
+    builder: (column) => column,
+  );
+
   $$InvoicesTableAnnotationComposer get invoiceId {
     final $$InvoicesTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -43367,6 +43518,8 @@ class $$InvoiceItemsTableTableManager
                 Value<String?> groupLabel = const Value.absent(),
                 Value<String?> staffRoleId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> sourceItemId = const Value.absent(),
+                Value<bool> sourceReused = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoiceItemsCompanion(
                 id: id,
@@ -43382,6 +43535,8 @@ class $$InvoiceItemsTableTableManager
                 groupLabel: groupLabel,
                 staffRoleId: staffRoleId,
                 sortOrder: sortOrder,
+                sourceItemId: sourceItemId,
+                sourceReused: sourceReused,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -43399,6 +43554,8 @@ class $$InvoiceItemsTableTableManager
                 Value<String?> groupLabel = const Value.absent(),
                 Value<String?> staffRoleId = const Value.absent(),
                 required int sortOrder,
+                Value<String?> sourceItemId = const Value.absent(),
+                Value<bool> sourceReused = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoiceItemsCompanion.insert(
                 id: id,
@@ -43414,6 +43571,8 @@ class $$InvoiceItemsTableTableManager
                 groupLabel: groupLabel,
                 staffRoleId: staffRoleId,
                 sortOrder: sortOrder,
+                sourceItemId: sourceItemId,
+                sourceReused: sourceReused,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
