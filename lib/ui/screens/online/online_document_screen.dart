@@ -1069,6 +1069,9 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
             discountPercent: old.discountPercent,
             groupLabel: old.groupLabel,
             staffRoleId: old.staffRoleId,
+            id: old.id,
+            sourceItemId: old.sourceItemId,
+            sourceReused: old.sourceReused,
           );
       } else {
         _items = [
@@ -1107,7 +1110,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     );
     if (item == null) return;
     setState(() {
-      _items = [..._items]..[index] = item;
+      _items = [..._items]..[index] = item.withOriginOf(_items[index]);
       _dirty = true;
     });
   }

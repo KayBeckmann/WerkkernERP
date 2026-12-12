@@ -554,7 +554,7 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
 
   static const _itemColumns =
       'i.id, i.document_id, i.kind, i.article_id, i.description, i.quantity, i.unit_price_cents, i.vat_rate_percent, '
-      'i.unit, i.discount_percent, i.group_label, i.sort_order, i.staff_role_id';
+      'i.unit, i.discount_percent, i.group_label, i.sort_order, i.staff_role_id, i.source_item_id, i.source_reused';
 
   DocumentItem _toItem(ResultRow r) => DocumentItem(
         id: r[0] as String,
@@ -570,6 +570,8 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         groupLabel: r[10] as String?,
         sortOrder: r[11] as int,
         staffRoleId: r[12] as String?,
+        sourceItemId: r[13] as String?,
+        sourceReused: r[14] as bool,
       );
 
   @override
@@ -588,8 +590,9 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
       await s.execute(
         Sql.named(
           'INSERT INTO document_items (id, document_id, kind, article_id, description, quantity, unit_price_cents, '
-          'vat_rate_percent, unit, discount_percent, group_label, sort_order, staff_role_id) VALUES (@id, @documentId, '
-          '@kind, @articleId, @description, @quantity, @price, @vat, @unit, @discount, @groupLabel, @sortOrder, @role)',
+          'vat_rate_percent, unit, discount_percent, group_label, sort_order, staff_role_id, source_item_id, source_reused) '
+          'VALUES (@id, @documentId, @kind, @articleId, @description, @quantity, @price, @vat, @unit, @discount, '
+          '@groupLabel, @sortOrder, @role, @sourceItemId, @sourceReused)',
         ),
         parameters: {
           'id': i.id,
@@ -605,6 +608,8 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
           'groupLabel': i.groupLabel,
           'sortOrder': i.sortOrder,
           'role': i.staffRoleId,
+          'sourceItemId': i.sourceItemId,
+          'sourceReused': i.sourceReused,
         },
       );
     }
@@ -630,6 +635,27 @@ class PostgresBusinessRepository with _PostgresPdfArchive, _PostgresSuppliers, _
         if (cancellations.isNotEmpty) throw const BusinessConflict('Diese Rechnung wurde bereits storniert.');
       }
       await _insertDocumentTx(s, d, items);
+    });
+  }
+
+  @override
+  Future<void> createDocuments(
+    List<(Document, List<DocumentItem>)> documents, {
+    required String companyId,
+    required String sourceId,
+    required int expectedSourceVersion,
+  }) async {
+    await _db.runTx((s) async {
+      final source = await s.execute(
+        Sql.named('SELECT version, quote_rejected FROM documents WHERE company_id = @companyId AND id = @id FOR UPDATE'),
+        parameters: {'companyId': companyId, 'id': sourceId},
+      );
+      if (source.isEmpty || source.first[0] != expectedSourceVersion || source.first[1] == true) {
+        throw const BusinessConflict('Quelle wurde zwischenzeitlich geändert — bitte neu laden.');
+      }
+      for (final (d, items) in documents) {
+        await _insertDocumentTx(s, d, items);
+      }
     });
   }
 

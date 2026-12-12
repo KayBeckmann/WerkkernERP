@@ -591,6 +591,12 @@ class _Parser {
     // Reihenfolge stehen.
     for (final (i, d) in documents) {
       _assign('document', _R(d, 'documents[$i]').str('id'), 'documents[$i]');
+      // Positions-IDs ebenso, damit die Herkunft (sourceItemId, Kay
+      // 12.12.2026) auf die neuen IDs zeigt. Ältere Pakete haben keine.
+      for (final (j, item) in _listOf(d['items'], 'documents[$i].items')) {
+        final oldId = item['id'];
+        if (oldId is String) _assign('documentItem', oldId, 'documents[$i].items[$j]');
+      }
     }
     for (final (i, d) in documents) {
       final r = _R(d, 'documents[$i]');
@@ -684,8 +690,9 @@ class _Parser {
         final r = _R(item, '$path[$i]');
         final kind = r.str('kind');
         if (!itemKinds.contains(kind)) throw _Invalid('${r.path}: unbekannte Positionsart $kind.');
+        final oldId = r.optStr('id');
         return DocumentItem(
-          id: newId(),
+          id: (oldId == null ? null : _ids['documentItem']?[oldId]) ?? newId(),
           documentId: ownerId,
           kind: kind,
           articleId: _ref('article', r.optStr('articleId'), r.path),
@@ -698,6 +705,9 @@ class _Parser {
           groupLabel: r.optStr('groupLabel'),
           staffRoleId: kind == 'hours' ? _ref('staffRole', r.optStr('staffRoleId'), r.path) : null,
           sortOrder: r.optInt('sortOrder') ?? i,
+          // Unbekannte Herkunft (Quelle nicht im Paket) bleibt leer.
+          sourceItemId: _ids['documentItem']?[r.optStr('sourceItemId')],
+          sourceReused: r.boolean('sourceReused', fallback: false),
         );
       }(),
   ];

@@ -292,7 +292,12 @@ mixin _PostgresCompanyImport implements CompanyImportStore {
       'sort_order': i.sortOrder,
     };
     for (final i in data.documentItems) {
-      await insert('document_items', {...itemRow(i, 'document_id'), 'staff_role_id': i.staffRoleId});
+      await insert('document_items', {
+        ...itemRow(i, 'document_id'),
+        'staff_role_id': i.staffRoleId,
+        'source_item_id': i.sourceItemId,
+        'source_reused': i.sourceReused,
+      });
     }
     for (final v in data.vehicles) {
       await insert('vehicles', {

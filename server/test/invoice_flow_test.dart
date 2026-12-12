@@ -349,7 +349,8 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
     final draft = await post('/documents', {'customerId': customerId, 'items': orderItems});
     final conflict = throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 409));
     await expectLater(c.cancelInvoice(draft['id'] as String, version: draft['version'] as int), conflict);
-    await expectLater(c.copyInvoice(draft['id'] as String), conflict);
+    // Kopieren geht seit dem 12.12.2026 auch aus dem Entwurf (Kay).
+    expect((await c.copyInvoice(draft['id'] as String)).isDraft, isTrue);
     final original = await c.finalizeDocument(draft['id'] as String, version: draft['version'] as int);
     await expectLater(c.cancelInvoice(original.id, version: original.version - 1), conflict);
     expect((await c.document(original.id)).creditNotes, isEmpty);

@@ -67,6 +67,16 @@ abstract class BusinessRepository implements SupplierStore, FleetStore, StockSto
   /// [updateDraft]) nach der Umwandlung durchrutschen.
   Future<void> createDocument(Document document, List<DocumentItem> items, {int? expectedSourceVersion});
 
+  /// Mehrere Nachfolger einer Quelle in einer Transaktion (Aufteilen,
+  /// Kay 12.12.2026): alle oder keiner. Die Quelle wird gesperrt; geändert
+  /// oder abgelehnt → [BusinessConflict].
+  Future<void> createDocuments(
+    List<(Document, List<DocumentItem>)> documents, {
+    required String companyId,
+    required String sourceId,
+    required int expectedSourceVersion,
+  });
+
   /// Ersetzt Kopf + alle Positionen eines bearbeitbaren Dokuments
   /// (Entwurf, oder finalisiertes Angebot/Auftrag/Proforma ohne
   /// Umwandlung — siehe `isDocumentEditable`). Wirft [BusinessConflict]

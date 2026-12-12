@@ -53,7 +53,16 @@ final List<Future<void> Function(Session db)> _steps = [
   _step38CustomerSites,
   _step39PackagingUnits,
   _step40CustomerHourlyRates,
+  _step41ItemOrigin,
 ];
+
+/// Herkunft der Positionen beim Umwandeln/Aufteilen (Dokumentfluss-
+/// Nachtrag, Kay 12.12.2026): Quellposition und „bewusst erneut
+/// verwendet“. Bewusst ohne Fremdschlüssel — die Quelle darf fehlen.
+Future<void> _step41ItemOrigin(Session db) async {
+  await db.execute('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS source_item_id TEXT');
+  await db.execute('ALTER TABLE document_items ADD COLUMN IF NOT EXISTS source_reused BOOLEAN NOT NULL DEFAULT false');
+}
 
 /// Eigene Stundensätze je Kunde und Rolle (A5/C15-Nachtrag, Kay
 /// 07.12.2026): Vorrang vor dem Verrechnungssatz der Rolle; ohne Eintrag
