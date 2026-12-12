@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:uuid/uuid.dart';
 import 'package:werkkern_client/werkkern_client.dart';
 import 'package:werkkern_core/werkkern_core.dart';
 
@@ -11,6 +12,7 @@ import '../../../domain/services/online_session.dart';
 import '../../../pdf/dunning_letter_pdf_builder.dart';
 import '../../../pdf/online_document_pdf.dart';
 import '../../widgets/invoice_cancellation_dialog.dart';
+import '../../widgets/document_copy_split_dialogs.dart';
 import '../../widgets/item_group_controls.dart';
 import '../../widgets/quote_customer_dialog.dart';
 import '../../widgets/quote_status.dart';
@@ -796,6 +798,100 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     }
   }
 
+  List<DialogItem> _dialogItems(OnlineDocument document) => [
+        for (final i in document.items)
+          if (i.id != null)
+            DialogItem(
+              id: i.id!,
+              description: i.description,
+              quantity: Decimal.parse(i.quantity),
+              unit: i.unit,
+              groupLabel: i.groupLabel,
+              unitPriceCents: i.unitPriceCents,
+              vatRatePercent: i.vatRatePercent,
+              discountPercent: i.discountPercent,
+            ),
+      ];
+
+  /// „Kopie als neuen Entwurf“ (Kay 12.12.2026), wie offline: Positionen
+  /// wählen, dann den neuen Entwurf öffnen. Kopiert wird der gespeicherte
+  /// Stand.
+  Future<void> _copyAsDraft() async {
+    final document = _document;
+    if (document == null || _busy || _dirty) return;
+    final selected = await showCopyItemsDialog(
+      context,
+      title: '${onlineDocumentKindLabels[document.kind] ?? document.kind} kopieren',
+      items: _dialogItems(document),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final created = await _client.copyDocument(document.id, itemIds: selected);
+      if (!mounted) return;
+      _snack('Kopie als Entwurf angelegt.');
+      await _replaceWith(created.id);
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Angebot auf mehrere Auftrags-/Rechnungsentwürfe aufteilen (Kay
+  /// 12.12.2026), wie offline. Eine Operations-ID je Bestätigung schützt
+  /// einen wiederholten Versuch vor Dubletten.
+  Future<void> _splitDocument() async {
+    final document = _document;
+    if (document == null || _busy || _dirty) return;
+    final Map<String, Decimal> allocated;
+    try {
+      allocated = {
+        for (final e in (await _client.documentAllocation(document.id)).entries) e.key: Decimal.parse(e.value),
+      };
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+      return;
+    }
+    if (!mounted) return;
+    final result = await showSplitDialog(
+      context,
+      items: _dialogItems(document),
+      allocated: allocated,
+      targetLabels: {
+        for (final kind in splitTargetKinds[document.kind] ?? const <String>{})
+          if (onlineDocumentKindModules[kind] == null || widget.session.modules.contains(onlineDocumentKindModules[kind]))
+            kind: onlineDocumentKindLabels[kind] ?? kind,
+      },
+    );
+    if (result == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final created = await _client.splitDocument(
+        document.id,
+        targets: [
+          for (final t in result.targets)
+            (
+              kind: t.kind,
+              quantities: {
+                for (final e in t.quantities.entries)
+                  if (e.value > Decimal.zero) e.key: e.value.toString(),
+              },
+            ),
+        ],
+        reuse: result.reuse,
+        idempotencyKey: const Uuid().v4(),
+      );
+      if (!mounted) return;
+      _snack('${created.length} Entwürfe angelegt — siehe „Folgedokumente“.');
+      await _reload();
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggleQuoteRejected() async {
     if (_busy || _dirty || !_editable || !_serverActionsAllowed) return;
     final rejected = !_document!.quoteRejected;
@@ -1397,6 +1493,18 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
                     },
                   ),
         ),
+      if (session.can('invoices.write') && copyableDocumentKinds.contains(document.kind))
+        IconButton(
+          icon: const Icon(Icons.copy_all_outlined),
+          tooltip: 'Kopie als neuen Entwurf',
+          onPressed: _serverActionsAllowed && !_dirty && !_busy ? _copyAsDraft : null,
+        ),
+      if (finalized && !document.quoteRejected && session.can('invoices.write') && splitTargetKinds.containsKey(document.kind))
+        IconButton(
+          icon: const Icon(Icons.call_split),
+          tooltip: 'Aufteilen',
+          onPressed: followUps ? _splitDocument : null,
+        ),
       if (finalized && !document.quoteRejected && session.can('invoices.write') && targets.isNotEmpty)
         PopupMenuButton<String>(
           icon: const Icon(Icons.sync_alt_outlined),
@@ -1513,6 +1621,11 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
                     Padding(
                       padding: const EdgeInsets.only(left: 6),
                       child: Chip(label: Text(role.name), visualDensity: VisualDensity.compact),
+                    ),
+                  if (item.sourceReused)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Chip(label: Text('bewusst erneut verwendet'), visualDensity: VisualDensity.compact),
                     ),
                   if (editable) ItemMoveButtons(onUp: onUp, onDown: onDown),
                   if (editable)

@@ -60,7 +60,7 @@ void main() {
     expect(find.byKey(const Key('split-unassigned')), findsNothing);
     await tester.tap(find.text('Entwürfe anlegen'));
     await tester.pumpAndSettle();
-    expect(find.text('Daraus erstellt'), findsOneWidget);
+    expect(find.text('Folgedokumente'), findsOneWidget);
     expect(find.text('Auftrag (Entwurf)'), findsNWidgets(2));
 
     final orders = await tester.runAsync(() async {

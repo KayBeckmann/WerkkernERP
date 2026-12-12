@@ -1141,7 +1141,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       await _reloadSuccessors();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${created.length} Entwürfe angelegt — siehe „Daraus erstellt“.')),
+          SnackBar(content: Text('${created.length} Entwürfe angelegt — siehe „Folgedokumente“.')),
         );
       }
     } catch (e) {
@@ -2502,7 +2502,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Daraus erstellt', style: Theme.of(context).textTheme.titleSmall),
+                  Text('Folgedokumente', style: Theme.of(context).textTheme.titleSmall),
                   for (final successor in _successors)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
