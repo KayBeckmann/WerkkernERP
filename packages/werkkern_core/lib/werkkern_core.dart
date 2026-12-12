@@ -23,3 +23,4 @@ export 'src/quote_validity.dart';
 export 'src/service_period.dart';
 export 'src/pdf_logo.dart';
 export 'src/pdf_branding.dart';
+export 'src/item_groups.dart';

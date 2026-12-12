@@ -1,7 +1,9 @@
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:werkkernerp/data/database/database.dart';
+import 'package:werkkernerp/ui/widgets/item_group_controls.dart';
 import 'package:werkkernerp/main.dart';
 
 /// Kay-Nachtrag 2026-10-16: "Positionen ... nachträglich noch
@@ -117,6 +119,65 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Bad'), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'A3-Nachtrag: nachträglich eingefügter Artikel steht in seiner Gruppe, Umsortieren wird gespeichert',
+    (tester) async {
+      tester.view.physicalSize = const Size(2400, 3600);
+      addTearDown(tester.view.resetPhysicalSize);
+      final db = _inMemoryDb();
+      await tester.pumpWidget(WerkkernErpApp(database: db));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Firma anlegen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Elektro Beckmann');
+      await tester.tap(find.text('Anlegen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kunden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kunde anlegen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Name *'), 'Testkunde');
+      await tester.tap(find.text('Anlegen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rechnungen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Neue Rechnung'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Testkunde'));
+      await tester.pumpAndSettle();
+
+      await _addItem(tester, description: 'Zuleitung', price: '10', group: 'Küche');
+      await _addItem(tester, description: 'Spiegelleuchte', price: '5', group: 'Bad');
+      await _addItem(tester, description: 'Herdanschluss', price: '20', group: 'Küche');
+
+      double y(String text) => tester.getTopLeft(find.text(text)).dy;
+      // Reihenfolge: Küche (Zuleitung, Herdanschluss), dann Bad.
+      expect(y('Küche'), lessThan(y('Zuleitung')));
+      expect(y('Zuleitung'), lessThan(y('Herdanschluss')));
+      expect(y('Herdanschluss'), lessThan(y('Bad')));
+      expect(y('Bad'), lessThan(y('Spiegelleuchte')));
+
+      // Herdanschluss innerhalb der Küche nach oben, dann Bad vor Küche.
+      final herd = find.ancestor(of: find.text('Herdanschluss'), matching: find.byType(Card));
+      await tester.tap(find.descendant(of: herd, matching: find.byTooltip('Position nach oben')));
+      await tester.pumpAndSettle();
+      expect(y('Herdanschluss'), lessThan(y('Zuleitung')));
+      final badHeader = find.ancestor(of: find.text('Bad'), matching: find.byType(ItemGroupHeader));
+      await tester.tap(find.descendant(of: badHeader, matching: find.byTooltip('Gruppe nach oben')));
+      await tester.pumpAndSettle();
+      expect(y('Spiegelleuchte'), lessThan(y('Herdanschluss')));
+
+      await tester.tap(find.byTooltip('Entwurf speichern'));
+      await tester.pumpAndSettle();
+      final items = await tester.runAsync(() => (db.select(db.invoiceItems)
+            ..orderBy([(i) => OrderingTerm.asc(i.sortOrder)]))
+          .get());
+      expect([for (final i in items!) i.description], ['Spiegelleuchte', 'Herdanschluss', 'Zuleitung']);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
     },
   );
 }

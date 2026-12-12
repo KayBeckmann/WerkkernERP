@@ -11,6 +11,7 @@ import '../../../domain/services/online_session.dart';
 import '../../../pdf/dunning_letter_pdf_builder.dart';
 import '../../../pdf/online_document_pdf.dart';
 import '../../widgets/invoice_cancellation_dialog.dart';
+import '../../widgets/item_group_controls.dart';
 import '../../widgets/quote_customer_dialog.dart';
 import '../../widgets/quote_status.dart';
 import '../../widgets/barcode_scanner.dart';
@@ -1476,7 +1477,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
 
   /// Positionskarte wie offline: Typ-Symbol, Menge × Preis, Steuersatz,
   /// Zeilenbetrag brutto, Rabatt als eigene Zeile.
-  Widget _buildItemCard(int index) {
+  Widget _buildItemCard(int index, {VoidCallback? onUp, VoidCallback? onDown}) {
     final item = _items[index];
     final quantity = item.quantity.replaceAll('.', ',');
     final quantityLabel = item.unit == null ? quantity : '$quantity ${item.unit}';
@@ -1510,6 +1511,7 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
                       padding: const EdgeInsets.only(left: 6),
                       child: Chip(label: Text(role.name), visualDensity: VisualDensity.compact),
                     ),
+                  if (editable) ItemMoveButtons(onUp: onUp, onDown: onDown),
                   if (editable)
                     IconButton(
                       tooltip: 'Position entfernen',
@@ -1564,17 +1566,13 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
     final editable = _editable;
     final totals = _totals;
 
-    // Positionen nach Gruppe (ungruppierte zuletzt), wie offline.
-    final groups = <String?, List<int>>{};
-    for (final (index, item) in _items.indexed) {
-      groups.putIfAbsent(item.groupLabel, () => []).add(index);
-    }
-    final orderedKeys = groups.keys.toList()
-      ..sort((a, b) {
-        if (a == null) return 1;
-        if (b == null) return -1;
-        return a.compareTo(b);
-      });
+    // A3-Nachtrag (Kay 12.12.2026): Gruppen wie offline und im PDF nach
+    // ihrer ersten Position, ungruppierte zuletzt.
+    final groups = orderedItemGroups([for (var i = 0; i < _items.length; i++) i], (int i) => _items[i].groupLabel);
+    final namedGroups = groups.where((g) => g.label != null).length;
+    String? labelAt(int i) => _items[i].groupLabel;
+    void reorder(List<int> order) => setState(() => _items = [for (final i in order) _items[i]]);
+    final allIndexes = [for (var i = 0; i < _items.length; i++) i];
 
     final level = finalized && document.kind == 'invoice' && _dunningConfig != null
         ? dunningLevelForDue(
@@ -1901,18 +1899,30 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
           ),
         const SizedBox(height: 16),
         if (_items.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('Noch keine Positionen.')),
-        for (final key in orderedKeys) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(key ?? 'Ohne Gruppe', style: theme.textTheme.titleSmall),
+        for (final (groupIndex, group) in groups.indexed) ...[
+          ItemGroupHeader(
+            label: group.label,
+            onUp: !editable || group.label == null || groupIndex == 0
+                ? null
+                : () => reorder(moveGroup(allIndexes, group.label!, -1, labelAt)),
+            onDown: !editable || group.label == null || groupIndex >= namedGroups - 1
+                ? null
+                : () => reorder(moveGroup(allIndexes, group.label!, 1, labelAt)),
           ),
-          for (final index in groups[key]!) _buildItemCard(index),
+          for (final (position, index) in group.items.indexed)
+            _buildItemCard(
+              index,
+              onUp: !editable || position == 0 ? null : () => reorder(moveItemInGroup(allIndexes, index, -1, labelAt)),
+              onDown: !editable || position == group.items.length - 1
+                  ? null
+                  : () => reorder(moveItemInGroup(allIndexes, index, 1, labelAt)),
+            ),
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 4, right: 8),
             child: Align(
               alignment: Alignment.centerRight,
               child: Text(
-                'Gruppensumme: ${_totalsOf([for (final i in groups[key]!) _items[i]]).totalGross}',
+                'Gruppensumme: ${_totalsOf([for (final i in group.items) _items[i]]).totalGross}',
                 style: theme.textTheme.bodySmall,
               ),
             ),
