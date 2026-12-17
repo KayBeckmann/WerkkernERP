@@ -74,6 +74,9 @@ class BookedHoursLine {
   final double vatRatePercent;
   final String? unit;
   final String? groupLabel;
+
+  /// Schlüssel für die Auswahl beim Umwandeln: Rollen-ID, `''` = ohne Rolle.
+  String get selectionKey => staffRoleId ?? '';
 }
 
 /// Verteilt gebuchte Ist-Stunden beim Umwandeln Auftrag → Rechnung (ohne

@@ -146,6 +146,13 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   Häkchen an der Gruppe. Die Kopie ist ein
   eigener Entwurf ab heute ohne Nummer, Status, PDF-Fassungen und ohne Bezug
   zum Original; Fristen werden ab heute neu gerechnet.
+- **Umwandeln mit Auswahl:** Beim Umwandeln zeigt ein Dialog alle
+  Positionen und Gruppen, alles angehakt; übernommen wird, was nicht aktiv
+  abgewählt ist. Gruppen bleiben erhalten. Beim Auftrag ohne Festpreis →
+  Rechnung bleiben die geplanten Stunden in ihren Gruppen; die gebuchten
+  Ist-Stunden je Rolle stehen zusätzlich im Dialog und werden nur übernommen,
+  wenn sie angehakt sind (bis 0.22.1 ersetzten sie die geplanten Stunden
+  automatisch und landeten alle in einer Gruppe).
 - **Angebot aufteilen:** Ein finalisiertes Angebot lässt sich auf mehrere
   Auftrags- und/oder Rechnungsentwürfe verteilen, mit Menge je Position und
   Nachfolger („Gruppe zuordnen“ übernimmt eine ganze Gruppe oder lässt sie mit
@@ -224,8 +231,9 @@ beschriebenen Umfang und durchgängig automatisiert getestet, aber:
   bekommen die Einheit „h“ und eine Rolle, deren Satz als Preis
   vorgeschlagen wird. Sobald es Rollen gibt, braucht jede Zeitbuchung eine.
   Auftrag und Rechnung zeigen geplant/gebucht je Rolle; aus einem Auftrag
-  ohne Festpreis wird je Rolle eine Ist-Stunden-Position (Preis aus der
-  Auftrags-Position dieser Rolle, sonst Verrechnungssatz).
+  ohne Festpreis lässt sich beim Umwandeln je Rolle eine Ist-Stunden-Position
+  zusätzlich anhaken (Preis aus der Auftrags-Position dieser Rolle, sonst
+  Verrechnungssatz).
 - **Eigene Stundensätze je Kunde** (Kay, 07.12.2026): in der
   Kundenansicht je Rolle ein eigener Satz, der Vorrang vor dem
   Verrechnungssatz der Rolle hat — bei der Stunden-Position als

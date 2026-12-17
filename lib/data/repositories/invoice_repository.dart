@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:werkkern_core/werkkern_core.dart'
     show
         BillingRole,
+        BookedHoursLine,
         PlannedHoursItem,
         SplitSourceItem,
         SplitTarget,
@@ -954,22 +955,28 @@ class InvoiceRepository {
   /// zurückgegeben — anders als bei [finalize] ist ein ungültiger
   /// Aufruf hier immer ein Programmfehler des Aufrufers, kein normaler
   /// "nichts zu tun"-Fall.
-  /// [timeEntryRepository] ist optional (`null` bei ausgeschaltetem
-  /// Zeiterfassungs-Modul oder in bestehenden Aufrufern, die das noch
-  /// nicht kennen) — ist er gesetzt UND wird ein Auftrag ohne Festpreis
-  /// (`!source.isFixedPrice`) in eine Rechnung gewandelt, ersetzt
-  /// [convertTo] alle Stunden-Positionen durch die tatsächlich gebuchten
-  /// Ist-Stunden (siehe Doc-Kommentar bei `Invoices.isFixedPrice`,
-  /// Nachtrag 2026-10-20: "Sofern keine Festpreise vereinbart sind,
-  /// müssen am Ende aber gebuchte Zeiten in die Rechnung überführt
-  /// werden") — **eine Position je Rolle** (C3.4, Kay 2026-11-03), Preis
-  /// aus der Auftrags-Position derselben Rolle, sonst Verrechnungssatz;
-  /// Regeln siehe `billBookedHoursByRole` in werkkern_core.
+  /// Übernommen wird standardmäßig **alles**; [itemIds] schränkt auf die
+  /// gewählten Quellpositionen ein (`null` = alle, Kay 17.12.2026: „default
+  /// alles übernommen, aktiv deaktivieren“).
+  ///
+  /// Auftrag ohne Festpreis → Rechnung (C3.2, Nachtrag 2026-10-20): die
+  /// geplanten Stunden-Positionen bleiben wie alle anderen in ihren
+  /// Gruppen. Die tatsächlich gebuchten Ist-Stunden — **eine Position je
+  /// Rolle** (C3.4, Kay 2026-11-03), Preis aus der Auftrags-Position
+  /// derselben Rolle, sonst Verrechnungssatz, siehe
+  /// `billBookedHoursByRole` — kommen nur dazu, wenn ihre Rolle in
+  /// [bookedHourRoles] steht (Schlüssel `BookedHoursLine.selectionKey`,
+  /// Vorschau über [bookedHoursPreview]). Bis 0.22.1 ersetzten sie die
+  /// geplanten Stunden still; dabei fielen Stunden-Gruppen weg (Kay
+  /// 17.12.2026). [timeEntryRepository] ist `null` bei ausgeschaltetem
+  /// Zeiterfassungs-Modul — dann gibt es keine Ist-Stunden.
   Future<Invoice> convertTo({
     required String companyId,
     required String sourceId,
     required DocumentKind targetKind,
     TimeEntryRepository? timeEntryRepository,
+    Set<String>? itemIds,
+    Set<String> bookedHourRoles = const {},
   }) async {
     return _db.transaction(() async {
       final source = await findById(companyId: companyId, id: sourceId);
@@ -987,61 +994,26 @@ class InvoiceRepository {
       }
 
       final sourceItems = await itemsFor(sourceId);
-
-      final billBookedHours = timeEntryRepository != null &&
-          source.kind == DocumentKind.order &&
-          targetKind == DocumentKind.invoice &&
-          !source.isFixedPrice &&
-          sourceItems.any((i) => i.kind == InvoiceItemKind.hours);
-
-      final newItems = <InvoiceItemInput>[];
-      for (final item in sourceItems) {
-        if (targetKind == DocumentKind.deliveryNote && item.kind == InvoiceItemKind.hours) {
-          continue; // Lieferschein enthält nie Stunden (bestehende Regel).
-        }
-        if (billBookedHours && item.kind == InvoiceItemKind.hours) continue;
-        newItems.add(
-          InvoiceItemInput(
-            kind: item.kind,
-            articleId: item.articleId,
-            description: item.description,
-            quantity: Decimal.parse(item.quantity),
-            unitPriceCents: item.unitPriceCents,
-            vatRatePercent: item.vatRatePercent,
-            unit: item.unit,
-            discountPercent: item.discountPercent,
-            groupLabel: item.groupLabel,
-            staffRoleId: item.staffRoleId,
-            sourceItemId: item.id,
-          ),
-        );
-      }
-      if (billBookedHours) {
-        final bookedByRole = <String?, Decimal>{};
-        for (final entry in await timeEntryRepository.listForInvoice(sourceId)) {
-          bookedByRole[entry.staffRoleId] =
-              (bookedByRole[entry.staffRoleId] ?? Decimal.zero) + Decimal.parse(entry.hours.toString());
-        }
-        final roles = await (_db.select(_db.staffRoles)..where((r) => r.companyId.equals(companyId))).get();
-        final lines = billBookedHoursByRole(
-          bookedHoursByRole: bookedByRole,
-          plannedItems: [
-            for (final item in sourceItems.where((i) => i.kind == InvoiceItemKind.hours))
-              PlannedHoursItem(
-                staffRoleId: item.staffRoleId,
-                unitPriceCents: item.unitPriceCents,
-                vatRatePercent: item.vatRatePercent,
-                unit: item.unit,
-                groupLabel: item.groupLabel,
-              ),
-          ],
-          roles: [
-            for (final r in roles) BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingRateCents),
-          ],
-          // Eigene Sätze des Kunden haben Vorrang (Kay, 07.12.2026).
-          customerRates: await CustomerHourlyRateRepository(_db).ratesFor(companyId: companyId, customerId: source.customerId),
-        );
-        for (final line in lines) {
+      final newItems = <InvoiceItemInput>[
+        for (final item in convertibleItems(sourceItems, targetKind))
+          if (itemIds == null || itemIds.contains(item.id))
+            InvoiceItemInput(
+              kind: item.kind,
+              articleId: item.articleId,
+              description: item.description,
+              quantity: Decimal.parse(item.quantity),
+              unitPriceCents: item.unitPriceCents,
+              vatRatePercent: item.vatRatePercent,
+              unit: item.unit,
+              discountPercent: item.discountPercent,
+              groupLabel: item.groupLabel,
+              staffRoleId: item.staffRoleId,
+              sourceItemId: item.id,
+            ),
+      ];
+      if (bookedHourRoles.isNotEmpty && timeEntryRepository != null) {
+        for (final line in await _bookedHoursLines(source, sourceItems, targetKind, timeEntryRepository)) {
+          if (!bookedHourRoles.contains(line.selectionKey)) continue;
           newItems.add(
             InvoiceItemInput(
               kind: InvoiceItemKind.hours,
@@ -1056,9 +1028,73 @@ class InvoiceRepository {
           );
         }
       }
+      if (newItems.isEmpty) throw StateError('Keine Positionen zum Übernehmen gewählt.');
 
       return _insertSuccessor(source, targetKind, newItems);
     });
+  }
+
+  /// Positionen, die eine Umwandlung nach [targetKind] überhaupt
+  /// übernehmen kann: ein Lieferschein enthält nie Stunden (bestehende
+  /// Regel).
+  static List<InvoiceItem> convertibleItems(List<InvoiceItem> items, DocumentKind targetKind) => [
+        for (final item in items)
+          if (!(targetKind == DocumentKind.deliveryNote && item.kind == InvoiceItemKind.hours)) item,
+      ];
+
+  /// Gebuchte Ist-Stunden je Rolle, die beim Umwandeln von [sourceId] nach
+  /// [targetKind] zusätzlich angeboten werden — nur Auftrag ohne Festpreis
+  /// → Rechnung mit geplanten Stunden, nur Rollen mit gebuchter Zeit.
+  Future<List<BookedHoursLine>> bookedHoursPreview({
+    required String companyId,
+    required String sourceId,
+    required DocumentKind targetKind,
+    required TimeEntryRepository timeEntryRepository,
+  }) async {
+    final source = await findById(companyId: companyId, id: sourceId);
+    if (source == null) return const [];
+    return _bookedHoursLines(source, await itemsFor(sourceId), targetKind, timeEntryRepository);
+  }
+
+  Future<List<BookedHoursLine>> _bookedHoursLines(
+    Invoice source,
+    List<InvoiceItem> sourceItems,
+    DocumentKind targetKind,
+    TimeEntryRepository timeEntryRepository,
+  ) async {
+    final plannedHours = sourceItems.where((i) => i.kind == InvoiceItemKind.hours).toList();
+    if (source.kind != DocumentKind.order ||
+        targetKind != DocumentKind.invoice ||
+        source.isFixedPrice ||
+        plannedHours.isEmpty) {
+      return const [];
+    }
+    final bookedByRole = <String?, Decimal>{};
+    for (final entry in await timeEntryRepository.listForInvoice(source.id)) {
+      bookedByRole[entry.staffRoleId] =
+          (bookedByRole[entry.staffRoleId] ?? Decimal.zero) + Decimal.parse(entry.hours.toString());
+    }
+    final roles = await (_db.select(_db.staffRoles)..where((r) => r.companyId.equals(source.companyId))).get();
+    final lines = billBookedHoursByRole(
+      bookedHoursByRole: bookedByRole,
+      plannedItems: [
+        for (final item in plannedHours)
+          PlannedHoursItem(
+            staffRoleId: item.staffRoleId,
+            unitPriceCents: item.unitPriceCents,
+            vatRatePercent: item.vatRatePercent,
+            unit: item.unit,
+            groupLabel: item.groupLabel,
+          ),
+      ],
+      roles: [
+        for (final r in roles) BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingRateCents),
+      ],
+      // Eigene Sätze des Kunden haben Vorrang (Kay, 07.12.2026).
+      customerRates: await CustomerHourlyRateRepository(_db).ratesFor(companyId: source.companyId, customerId: source.customerId),
+    );
+    // Die 0-h-Zeile „nichts gebucht“ bietet nichts an.
+    return [for (final line in lines) if (line.hours > Decimal.zero) line];
   }
 
   /// Nachfolger-Entwurf aus [source] (Umwandeln, Aufteilen): Kopfdaten

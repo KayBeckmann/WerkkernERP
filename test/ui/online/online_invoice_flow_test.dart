@@ -52,6 +52,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('In Rechnung umwandeln'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('item-selection-confirm')));
+      await tester.pumpAndSettle();
     }
 
     Future<void> finalize() async {

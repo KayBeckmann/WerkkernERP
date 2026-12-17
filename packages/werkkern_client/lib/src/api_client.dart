@@ -442,8 +442,28 @@ class WerkkernApiClient {
       })));
 
   /// Neuer Entwurf der Zielart aus einem finalisierten Dokument.
-  Future<OnlineDocument> convertDocument(String id, String targetKind) async =>
-      OnlineDocument.fromJson(_map(await _send('POST', '/documents/$id/convert', body: {'kind': targetKind})));
+  /// Umwandeln; ohne [itemIds] werden alle Positionen übernommen.
+  /// [bookedHours] wählt zusätzliche Ist-Stunden je Rolle (Schlüssel aus
+  /// [convertPreview]).
+  Future<OnlineDocument> convertDocument(
+    String id,
+    String targetKind, {
+    Set<String>? itemIds,
+    Set<String> bookedHours = const {},
+  }) async =>
+      OnlineDocument.fromJson(_map(await _send('POST', '/documents/$id/convert', body: {
+        'kind': targetKind,
+        if (itemIds != null) 'itemIds': itemIds.toList(),
+        if (bookedHours.isNotEmpty) 'bookedHours': bookedHours.toList(),
+      })));
+
+  /// Zusätzlich wählbare Ist-Stunden je Rolle fürs Umwandeln nach [targetKind].
+  Future<List<OnlineBookedHoursLine>> convertPreview(String id, String targetKind) async {
+    final body = _map(await _send('GET', '/documents/$id/convert-preview', query: {'kind': targetKind}));
+    return [
+      for (final l in (body['bookedHours'] as List? ?? const [])) OnlineBookedHoursLine.fromJson(l as Map<String, dynamic>),
+    ];
+  }
 
   Future<OnlineDocument> setPaid(String id, {required bool paid}) async =>
       OnlineDocument.fromJson(_map(await _send('POST', '/documents/$id/payment', body: {'paid': paid})));

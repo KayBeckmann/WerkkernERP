@@ -67,6 +67,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('In Rechnung umwandeln'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('item-selection-confirm')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Rechnung (Entwurf)'), findsOneWidget);
     // Breit: der Rechnungsentwurf steht rechts, der Auftrag links in der Liste.
     await tester.tap(find.textContaining('A-${yy}001').first);

@@ -59,7 +59,12 @@ void runCustomerHourlyRateTests(RepositoryFactory create) {
       await c.post('/time-entries', {'date': '2026-12-07', 'hours': hours, 'documentId': order['id'], 'staffRoleId': role});
     }
     await c.post('/documents/${order['id']}/finalize', {'version': order['version']});
-    final invoice = await c.post('/documents/${order['id']}/convert', {'kind': 'invoice'});
+    final preview = await c.get('/documents/${order['id']}/convert-preview', query: {'kind': 'invoice'});
+    final invoice = await c.post('/documents/${order['id']}/convert', {
+      'kind': 'invoice',
+      'itemIds': <String>[],
+      'bookedHours': [for (final l in (preview['bookedHours'] as List).cast<Map>()) l['key']],
+    });
     final prices = {
       for (final i in (invoice['items'] as List).cast<Map>())
         if (i['kind'] == 'hours') i['staffRoleId']: i['unitPriceCents'],

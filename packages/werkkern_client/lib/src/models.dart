@@ -996,3 +996,39 @@ class OnlineProjectDetail {
   final int? expenseCostCents;
   final int? resultCents;
 }
+
+/// Eine gebuchte Ist-Stunden-Zeile, die das Umwandeln Auftrag → Rechnung
+/// zusätzlich anbietet (Kay 17.12.2026).
+class OnlineBookedHoursLine {
+  const OnlineBookedHoursLine({
+    required this.key,
+    required this.description,
+    required this.hours,
+    required this.unitPriceCents,
+    required this.vatRatePercent,
+    this.staffRoleId,
+    this.unit,
+    this.groupLabel,
+  });
+
+  factory OnlineBookedHoursLine.fromJson(Map<String, dynamic> json) => OnlineBookedHoursLine(
+        key: json['key'] as String,
+        staffRoleId: json['staffRoleId'] as String?,
+        description: json['description'] as String,
+        hours: json['hours'] as String,
+        unitPriceCents: json['unitPriceCents'] as int,
+        vatRatePercent: (json['vatRatePercent'] as num).toDouble(),
+        unit: json['unit'] as String?,
+        groupLabel: json['groupLabel'] as String?,
+      );
+
+  /// Auswahl-Schlüssel: Rollen-ID, `''` = ohne Rolle.
+  final String key;
+  final String? staffRoleId;
+  final String description;
+  final String hours;
+  final int unitPriceCents;
+  final double vatRatePercent;
+  final String? unit;
+  final String? groupLabel;
+}

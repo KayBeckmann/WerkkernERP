@@ -88,6 +88,7 @@ class BusinessRoutes {
     router.delete('/documents/<id>', _deleteDocument);
     router.post('/documents/<id>/finalize', _finalizeDocument);
     router.post('/documents/<id>/convert', _convertDocument);
+    router.get('/documents/<id>/convert-preview', _convertPreview);
     router.post('/documents/<id>/credit-note', _createCreditNote);
     router.post('/documents/<id>/cancel', _cancelInvoice);
     router.post('/documents/<id>/copy', _copyDocument);
@@ -1370,48 +1371,27 @@ class BusinessRoutes {
       return jsonError('Umwandlung von ${source.kind} nach $targetKind ist nicht erlaubt.', status: 409);
     }
 
+    // Standardmäßig wird alles übernommen (Kay 17.12.2026); `itemIds`
+    // schränkt auf gewählte Quellpositionen ein. Ist-Stunden je Rolle
+    // kommen nur dazu, wenn ihre Rolle in `bookedHours` steht (Schlüssel
+    // `BookedHoursLine.selectionKey`, Vorschau: GET …/convert-preview) —
+    // die geplanten Stunden bleiben wie offline in ihren Gruppen.
+    final itemIds = (body['itemIds'] as List?)?.cast<String>().toSet();
+    final bookedHourRoles = ((body['bookedHours'] as List?) ?? const []).cast<String>().toSet();
+
     final now = DateTime.now().toUtc();
     final newId = _uuid.v4();
     final sourceItems = await business.itemsFor(companyId, id);
-    // C3.2 Zeit und Material: Auftrag ohne Festpreis -> Rechnung ersetzt
-    // die geplanten Stunden-Positionen durch die gebuchten Ist-Stunden,
-    // eine Position je Rolle (C3.4, `billBookedHoursByRole`) — wie
-    // offline, nur bei aktiver Zeiterfassung.
-    final hoursItems = sourceItems.where((i) => i.kind == 'hours').toList();
-    final timeAndMaterial = source.kind == 'order' &&
-        targetKind == 'invoice' &&
-        !source.isFixedPrice &&
-        hoursItems.isNotEmpty &&
-        (await _enabledModules(session)).contains('timeTracking');
-    var bookedLines = const <BookedHoursLine>[];
-    if (timeAndMaterial) {
-      final bookedByRole = <String?, Decimal>{};
-      for (final t in await business.listTimeEntries(companyId, documentId: id)) {
-        bookedByRole[t.staffRoleId] = (bookedByRole[t.staffRoleId] ?? Decimal.zero) + Decimal.parse(t.hours);
-      }
-      bookedLines = billBookedHoursByRole(
-        bookedHoursByRole: bookedByRole,
-        plannedItems: [
-          for (final i in hoursItems)
-            PlannedHoursItem(
-              staffRoleId: i.staffRoleId,
-              unitPriceCents: i.unitPriceCents,
-              vatRatePercent: i.vatRatePercent,
-              unit: i.unit,
-              groupLabel: i.groupLabel,
-            ),
-        ],
-        roles: [
-          for (final r in await business.listStaffRoles(companyId))
-            BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingCents),
-        ],
-        customerRates: await business.customerHourlyRates(companyId, source.customerId),
-      );
-    }
+    final bookedLines = bookedHourRoles.isEmpty
+        ? const <BookedHoursLine>[]
+        : [
+            for (final line in await _bookedHoursLines(session, source, targetKind, sourceItems))
+              if (bookedHourRoles.contains(line.selectionKey)) line,
+          ];
     var sortOrder = 0;
     final items = [
       for (final item in sourceItems)
-        if (!(targetKind == 'deliveryNote' && item.kind == 'hours') && !(timeAndMaterial && item.kind == 'hours'))
+        if (!(targetKind == 'deliveryNote' && item.kind == 'hours') && (itemIds == null || itemIds.contains(item.id)))
           DocumentItem(
             id: _uuid.v4(),
             documentId: newId,
@@ -1443,6 +1423,7 @@ class BusinessRoutes {
           sortOrder: sortOrder++,
         ),
     ];
+    if (items.isEmpty) return jsonError('Keine Positionen zum Übernehmen gewählt.', status: 409);
     final draft = Document(
       id: newId,
       companyId: companyId,
@@ -1483,6 +1464,78 @@ class BusinessRoutes {
     }
     await auth.audit(session, 'document.convert', targetKind, newId);
     return _documentResponse(companyId, draft, status: 201);
+  }
+
+  /// Gebuchte Ist-Stunden je Rolle, die das Umwandeln zusätzlich anbietet
+  /// (C3.2/C3.4): nur Auftrag ohne Festpreis → Rechnung mit geplanten
+  /// Stunden und aktiver Zeiterfassung, nur Rollen mit gebuchter Zeit.
+  Future<List<BookedHoursLine>> _bookedHoursLines(
+    AuthContext session,
+    Document source,
+    String targetKind,
+    List<DocumentItem> sourceItems,
+  ) async {
+    final companyId = source.companyId;
+    final hoursItems = sourceItems.where((i) => i.kind == 'hours').toList();
+    if (source.kind != 'order' ||
+        targetKind != 'invoice' ||
+        source.isFixedPrice ||
+        hoursItems.isEmpty ||
+        !(await _enabledModules(session)).contains('timeTracking')) {
+      return const [];
+    }
+    final bookedByRole = <String?, Decimal>{};
+    for (final t in await business.listTimeEntries(companyId, documentId: source.id)) {
+      bookedByRole[t.staffRoleId] = (bookedByRole[t.staffRoleId] ?? Decimal.zero) + Decimal.parse(t.hours);
+    }
+    final lines = billBookedHoursByRole(
+      bookedHoursByRole: bookedByRole,
+      plannedItems: [
+        for (final i in hoursItems)
+          PlannedHoursItem(
+            staffRoleId: i.staffRoleId,
+            unitPriceCents: i.unitPriceCents,
+            vatRatePercent: i.vatRatePercent,
+            unit: i.unit,
+            groupLabel: i.groupLabel,
+          ),
+      ],
+      roles: [
+        for (final r in await business.listStaffRoles(companyId))
+          BillingRole(id: r.id, name: r.name, billingRateCents: r.hourlyBillingCents),
+      ],
+      customerRates: await business.customerHourlyRates(companyId, source.customerId),
+    );
+    // Die 0-h-Zeile „nichts gebucht“ bietet nichts an.
+    return [for (final line in lines) if (line.hours > Decimal.zero) line];
+  }
+
+  /// Vorschau fürs Umwandeln (`?kind=invoice`): die zusätzlich wählbaren
+  /// Ist-Stunden je Rolle.
+  Future<Response> _convertPreview(Request request, String id) async {
+    final check = await auth.requirePermission(request, 'invoices.read');
+    if (check.error != null) return check.error!;
+    final source = await business.findDocument(check.auth!.session.companyId, id);
+    if (source == null) return jsonError('Dokument nicht gefunden.', status: 404);
+    final kindCheck = await _requireDocumentPermission(request, 'invoices.read', source.kind);
+    if (kindCheck.error != null) return kindCheck.error!;
+    final targetKind = request.url.queryParameters['kind'] ?? '';
+    final lines = await _bookedHoursLines(check.auth!, source, targetKind, await business.itemsFor(source.companyId, id));
+    return jsonOk({
+      'bookedHours': [
+        for (final l in lines)
+          {
+            'key': l.selectionKey,
+            'staffRoleId': l.staffRoleId,
+            'description': l.description,
+            'hours': l.hours.toString(),
+            'unitPriceCents': l.unitPriceCents,
+            'vatRatePercent': l.vatRatePercent,
+            'unit': l.unit,
+            'groupLabel': l.groupLabel,
+          },
+      ],
+    });
   }
 
   /// Zahlungseingang erfassen/zurücknehmen (`{"paid": true|false}`) —

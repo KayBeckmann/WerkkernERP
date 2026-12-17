@@ -80,6 +80,19 @@ void main() {
     await tester.tap(find.text('In Rechnung umwandeln'));
     await tester.pumpAndSettle();
 
+    // Auswahl (Kay 17.12.2026): geplante Stunden angehakt, Ist-Stunden je
+    // Rolle zusätzlich und nicht angehakt. Hier nach Ist abrechnen.
+    bool? checked(String text) => tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, text)).value;
+    expect(checked('Monteur'), isTrue);
+    expect(checked('Monteur – geleistete Stunden (Ist-Zeit)'), isFalse);
+    expect(checked('Meister – geleistete Stunden (Ist-Zeit)'), isFalse);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Monteur'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Monteur – geleistete Stunden (Ist-Zeit)'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Meister – geleistete Stunden (Ist-Zeit)'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('item-selection-confirm')));
+    await tester.pumpAndSettle();
+
     expect(find.text('Monteur – geleistete Stunden (Ist-Zeit)'), findsOneWidget);
     expect(find.text('7.5 h × 60,00 € · 19 % MwSt.'), findsOneWidget);
     expect(find.text('Meister – geleistete Stunden (Ist-Zeit)'), findsOneWidget);

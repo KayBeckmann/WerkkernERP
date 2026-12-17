@@ -11,7 +11,7 @@ import 'package:werkkern_core/werkkern_core.dart'
         validateSplit;
 
 /// Dokumentfluss-Nachtrag (Kay 12.12.2026): Dialoge für „Kopie als neuen
-/// Entwurf“ und „Angebot aufteilen“ — offline und online gleich, die
+/// Entwurf“, „Umwandeln“ (17.12.2026) und „Angebot aufteilen“ — offline und online gleich, die
 /// Bildschirme liefern nur die Positionen und führen das Ergebnis aus.
 
 /// Eine Position, wie die Dialoge sie anzeigen.
@@ -45,18 +45,107 @@ String _formatQuantity(Decimal quantity, String? unit) {
 
 /// Positionen für die Kopie wählen. `null` = abgebrochen.
 Future<Set<String>?> showCopyItemsDialog(BuildContext context, {required String title, required List<DialogItem> items}) =>
-    showDialog<Set<String>>(context: context, builder: (_) => _CopyItemsDialog(title: title, items: items));
+    showItemSelectionDialog(
+      context,
+      title: title,
+      intro: 'Neuer Entwurf ab heute, ohne Nummer und ohne Bezug zum Original. '
+          'Kunde, Projekt, Mengen und Preise lassen sich danach ändern.',
+      confirmLabel: 'Kopie anlegen',
+      items: items,
+    );
 
-class _CopyItemsDialog extends StatefulWidget {
-  const _CopyItemsDialog({required this.title, required this.items});
-  final String title;
-  final List<DialogItem> items;
+/// Auswahl beim Umwandeln: Quellpositionen und Ist-Stunden-Schlüssel.
+typedef ConvertSelection = ({Set<String> itemIds, Set<String> bookedHours});
 
-  @override
-  State<_CopyItemsDialog> createState() => _CopyItemsDialogState();
+const _bookedPrefix = 'booked:';
+
+/// Umwandeln nach [targetLabel] (Kay 17.12.2026): alle Positionen
+/// angehakt, [bookedHours] (ID = `BookedHoursLine.selectionKey`)
+/// zusätzlich und nicht angehakt. `null` = abgebrochen.
+Future<ConvertSelection?> showConvertItemsDialog(
+  BuildContext context, {
+  required String targetLabel,
+  required List<DialogItem> items,
+  List<DialogItem> bookedHours = const [],
+}) async {
+  final selected = await showItemSelectionDialog(
+    context,
+    title: 'In $targetLabel umwandeln',
+    intro: 'Neuer Entwurf mit allen angehakten Positionen. Abwählen, was nicht übernommen werden soll — '
+        'eine Gruppe nimmt ihre Positionen mit.',
+    confirmLabel: 'Umwandeln',
+    items: items,
+    extras: [
+      for (final b in bookedHours)
+        DialogItem(
+          id: '$_bookedPrefix${b.id}',
+          description: b.description,
+          quantity: b.quantity,
+          unit: b.unit,
+          groupLabel: b.groupLabel,
+        ),
+    ],
+    extrasTitle: 'Gebuchte Ist-Stunden (zusätzlich)',
+    extrasHint: 'Aus der Zeiterfassung, eine Zeile je Rolle. Nur anhaken, wenn nach Ist abgerechnet wird — '
+        'dann die geplanten Stunden oben abwählen.',
+  );
+  if (selected == null) return null;
+  return (
+    itemIds: {for (final id in selected) if (!id.startsWith(_bookedPrefix)) id},
+    bookedHours: {for (final id in selected) if (id.startsWith(_bookedPrefix)) id.substring(_bookedPrefix.length)},
+  );
 }
 
-class _CopyItemsDialogState extends State<_CopyItemsDialog> {
+/// Positionen fürs Umwandeln wählen (Kay 17.12.2026): alles ist angehakt
+/// und wird nur durch aktives Abwählen weggelassen. [extras] (gebuchte
+/// Ist-Stunden) stehen darunter und sind **nicht** angehakt. Liefert die
+/// gewählten IDs aus beiden Listen; `null` = abgebrochen.
+Future<Set<String>?> showItemSelectionDialog(
+  BuildContext context, {
+  required String title,
+  required String intro,
+  required String confirmLabel,
+  required List<DialogItem> items,
+  List<DialogItem> extras = const [],
+  String extrasTitle = '',
+  String extrasHint = '',
+}) =>
+    showDialog<Set<String>>(
+      context: context,
+      builder: (_) => _ItemSelectionDialog(
+        title: title,
+        intro: intro,
+        confirmLabel: confirmLabel,
+        items: items,
+        extras: extras,
+        extrasTitle: extrasTitle,
+        extrasHint: extrasHint,
+      ),
+    );
+
+class _ItemSelectionDialog extends StatefulWidget {
+  const _ItemSelectionDialog({
+    required this.title,
+    required this.intro,
+    required this.confirmLabel,
+    required this.items,
+    required this.extras,
+    required this.extrasTitle,
+    required this.extrasHint,
+  });
+  final String title;
+  final String intro;
+  final String confirmLabel;
+  final List<DialogItem> items;
+  final List<DialogItem> extras;
+  final String extrasTitle;
+  final String extrasHint;
+
+  @override
+  State<_ItemSelectionDialog> createState() => _ItemSelectionDialogState();
+}
+
+class _ItemSelectionDialogState extends State<_ItemSelectionDialog> {
   late final Set<String> _selected = {for (final i in widget.items) i.id};
 
   /// `true` alle, `false` keine, `null` ein Teil der Positionen gewählt.
@@ -77,8 +166,7 @@ class _CopyItemsDialogState extends State<_CopyItemsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Neuer Entwurf ab heute, ohne Nummer und ohne Bezug zum Original. '
-                  'Kunde, Projekt, Mengen und Preise lassen sich danach ändern.'),
+              Text(widget.intro),
               for (final group in groups) ...[
                 // Gruppe an/aus nimmt alle ihre Positionen mit (Kay
                 // 12.12.2026); teilweise gewählt zeigt „–“.
@@ -108,6 +196,23 @@ class _CopyItemsDialogState extends State<_CopyItemsDialog> {
                     onChanged: (v) => setState(() => v! ? _selected.add(item.id) : _selected.remove(item.id)),
                   ),
               ],
+              if (widget.extras.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(widget.extrasTitle, style: Theme.of(context).textTheme.titleSmall),
+                ),
+                if (widget.extrasHint.isNotEmpty) Text(widget.extrasHint, style: Theme.of(context).textTheme.bodySmall),
+                for (final item in widget.extras)
+                  CheckboxListTile(
+                    key: Key('select-extra-${item.id}'),
+                    dense: true,
+                    contentPadding: const EdgeInsets.only(left: 24),
+                    value: _selected.contains(item.id),
+                    title: Text(item.description),
+                    subtitle: Text([item.quantityLabel, if (item.groupLabel != null) 'Gruppe ${item.groupLabel}'].join(' · ')),
+                    onChanged: (v) => setState(() => v! ? _selected.add(item.id) : _selected.remove(item.id)),
+                  ),
+              ],
             ],
           ),
         ),
@@ -115,8 +220,9 @@ class _CopyItemsDialogState extends State<_CopyItemsDialog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
         FilledButton(
+          key: const Key('item-selection-confirm'),
           onPressed: _selected.isEmpty ? null : () => Navigator.pop(context, {..._selected}),
-          child: const Text('Kopie anlegen'),
+          child: Text(widget.confirmLabel),
         ),
       ],
     );

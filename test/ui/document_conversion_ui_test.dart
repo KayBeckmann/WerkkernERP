@@ -132,6 +132,8 @@ void main() {
 
       await tester.tap(find.text('In Auftrag umwandeln'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('item-selection-confirm')));
+      await tester.pumpAndSettle();
 
       expect(find.text('Auftrag (Entwurf) — Testkunde'), findsOneWidget);
       expect(find.text('Beratung'), findsOneWidget);
