@@ -166,12 +166,27 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
     expect(await business.listConvertedFrom(stale.companyId, stale.id), isEmpty);
   });
 
-  test('Ohne Festpreis: Rechnung übernimmt die gebuchten Ist-Stunden statt der geplanten', () async {
+  test('Ohne Festpreis: standardmäßig alles wie geplant, Ist-Stunden nur auf Wunsch (Kay 17.12.2026)', () async {
     final order = await finalizedOrder(bookings: [
       {'date': '2026-10-24', 'hours': '2'},
       {'date': '2026-10-25', 'hours': '1.5'},
     ]);
-    final invoice = await post('/documents/${order['id']}/convert', {'kind': 'invoice'});
+    final standard = await post('/documents/${order['id']}/convert', {'kind': 'invoice'});
+    expect(
+      (standard['items'] as List).cast<Map>().map((i) => (i['description'], i['quantity'])),
+      [for (final i in (order['items'] as List).cast<Map>()) (i['description'], i['quantity'])],
+      reason: 'Ohne Auswahl wird alles übernommen, die geplanten Stunden bleiben',
+    );
+
+    final preview = await c.request('GET', '/documents/${order['id']}/convert-preview', query: {'kind': 'invoice'}) as Map;
+    final booked = (preview['bookedHours'] as List).cast<Map>();
+    expect(booked.map((l) => (l['key'], l['hours'])), [('', '3.5')]);
+    // Nach Ist: geplante Stunden abgewählt, Ist-Stunden gewählt.
+    final invoice = await post('/documents/${order['id']}/convert', {
+      'kind': 'invoice',
+      'itemIds': [for (final i in (order['items'] as List).cast<Map>()) if (i['kind'] != 'hours') i['id']],
+      'bookedHours': [for (final l in booked) l['key']],
+    });
     final items = (invoice['items'] as List).cast<Map>();
     expect(items.map((i) => i['description']), ['Kabel', 'Geleistete Stunden (Ist-Zeit)']);
     expect(items.last['quantity'], '3.5');
@@ -221,7 +236,12 @@ void runInvoiceFlowTests(Future<(PhaseBRepository, BusinessRepository)> Function
       createdAt: now,
       updatedAt: now,
     ));
-    final invoice = await post('/documents/${order['id']}/convert', {'kind': 'invoice'});
+    final preview = await c.request('GET', '/documents/${order['id']}/convert-preview', query: {'kind': 'invoice'}) as Map;
+    final invoice = await post('/documents/${order['id']}/convert', {
+      'kind': 'invoice',
+      'itemIds': [for (final i in (finalized['items'] as List).cast<Map>()) if (i['kind'] != 'hours') i['id']],
+      'bookedHours': [for (final l in (preview['bookedHours'] as List).cast<Map>()) l['key']],
+    });
     final lines = (invoice['items'] as List).cast<Map>().where((i) => i['kind'] == 'hours').toList();
     expect(lines.map((i) => (i['staffRoleId'], i['quantity'], i['unitPriceCents'])), [
       (monteur['id'], '7.5', 6000),

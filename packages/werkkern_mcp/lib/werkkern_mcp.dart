@@ -256,9 +256,20 @@ final List<_Tool> _tools = [
   ),
   _Tool(
     'convert_document',
-    'Aus einem finalisierten Dokument einen neuen Entwurf der Zielart erzeugen (z. B. Angebot -> Auftrag -> Rechnung).',
-    _object({'id': _string, 'targetKind': {'type': 'string', 'enum': _kinds}}, ['id', 'targetKind']),
-    (c, a) => c.request('POST', '/documents/${a['id']}/convert', body: {'kind': a['targetKind']}),
+    'Aus einem finalisierten Dokument einen neuen Entwurf der Zielart erzeugen (z. B. Angebot -> Auftrag -> Rechnung). '
+        'Ohne itemIds werden alle Positionen übernommen. Auftrag ohne Festpreis -> Rechnung: gebuchte Ist-Stunden je '
+        'Rolle kommen nur dazu, wenn ihre Schlüssel in bookedHours stehen (Vorschau: GET /documents/{id}/convert-preview?kind=invoice).',
+    _object({
+      'id': _string,
+      'targetKind': {'type': 'string', 'enum': _kinds},
+      'itemIds': {'type': 'array', 'items': _string},
+      'bookedHours': {'type': 'array', 'items': _string},
+    }, ['id', 'targetKind']),
+    (c, a) => c.request('POST', '/documents/${a['id']}/convert', body: {
+      'kind': a['targetKind'],
+      if (a['itemIds'] != null) 'itemIds': a['itemIds'],
+      if (a['bookedHours'] != null) 'bookedHours': a['bookedHours'],
+    }),
   ),
   _Tool(
     'list_approvals',

@@ -95,11 +95,20 @@ void main() {
     await times.create(companyId: company.id, date: DateTime(2026, 12, 7), hours: 2, staffRoleId: meister.id, invoiceId: draft.id);
     final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
 
+    // Nach Ist abrechnen: geplante Position abgewählt, alle Ist-Rollen gewählt.
+    final preview = await invoices.bookedHoursPreview(
+      companyId: company.id,
+      sourceId: order.id,
+      targetKind: DocumentKind.invoice,
+      timeEntryRepository: times,
+    );
     final invoice = await invoices.convertTo(
       companyId: company.id,
       sourceId: order.id,
       targetKind: DocumentKind.invoice,
       timeEntryRepository: times,
+      itemIds: const {},
+      bookedHourRoles: {for (final l in preview) l.selectionKey},
     );
     final hours = {
       for (final i in await invoices.itemsFor(invoice.id))

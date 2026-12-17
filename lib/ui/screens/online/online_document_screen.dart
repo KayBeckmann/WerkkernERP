@@ -785,9 +785,45 @@ class _OnlineDocumentScreenState extends State<OnlineDocumentScreen> {
 
   Future<void> _convert(String targetKind) async {
     final label = onlineDocumentKindLabels[targetKind] ?? targetKind;
+    final document = _document;
+    if (document == null || _busy) return;
+    // Auswahl (Kay 17.12.2026), wie offline: alles angehakt, Ist-Stunden
+    // zusätzlich und nicht angehakt.
+    final List<OnlineBookedHoursLine> booked;
+    try {
+      booked = await _client.convertPreview(document.id, targetKind);
+    } on Exception catch (e) {
+      if (mounted) _snack(describeOnlineError(e));
+      return;
+    }
+    if (!mounted) return;
+    final selected = await showConvertItemsDialog(
+      context,
+      targetLabel: label,
+      items: [
+        for (final item in _dialogItems(document))
+          if (!(targetKind == 'deliveryNote' && document.items.any((i) => i.id == item.id && i.kind == OnlineItemKind.hours))) item,
+      ],
+      bookedHours: [
+        for (final l in booked)
+          DialogItem(
+            id: l.key,
+            description: l.description,
+            quantity: Decimal.parse(l.hours),
+            unit: l.unit,
+            groupLabel: l.groupLabel,
+          ),
+      ],
+    );
+    if (selected == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final created = await _client.convertDocument(widget.documentId, targetKind);
+      final created = await _client.convertDocument(
+        widget.documentId,
+        targetKind,
+        itemIds: selected.itemIds,
+        bookedHours: selected.bookedHours,
+      );
       if (!mounted) return;
       _snack('$label als Entwurf angelegt.');
       await _replaceWith(created.id);

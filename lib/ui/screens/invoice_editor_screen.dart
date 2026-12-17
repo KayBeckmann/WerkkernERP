@@ -8,6 +8,7 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:werkkern_core/werkkern_core.dart'
     show
+        BookedHoursLine,
         DocumentPaymentTerms,
         EInvoiceData,
         EInvoiceProfile,
@@ -1034,12 +1035,42 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     // ist; `convertTo()` nutzt es nur für Auftrag->Rechnung ohne
     // Festpreis, ignoriert es sonst folgenlos.
     final timeEntryRepo = _timeTrackingEnabled ? context.read<TimeEntryRepository>() : null;
+    // Auswahl (Kay 17.12.2026): alles angehakt, Ist-Stunden zusätzlich
+    // und nicht angehakt.
+    final items = InvoiceRepository.convertibleItems(await repo.itemsFor(invoice.id), targetKind);
+    final booked = timeEntryRepo == null
+        ? const <BookedHoursLine>[]
+        : await repo.bookedHoursPreview(
+            companyId: companyId,
+            sourceId: invoice.id,
+            targetKind: targetKind,
+            timeEntryRepository: timeEntryRepo,
+          );
+    if (!mounted) return;
+    final selected = await showConvertItemsDialog(
+      context,
+      targetLabel: DocumentLabels.title(targetKind),
+      items: _dialogItems(items),
+      bookedHours: [
+        for (final l in booked)
+          DialogItem(
+            id: l.selectionKey,
+            description: l.description,
+            quantity: l.hours,
+            unit: l.unit,
+            groupLabel: l.groupLabel,
+          ),
+      ],
+    );
+    if (selected == null || !mounted) return;
     try {
       final draft = await repo.convertTo(
         companyId: companyId,
         sourceId: invoice.id,
         targetKind: targetKind,
         timeEntryRepository: timeEntryRepo,
+        itemIds: selected.itemIds,
+        bookedHourRoles: selected.bookedHours,
       );
       // Kay-Entscheidung 2026-10-17: ab der ersten Umwandlung ist DIESES
       // Dokument gesperrt — sofort hier setzen, kein erneutes Nachladen

@@ -85,6 +85,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('In Auftrag umwandeln'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('item-selection-confirm')));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Finalisieren'));
       await tester.pumpAndSettle();

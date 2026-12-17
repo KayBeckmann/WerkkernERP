@@ -200,6 +200,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('In Auftrag umwandeln'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('item-selection-confirm')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Auftrag (Entwurf)'), findsOneWidget);
     expect(find.text('Leistung'), findsOneWidget, reason: 'Positionen übernommen');
     // Breit: der Entwurf erscheint rechts neben der Liste (wie offline).

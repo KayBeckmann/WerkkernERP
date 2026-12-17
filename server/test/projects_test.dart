@@ -103,7 +103,12 @@ void runProjectTests(Future<(PhaseBRepository, BusinessRepository)> Function() c
     await post(a.client, '/time-entries', {'date': '2026-10-24', 'hours': '1', 'projectId': project['id']});
 
     final finalOrder = await post(a.client, '/documents/${order['id']}/finalize', {'version': 1});
-    final invoice = await post(a.client, '/documents/${finalOrder['id']}/convert', {'kind': 'invoice'});
+    // Nach Ist abrechnen: geplante Position abgewählt, Ist-Stunden gewählt.
+    final invoice = await post(a.client, '/documents/${finalOrder['id']}/convert', {
+      'kind': 'invoice',
+      'itemIds': <String>[],
+      'bookedHours': [''],
+    });
     expect(invoice['projectId'], project['id'], reason: 'Umwandlung übernimmt Projekt');
     await post(a.client, '/documents/${invoice['id']}/finalize', {'version': 1});
 

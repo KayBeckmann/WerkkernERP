@@ -107,32 +107,77 @@ void main() {
     );
 
     test(
-      'Kein Festpreis: convertTo() ersetzt die geplante Menge durch die tatsächlich gebuchten '
-      'Ist-Stunden, fasst mehrere Stunden-Positionen zu einer zusammen',
+      'Kein Festpreis: standardmäßig bleiben die geplanten Stunden in ihren Gruppen; die gebuchten '
+      'Ist-Stunden werden nur auf Wunsch übernommen (Kay 17.12.2026)',
       () async {
         final company = await companies.create(name: 'Elektro Beckmann');
         await companies.update(company.copyWith(ordersEnabled: true, timeTrackingEnabled: true));
         final customer = await customers.create(companyId: company.id, name: 'Kunde');
-        final draft = await orderDraft(company.id, customer.id, isFixedPrice: false, hoursQuantity: '10');
+        InvoiceItemInput hours(String group, String qty) => InvoiceItemInput(
+              kind: InvoiceItemKind.hours,
+              description: 'Montage $group',
+              quantity: Decimal.parse(qty),
+              unitPriceCents: 6000,
+              vatRatePercent: 19,
+              unit: 'h',
+              groupLabel: group,
+            );
+        final draft = await invoices.createDraft(
+          companyId: company.id,
+          customerId: customer.id,
+          kind: DocumentKind.order,
+          issueDate: DateTime(2026, 12, 1),
+          serviceDate: DateTime(2026, 12, 1),
+          items: [
+            hours('Halle A', '6'),
+            InvoiceItemInput(
+              kind: InvoiceItemKind.article,
+              description: 'Kabel',
+              quantity: Decimal.one,
+              unitPriceCents: 1000,
+              vatRatePercent: 19,
+              groupLabel: 'Halle A',
+            ),
+            hours('Halle B', '4'),
+          ],
+        );
         await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 3, invoiceId: draft.id);
         await timeEntries.create(companyId: company.id, date: DateTime.now(), hours: 4.5, invoiceId: draft.id);
         final order = (await invoices.finalize(companyId: company.id, id: draft.id))!;
 
-        final invoiceDraft = await invoices.convertTo(
+        final standard = await invoices.convertTo(
           companyId: company.id,
           sourceId: order.id,
           targetKind: DocumentKind.invoice,
           timeEntryRepository: timeEntries,
         );
-        final items = await invoices.itemsFor(invoiceDraft.id);
-        final hoursItems = items.where((i) => i.kind == InvoiceItemKind.hours).toList();
-        expect(hoursItems, hasLength(1), reason: 'Mehrere Stunden-Positionen werden zu einer zusammengefasst');
-        expect(hoursItems.single.quantity, '7.5');
         expect(
-          items.where((i) => i.kind == InvoiceItemKind.article),
-          hasLength(1),
-          reason: 'Artikel-Positionen bleiben unverändert',
+          [for (final i in await invoices.itemsFor(standard.id)) '${i.groupLabel}:${i.description}:${i.quantity}'],
+          ['Halle A:Montage Halle A:6', 'Halle A:Kabel:1', 'Halle B:Montage Halle B:4'],
+          reason: 'Alles übernommen, Stunden-Gruppen bleiben erhalten',
         );
+
+        final preview = await invoices.bookedHoursPreview(
+          companyId: company.id,
+          sourceId: order.id,
+          targetKind: DocumentKind.invoice,
+          timeEntryRepository: timeEntries,
+        );
+        expect([for (final l in preview) (l.selectionKey, l.hours.toString())], [('', '7.5')]);
+
+        // Nach Ist abrechnen: geplante Stunden abwählen, Ist-Stunden wählen.
+        final items = await invoices.itemsFor(order.id);
+        final ist = await invoices.convertTo(
+          companyId: company.id,
+          sourceId: order.id,
+          targetKind: DocumentKind.invoice,
+          timeEntryRepository: timeEntries,
+          itemIds: {for (final i in items) if (i.kind != InvoiceItemKind.hours) i.id},
+          bookedHourRoles: {''},
+        );
+        final istItems = await invoices.itemsFor(ist.id);
+        expect(istItems.where((i) => i.kind == InvoiceItemKind.hours).single.quantity, '7.5');
+        expect(istItems.where((i) => i.kind == InvoiceItemKind.article), hasLength(1));
       },
     );
 
@@ -190,11 +235,20 @@ void main() {
               createdAt: DateTime.now(),
             ));
 
+        // Nach Ist: geplante Position abgewählt, alle Ist-Rollen gewählt.
+        final preview = await invoices.bookedHoursPreview(
+          companyId: company.id,
+          sourceId: order.id,
+          targetKind: DocumentKind.invoice,
+          timeEntryRepository: timeEntries,
+        );
         final invoiceDraft = await invoices.convertTo(
           companyId: company.id,
           sourceId: order.id,
           targetKind: DocumentKind.invoice,
           timeEntryRepository: timeEntries,
+          itemIds: const {},
+          bookedHourRoles: {for (final l in preview) l.selectionKey},
         );
         final items = await invoices.itemsFor(invoiceDraft.id);
         expect(items.map((i) => (i.staffRoleId, i.quantity, i.unitPriceCents)), [

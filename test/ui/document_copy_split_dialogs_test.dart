@@ -75,4 +75,25 @@ void main() {
     final quantities = result!.targets.single.quantities;
     expect({for (final e in quantities.entries) if (e.value > Decimal.zero) e.key}, {'b1'});
   });
+
+  testWidgets('Umwandeln: alles angehakt, Ist-Stunden zusätzlich und nicht angehakt', (tester) async {
+    ConvertSelection? result;
+    await open(
+      tester,
+      (c) async => result = await showConvertItemsDialog(
+        c,
+        targetLabel: 'Rechnung',
+        items: items,
+        bookedHours: [DialogItem(id: 'rolle-1', description: 'Monteur – Ist', quantity: Decimal.parse('7.5'), unit: 'h')],
+      ),
+    );
+    expect(groupValue(tester, 'A'), isTrue);
+    expect(groupValue(tester, 'B'), isTrue);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const Key('select-extra-booked:rolle-1'))).value, isFalse);
+
+    await tester.tap(find.byKey(const Key('item-selection-confirm')));
+    await tester.pumpAndSettle();
+    expect(result!.itemIds, {'a1', 'a2', 'b1'});
+    expect(result!.bookedHours, isEmpty);
+  });
 }

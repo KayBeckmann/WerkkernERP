@@ -170,11 +170,25 @@ void main() {
       includeAllArticles: true,
     );
     await invoices.finalize(companyId: companyId, id: advance.id);
+    // Schlussrechnung nach Ist: geplante Stunden abgewählt, Ist-Rollen gewählt.
     final finalInvoice = await invoices.convertTo(
       companyId: companyId,
       sourceId: order.id,
       targetKind: DocumentKind.invoice,
       timeEntryRepository: times,
+      itemIds: {
+        for (final i in await invoices.itemsFor(order.id))
+          if (i.kind != InvoiceItemKind.hours) i.id,
+      },
+      bookedHourRoles: {
+        for (final l in await invoices.bookedHoursPreview(
+          companyId: companyId,
+          sourceId: order.id,
+          targetKind: DocumentKind.invoice,
+          timeEntryRepository: times,
+        ))
+          l.selectionKey,
+      },
     );
     await invoices.finalize(companyId: companyId, id: finalInvoice.id);
     await invoices.markPaid(companyId: companyId, id: finalInvoice.id);
